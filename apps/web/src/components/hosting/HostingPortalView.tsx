@@ -46,6 +46,8 @@ import {
   saveOfflineLocalProfile,
   verifyServerHealth,
 } from '../../lib/hosting';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../lib/i18n/types';
 import { getServerRootUrl } from '../../lib/server-config';
 import { CloudPresetsPanel } from './CloudPresetsPanel';
 import { DrAndModeSwitchPanel } from './DrAndModeSwitchPanel';
@@ -77,67 +79,67 @@ export interface HostingPortalViewProps {
 interface PortalTabDef {
   id: HostingPortalTab;
   group: 'manage' | 'setup';
-  label: string;
-  shortLabel: string;
-  description: string;
+  label: MessageKey;
+  shortLabel: MessageKey;
+  description: MessageKey;
 }
 
 const PORTAL_TABS: ReadonlyArray<PortalTabDef> = [
   {
     id: 'console',
     group: 'manage',
-    label: 'Health & Updates',
-    shortLabel: 'Health',
-    description: 'Check host status, create backups, and safely apply or roll back updates.',
+    label: 'hosting.healthAndUpdates',
+    shortLabel: 'hosting.health',
+    description: 'hosting.checkHostStatusCreateBackupsAnd',
   },
   {
     id: 'dr_and_switch',
     group: 'manage',
-    label: 'Backups & Recovery',
-    shortLabel: 'Backups',
-    description: 'Configure scheduled backups, restore drills, and host migrations.',
+    label: 'hosting.backupsAndRecovery',
+    shortLabel: 'hosting.backups',
+    description: 'hosting.configureScheduledBackupsRestoreDrillsAnd',
   },
   {
     id: 'storage_migration',
     group: 'manage',
-    label: 'Storage Migration',
-    shortLabel: 'Storage',
-    description: 'Move attachments between local disk, S3-compatible storage, and Google Drive.',
+    label: 'hosting.storageMigration',
+    shortLabel: 'common.storage',
+    description: 'hosting.moveAttachmentsBetweenLocalDiskS3',
   },
   {
     id: 'gdrive',
     group: 'manage',
-    label: 'Google Drive',
-    shortLabel: 'Drive',
-    description: 'Connect Google Drive for off-site backups or external file storage.',
+    label: 'hosting.googleDrive',
+    shortLabel: 'hosting.drive',
+    description: 'hosting.connectGoogleDriveForOffSite',
   },
   {
     id: 'offline',
     group: 'setup',
-    label: 'This Device',
-    shortLabel: 'Local',
-    description: 'Run completely offline on this computer with local backups.',
+    label: 'hosting.thisDevice',
+    shortLabel: 'common.local',
+    description: 'hosting.runCompletelyOfflineOnThisComputer',
   },
   {
     id: 'local_lan',
     group: 'setup',
-    label: 'Home / LAN',
-    shortLabel: 'LAN',
-    description: 'Host from this machine and share across devices on your home network.',
+    label: 'hosting.homeLan',
+    shortLabel: 'hosting.lan',
+    description: 'hosting.hostFromThisMachineAndShare',
   },
   {
     id: 'nas_server',
     group: 'setup',
-    label: 'NAS & Docker',
-    shortLabel: 'NAS',
-    description: 'Generate a ready-to-run Docker Compose bundle for a NAS or home server.',
+    label: 'hosting.nasAndDocker',
+    shortLabel: 'hosting.nas',
+    description: 'hosting.generateAReadyToRunDocker',
   },
   {
     id: 'cloud_presets',
     group: 'setup',
-    label: 'Cloud & VPS',
-    shortLabel: 'Cloud',
-    description: 'Deploy to a VPS, PaaS platform, or behind a zero-port-forward tunnel.',
+    label: 'hosting.cloudAndVps',
+    shortLabel: 'hosting.cloud',
+    description: 'hosting.deployToAVpsPaaSPlatform',
   },
 ];
 
@@ -151,6 +153,7 @@ export function HostingPortalView({
   activeWorkspaceId = 'default-workspace',
   initialTab = 'console',
 }: HostingPortalViewProps) {
+  const { t } = useI18n();
   const idPrefix = useId();
   const { pushToast } = useToast();
   const isDesktop = isDesktopApp();
@@ -195,39 +198,40 @@ export function HostingPortalView({
     saveOfflineLocalProfile(next);
   }, []);
 
-  const loadControlPlaneData = useCallback(async (auth: HostPortalAuthConfig, baseUrl: string) => {
-    if (auth.mode === 'none') return;
-    setLoading(true);
-    setAuthError(null);
-    try {
-      const effectiveBase = baseUrl.trim() || null;
-      const [statusRes, diagRes, backupsRes, upgradeRes] = await Promise.all([
-        fetchHostStatus(auth, effectiveBase),
-        fetchHostNetworkDiagnostics(auth, effectiveBase),
-        fetchHostBackups(auth, effectiveBase),
-        fetchHostUpgradeStatus(auth, effectiveBase),
-      ]);
-      setHostStatus(statusRes);
-      setNetworkDiagnostics(diagRes);
-      setBackups(backupsRes.results);
-      setBackupRoot(backupsRes.backup_root);
-      setUpgradeStatus(upgradeRes);
-      setConnected(true);
-    } catch (err) {
-      setConnected(false);
-      if (err instanceof HostingApiError) {
-        setAuthError(`HTTP ${err.status}: ${err.message}`);
-      } else {
-        setAuthError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to reach host admin endpoint. Setup guides remain available.',
-        );
+  const loadControlPlaneData = useCallback(
+    async (auth: HostPortalAuthConfig, baseUrl: string) => {
+      if (auth.mode === 'none') return;
+      setLoading(true);
+      setAuthError(null);
+      try {
+        const effectiveBase = baseUrl.trim() || null;
+        const [statusRes, diagRes, backupsRes, upgradeRes] = await Promise.all([
+          fetchHostStatus(auth, effectiveBase),
+          fetchHostNetworkDiagnostics(auth, effectiveBase),
+          fetchHostBackups(auth, effectiveBase),
+          fetchHostUpgradeStatus(auth, effectiveBase),
+        ]);
+        setHostStatus(statusRes);
+        setNetworkDiagnostics(diagRes);
+        setBackups(backupsRes.results);
+        setBackupRoot(backupsRes.backup_root);
+        setUpgradeStatus(upgradeRes);
+        setConnected(true);
+      } catch (err) {
+        setConnected(false);
+        if (err instanceof HostingApiError) {
+          setAuthError(`HTTP ${err.status}: ${err.message}`);
+        } else {
+          setAuthError(
+            err instanceof Error ? err.message : t('hosting.unableToReachHostAdminEndpoint'),
+          );
+        }
+      } finally {
+        setLoading(false);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [t],
+  );
 
   useEffect(() => {
     if (!isDesktop) return;
@@ -252,7 +256,7 @@ export function HostingPortalView({
         : { mode: 'host_token', token: tokenInput.trim() };
 
     if (nextAuth.mode === 'host_token' && nextAuth.token.length === 0) {
-      setAuthError('Enter your host admin token or switch to Local IPC.');
+      setAuthError(t('hosting.enterYourHostAdminTokenOr'));
       return;
     }
 
@@ -287,10 +291,10 @@ export function HostingPortalView({
         },
         serverBaseOverride.trim() || null,
       );
-      pushToast({ message: `Verified backup "${created.snapshot.id}" created` });
+      pushToast({ message: t('hosting.verifiedBackupIdCreated', { id: created.snapshot.id }) });
       await loadControlPlaneData(activeAuth, serverBaseOverride);
     },
-    [activeAuth, serverBaseOverride, pushToast, loadControlPlaneData],
+    [activeAuth, serverBaseOverride, pushToast, loadControlPlaneData, t],
   );
 
   const handlePrepareUpgrade = useCallback(
@@ -301,11 +305,11 @@ export function HostingPortalView({
         serverBaseOverride.trim() || null,
       );
       pushToast({
-        message: `Pre-upgrade snapshot "${prepared.pre_upgrade_backup.id}" verified`,
+        message: t('hosting.preUpgradeSnapshotIdVerified', { id: prepared.pre_upgrade_backup.id }),
       });
       await loadControlPlaneData(activeAuth, serverBaseOverride);
     },
-    [activeAuth, serverBaseOverride, pushToast, loadControlPlaneData],
+    [activeAuth, serverBaseOverride, pushToast, loadControlPlaneData, t],
   );
 
   const handleRollbackToBackup = useCallback(
@@ -316,11 +320,13 @@ export function HostingPortalView({
         serverBaseOverride.trim() || null,
       );
       pushToast({
-        message: `Rolled back to verified snapshot "${res.rolled_back_to_backup_id}"`,
+        message: t('hosting.rolledBackToVerifiedSnapshotRolled', {
+          rolled_back_to_backup_id: res.rolled_back_to_backup_id,
+        }),
       });
       await loadControlPlaneData(activeAuth, serverBaseOverride);
     },
-    [activeAuth, serverBaseOverride, pushToast, loadControlPlaneData],
+    [activeAuth, serverBaseOverride, pushToast, loadControlPlaneData, t],
   );
 
   const handleVerifyHealth = useCallback(async () => {
@@ -364,20 +370,20 @@ export function HostingPortalView({
     }
   };
 
-  const renderNavButton = (t: PortalTabDef) => {
-    const active = activeTab === t.id;
+  const renderNavButton = (tab: PortalTabDef) => {
+    const active = activeTab === tab.id;
     return (
       <button
-        key={t.id}
+        key={tab.id}
         ref={(el) => {
-          tabRefs.current[t.id] = el;
+          tabRefs.current[tab.id] = el;
         }}
         type="button"
         role="tab"
         aria-selected={active}
         tabIndex={active ? 0 : -1}
-        data-testid={`hosting-tab-${t.id}`}
-        onClick={() => setActiveTab(t.id)}
+        data-testid={`hosting-tab-${tab.id}`}
+        onClick={() => setActiveTab(tab.id)}
         className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] transition-colors cursor-pointer whitespace-nowrap ${
           active ? 'font-medium' : 'opacity-80 hover:opacity-100 yesson-hover'
         }`}
@@ -386,8 +392,8 @@ export function HostingPortalView({
           color: 'var(--yesson-text)',
         }}
       >
-        {renderTabIcon(t.id)}
-        <span className="truncate">{t.label}</span>
+        {renderTabIcon(tab.id)}
+        <span className="truncate">{t(tab.label)}</span>
       </button>
     );
   };
@@ -420,7 +426,7 @@ export function HostingPortalView({
             onClick={onExitPortal}
           >
             <ArrowLeft size={14} aria-hidden="true" />
-            <span>Workspace</span>
+            <span>{t('common.workspace')}</span>
           </Button>
           <span
             aria-hidden="true"
@@ -428,15 +434,12 @@ export function HostingPortalView({
             style={{ backgroundColor: 'var(--yesson-border)' }}
           />
           <div className="flex items-center gap-2">
-            <h1 className="text-[14px] font-semibold">Hosting &amp; Setup</h1>
-            <Tooltip
-              content="Host controls run separately from workspace accounts and cookies so you can manage or recover your server even if the database is offline."
-              asChild
-            >
+            <h1 className="text-[14px] font-semibold">{t('hosting.hostingAndSetup')}</h1>
+            <Tooltip content={t('hosting.hostControlsRunSeparatelyFromWorkspace')} asChild>
               <button
                 type="button"
                 data-testid="hosting-trust-boundary-badge"
-                aria-label="About host control separation"
+                aria-label={t('hosting.aboutHostControlSeparation')}
                 className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
               >
                 <HelpCircle size={13.5} />
@@ -460,19 +463,25 @@ export function HostingPortalView({
                 style={{ color: 'var(--yesson-status-ok-dot)' }}
                 aria-hidden="true"
               />
-              Connected ({hostStatus.trust_boundary.auth_method} ·{' '}
-              {hostStatus.bootstrap_mode ? 'bootstrap' : hostStatus.mode})
+              {t('hosting.connectedAuthMethodValue', {
+                auth_method: hostStatus.trust_boundary.auth_method,
+                value: hostStatus.bootstrap_mode ? 'bootstrap' : hostStatus.mode,
+              })}
             </span>
           )}
 
           <Tooltip
-            content={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
+            content={t(
+              resolvedTheme === 'dark' ? 'common.switchToLightTheme' : 'common.switchToDarkTheme',
+            )}
             asChild
           >
             <button
               type="button"
               data-testid="hosting-theme-toggle"
-              aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
+              aria-label={t(
+                resolvedTheme === 'dark' ? 'common.switchToLightTheme' : 'common.switchToDarkTheme',
+              )}
               onClick={onToggleTheme}
               className="inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
             >
@@ -481,7 +490,7 @@ export function HostingPortalView({
               ) : (
                 <Moon size={14} aria-hidden="true" />
               )}
-              <span>{resolvedTheme === 'dark' ? 'Light' : 'Dark'}</span>
+              <span>{resolvedTheme === 'dark' ? t('common.light') : t('common.dark')}</span>
             </button>
           </Tooltip>
         </div>
@@ -491,7 +500,7 @@ export function HostingPortalView({
       <div className="flex min-h-0 flex-1 flex-col md:flex-row overflow-hidden">
         {/* Left Navigation Sidebar */}
         <nav
-          aria-label="Hosting Portal modes"
+          aria-label={t('hosting.hostingPortalModes')}
           className="shrink-0 border-b md:border-b-0 md:border-r md:w-[232px] overflow-x-auto md:overflow-y-auto px-3 py-3"
           style={{
             backgroundColor: 'var(--yesson-bg-subtle)',
@@ -500,7 +509,7 @@ export function HostingPortalView({
         >
           <div
             role="tablist"
-            aria-label="Hosting Portal sections"
+            aria-label={t('hosting.hostingPortalSections')}
             className="flex md:flex-col gap-1 md:gap-4"
             onKeyDown={(e) => {
               const currentIdx = PORTAL_TABS.findIndex((t) => t.id === activeTab);
@@ -518,7 +527,7 @@ export function HostingPortalView({
                 className="hidden md:block px-2.5 pb-1 text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Manage Host
+                {t('hosting.manageHost')}
               </div>
               {MANAGE_TABS.map(renderNavButton)}
             </div>
@@ -528,7 +537,7 @@ export function HostingPortalView({
                 className="hidden md:block px-2.5 pb-1 text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Setup Guides
+                {t('hosting.setupGuides')}
               </div>
               {SETUP_TABS.map(renderNavButton)}
             </div>
@@ -541,7 +550,9 @@ export function HostingPortalView({
             {/* Section Title & Quiet Bootstrap Status */}
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-[20px] font-semibold tracking-tight">{activeTabDef.label}</h2>
+                <h2 className="text-[20px] font-semibold tracking-tight">
+                  {t(activeTabDef.label)}
+                </h2>
                 {isBootstrapMode && (
                   <div
                     data-testid="hosting-bootstrap-banner"
@@ -555,20 +566,20 @@ export function HostingPortalView({
                     <AlertTriangle size={12.5} className="shrink-0 opacity-75" aria-hidden="true" />
                     <span>
                       {hostStatus?.bootstrap_mode
-                        ? 'Bootstrap mode (database stopped)'
-                        : 'Standalone mode'}
+                        ? t('hosting.bootstrapModeDatabaseStopped')
+                        : t('hosting.standaloneMode')}
                     </span>
                     <Tooltip
                       content={
                         hostStatus?.bootstrap_mode
-                          ? 'PostgreSQL is stopped or unconfigured. You can still inspect diagnostics, run bootstrap backups, or generate setup configs.'
-                          : 'Running independently of workspace sign-in. Authenticate below to manage a live server, or follow any setup guide immediately.'
+                          ? t('hosting.postgreSQLIsStoppedOrUnconfiguredYou')
+                          : t('hosting.runningIndependentlyOfWorkspaceSignIn')
                       }
                       asChild
                     >
                       <button
                         type="button"
-                        aria-label="About standalone bootstrap mode"
+                        aria-label={t('hosting.aboutStandaloneBootstrapMode')}
                         className="inline-flex h-4 w-4 items-center justify-center rounded-full opacity-60 hover:opacity-100 cursor-pointer"
                       >
                         <HelpCircle size={12} />
@@ -578,7 +589,7 @@ export function HostingPortalView({
                 )}
               </div>
               <p className="text-[13px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                {activeTabDef.description}
+                {t(activeTabDef.description)}
               </p>
             </div>
 
@@ -594,7 +605,9 @@ export function HostingPortalView({
                   <ChevronRight size={13.5} />
                   <KeyRound size={13} />
                   <span>
-                    {connected ? 'Connected to host admin' : 'Connect to an existing server host'}
+                    {connected
+                      ? t('hosting.connectedToHostAdmin')
+                      : t('hosting.connectToAnExistingServerHost')}
                   </span>
                 </button>
               </div>
@@ -602,7 +615,7 @@ export function HostingPortalView({
 
             {showAuthForm && (
               <section
-                aria-label="Host connection"
+                aria-label={t('hosting.hostConnection')}
                 data-testid="hosting-auth-bar"
                 className="rounded-[10px] p-4 space-y-3"
                 style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
@@ -610,14 +623,11 @@ export function HostingPortalView({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <KeyRound size={14} className="opacity-75" aria-hidden="true" />
-                    <span className="text-[13px] font-medium">Host connection</span>
-                    <Tooltip
-                      content="Uses your host admin token or local loopback IPC. Workspace session cookies are never sent to host endpoints."
-                      asChild
-                    >
+                    <span className="text-[13px] font-medium">{t('hosting.hostConnection')}</span>
+                    <Tooltip content={t('hosting.usesYourHostAdminTokenOr')} asChild>
                       <button
                         type="button"
-                        aria-label="About host authentication"
+                        aria-label={t('hosting.aboutHostAuthentication')}
                         className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
                       >
                         <HelpCircle size={12.5} />
@@ -631,7 +641,7 @@ export function HostingPortalView({
                       className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
                     >
                       <ChevronDown size={13} />
-                      Hide
+                      {t('hosting.hide')}
                     </button>
                   )}
                 </div>
@@ -646,7 +656,7 @@ export function HostingPortalView({
                       className="mb-1 block text-[11.5px] font-medium"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      Method
+                      {t('hosting.method')}
                     </label>
                     <Select
                       id={`${idPrefix}-auth-channel`}
@@ -656,8 +666,8 @@ export function HostingPortalView({
                       value={authChannel}
                       onValueChange={(val) => setAuthChannel(val as 'host_token' | 'local_ipc')}
                       options={[
-                        { value: 'host_token', label: 'Admin token' },
-                        { value: 'local_ipc', label: 'Local IPC' },
+                        { value: 'host_token', label: t('hosting.adminToken') },
+                        { value: 'local_ipc', label: t('hosting.localIpc') },
                       ]}
                     />
                   </div>
@@ -668,7 +678,7 @@ export function HostingPortalView({
                       className="mb-1 block text-[11.5px] font-medium"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      Server URL
+                      {t('hosting.serverUrl')}
                     </label>
                     <div
                       className="yesson-input-shell flex h-8 items-center rounded-[7px] border px-2.5"
@@ -696,7 +706,9 @@ export function HostingPortalView({
                       className="mb-1 block text-[11.5px] font-medium"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      {authChannel === 'host_token' ? 'Admin token' : 'Loopback IPC'}
+                      {authChannel === 'host_token'
+                        ? t('hosting.adminToken')
+                        : t('hosting.loopbackIpc')}
                     </label>
                     <div
                       className="yesson-input-shell flex h-8 items-center rounded-[7px] border px-2.5"
@@ -715,8 +727,8 @@ export function HostingPortalView({
                         onChange={(e) => setTokenInput(e.target.value)}
                         placeholder={
                           authChannel === 'host_token'
-                            ? 'Paste host admin token'
-                            : 'No token required on loopback'
+                            ? t('hosting.pasteHostAdminToken')
+                            : t('hosting.noTokenRequiredOnLoopback')
                         }
                         className="w-full bg-transparent font-mono text-[12px] outline-none placeholder:opacity-45 disabled:opacity-55"
                         style={{ color: 'var(--yesson-text)' }}
@@ -732,7 +744,11 @@ export function HostingPortalView({
                       data-testid="hosting-connect-btn"
                       disabled={loading}
                     >
-                      {loading ? 'Connecting…' : connected ? 'Reconnect' : 'Connect'}
+                      {loading
+                        ? t('hosting.connecting')
+                        : connected
+                          ? t('hosting.reconnect')
+                          : t('common.connect')}
                     </Button>
                     {connected && (
                       <Button
@@ -742,7 +758,7 @@ export function HostingPortalView({
                         data-testid="hosting-disconnect-btn"
                         onClick={handleDisconnect}
                       >
-                        Lock
+                        {t('hosting.lock')}
                       </Button>
                     )}
                   </div>

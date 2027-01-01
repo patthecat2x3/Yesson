@@ -1,4 +1,5 @@
 import { lookupMessage } from './locales';
+import { enUS } from './locales/en-US';
 import type { MessageKey, MessageParams, SupportedLocale } from './types';
 
 const pluralRulesCache = new Map<string, Intl.PluralRules>();
@@ -100,4 +101,25 @@ export function translate(
 ): string {
   const { message, messageLocale } = lookupMessage(locale, key);
   return formatMessage(message, messageLocale, params);
+}
+
+let keyBySource: Map<string, MessageKey> | null = null;
+
+/**
+ * Localizes fixed English text that is defined outside the catalog (shared contracts, server
+ * payloads). Text with no catalog entry, such as user content, is returned as is.
+ */
+export function translateSource(locale: SupportedLocale, source: string): string {
+  if (!keyBySource) {
+    keyBySource = new Map();
+    // Shared contract text is security copy, so `security.*` wins when words repeat ("Medium").
+    const entries = Object.entries(enUS).sort(
+      ([a], [b]) => Number(b.startsWith('security.')) - Number(a.startsWith('security.')),
+    );
+    for (const [key, message] of entries) {
+      if (!keyBySource.has(message)) keyBySource.set(message, key as MessageKey);
+    }
+  }
+  const key = keyBySource.get(source);
+  return key ? translate(locale, key) : source;
 }

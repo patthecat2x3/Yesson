@@ -59,6 +59,7 @@ import {
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { formatDateTime } from '../lib/i18n/formatters';
 import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 import {
   compareClientControlStrictness,
   createDefaultWorkspaceSecurityPolicy,
@@ -107,17 +108,17 @@ const OIDC_PRESET_LABELS: Record<SsoPreset, string> = {
 };
 
 const ENUM_CONTROL_OPTIONS: Readonly<
-  Partial<Record<SecurityControlKey, ReadonlyArray<{ value: string; label: string }>>>
+  Partial<Record<SecurityControlKey, ReadonlyArray<{ value: string; label: MessageKey }>>>
 > = {
   mfa_enforcement: [
-    { value: 'optional', label: 'Optional' },
-    { value: 'admins', label: 'Admins only' },
-    { value: 'all', label: 'All users' },
+    { value: 'optional', label: 'security.optional' },
+    { value: 'admins', label: 'security.adminsOnly' },
+    { value: 'all', label: 'security.allUsers' },
   ],
   egress_policy_mode: [
-    { value: 'ssrf_blocklist', label: 'Block unsafe private addresses' },
-    { value: 'domain_allowlist', label: 'Approved domains only' },
-    { value: 'deny_all', label: 'Block all outbound requests' },
+    { value: 'ssrf_blocklist', label: 'security.blockUnsafePrivateAddresses' },
+    { value: 'domain_allowlist', label: 'security.approvedDomainsOnly' },
+    { value: 'deny_all', label: 'security.blockAllOutboundRequests' },
   ],
 };
 
@@ -234,7 +235,7 @@ export function SecuritySettingsPanel({
   isConnectedToServer,
   onConnectServer,
 }: SecuritySettingsPanelProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t, tSource } = useI18n();
   const [policy, setPolicy] = useState<WorkspaceSecurityPolicy>(
     () => initialPolicy ?? createDefaultWorkspaceSecurityPolicy(workspaceId),
   );
@@ -299,7 +300,7 @@ export function SecuritySettingsPanel({
       : !isLocalOnlyMode && isUuidV7(workspaceId);
   const isReadOnlyLocalMode = isLocalOnlyMode && !isLiveWorkspace;
 
-  const profile: ResolvedSecurityProfile = useMemo(() => {
+  const sourceProfile: ResolvedSecurityProfile = useMemo(() => {
     if (isReadOnlyLocalMode) {
       return resolveClientSecurityProfile({
         ...createDefaultWorkspaceSecurityPolicy(workspaceId),
@@ -311,6 +312,24 @@ export function SecuritySettingsPanel({
     }
     return resolveClientSecurityProfile(policy);
   }, [isReadOnlyLocalMode, isLiveWorkspace, serverProfile, policy, workspaceId]);
+
+  const profile = useMemo<ResolvedSecurityProfile>(
+    () => ({
+      ...sourceProfile,
+      controls: Object.fromEntries(
+        Object.entries(sourceProfile.controls).map(([key, ctrl]) => [
+          key,
+          { ...ctrl, label: tSource(ctrl.label), description: tSource(ctrl.description) },
+        ]),
+      ),
+      warnings: sourceProfile.warnings.map((w) => ({
+        ...w,
+        title: tSource(w.title),
+        message: tSource(w.message),
+      })),
+    }),
+    [sourceProfile, tSource],
+  );
 
   const copyValue = (label: string, text: string) => {
     void navigator.clipboard?.writeText(text);
@@ -341,11 +360,11 @@ export function SecuritySettingsPanel({
       setProviders(provs);
       setScimTokens(toks);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load security settings');
+      setError(err instanceof Error ? err.message : t('security.failedToLoadSecuritySettings'));
     } finally {
       setLoading(false);
     }
-  }, [workspaceId, actorId, isLiveWorkspace]);
+  }, [workspaceId, actorId, isLiveWorkspace, t]);
 
   useEffect(() => {
     void refresh();
@@ -399,7 +418,7 @@ export function SecuritySettingsPanel({
       const freshProfile = await getSecurityProfile(workspaceId, null, actorId);
       setServerProfile(freshProfile);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save security policy');
+      setError(err instanceof Error ? err.message : t('security.failedToSaveSecurityPolicy'));
       await refresh();
     }
   };
@@ -441,7 +460,7 @@ export function SecuritySettingsPanel({
       setServerProfile(freshProfile);
       setInstanceConfig(freshInst);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to switch protection level');
+      setError(err instanceof Error ? err.message : t('security.failedToSwitchProtectionLevel'));
     } finally {
       setSwitchingPreset(false);
     }
@@ -475,7 +494,7 @@ export function SecuritySettingsPanel({
       const freshProfile = await getSecurityProfile(workspaceId, null, actorId);
       setServerProfile(freshProfile);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reset security overrides');
+      setError(err instanceof Error ? err.message : t('security.failedToResetSecurityOverrides'));
     } finally {
       setResettingPreset(false);
     }
@@ -493,7 +512,10 @@ export function SecuritySettingsPanel({
     );
     if (strictnessVsPreset < 0) {
       setError(
-        `Cannot relax "${ctrl.label}" below the ${SECURITY_PRESET_METADATA[profile.active_preset].label} protection level. Choose a lower level first.`,
+        t('security.cannotRelaxLabelBelowTheLabel2', {
+          label: ctrl.label,
+          label2: tSource(SECURITY_PRESET_METADATA[profile.active_preset].label),
+        }),
       );
       return;
     }
@@ -539,13 +561,13 @@ export function SecuritySettingsPanel({
       setSamlSsoUrl(parsed.sso_url);
       setSamlCertPem(parsed.certificate_pem);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid SAML metadata XML');
+      setError(err instanceof Error ? err.message : t('security.invalidSamlMetadataXml'));
     }
   };
 
   const handleCreateSso = async () => {
     if (!ssoName.trim()) {
-      setError('SSO provider name is required.');
+      setError(t('security.ssoProviderNameIsRequired'));
       return;
     }
     setSubmittingSso(true);
@@ -598,7 +620,7 @@ export function SecuritySettingsPanel({
       setOidcClientId('');
       setOidcClientSecret('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create SSO provider');
+      setError(err instanceof Error ? err.message : t('security.failedToCreateSsoProvider'));
     } finally {
       setSubmittingSso(false);
     }
@@ -606,7 +628,7 @@ export function SecuritySettingsPanel({
 
   const handleCreateScimToken = async () => {
     if (!scimTokenName.trim()) {
-      setError('SCIM token name is required.');
+      setError(t('security.scimTokenNameIsRequired'));
       return;
     }
     setSubmittingScim(true);
@@ -617,7 +639,7 @@ export function SecuritySettingsPanel({
       setRevealedScimToken(created.bearer_token);
       setScimTokenName('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create SCIM token');
+      setError(err instanceof Error ? err.message : t('security.failedToCreateScimToken'));
     } finally {
       setSubmittingScim(false);
     }
@@ -626,7 +648,7 @@ export function SecuritySettingsPanel({
   const handleAddDomain = async () => {
     const cleaned = domainInput.trim().toLowerCase().replace(/^@/, '');
     if (!cleaned || !cleaned.includes('.')) {
-      setError('Enter a valid email domain (e.g. acme.com).');
+      setError(t('security.enterAValidEmailDomainE'));
       return;
     }
     const next: AllowedEmailDomain[] = [
@@ -648,7 +670,7 @@ export function SecuritySettingsPanel({
   };
 
   const hasEnabledProvider = providers.some((p) => p.enabled);
-  const activePresetMeta = SECURITY_PRESET_METADATA[profile.active_preset];
+  const activePresetLabel = tSource(SECURITY_PRESET_METADATA[profile.active_preset].label);
   const activePresetMeasures = getSecurityPresetMeasures(profile.active_preset);
   const presetSourceBadge = formatPolicySourceBadge(profile.preset_source);
   const localOnlyAvailability = getPresetAvailability('local_only', profile, instanceConfig);
@@ -660,12 +682,14 @@ export function SecuritySettingsPanel({
         const availability = getPresetAvailability(presetId, profile, instanceConfig);
         return {
           value: presetId,
-          label: measures.dropdownLabel,
-          description: availability.enabled ? measures.tagline : (availability.reason ?? undefined),
+          label: tSource(measures.dropdownLabel),
+          description:
+            tSource(availability.enabled ? measures.tagline : (availability.reason ?? '')) ||
+            undefined,
           disabled: !availability.enabled || switchingPreset,
         };
       }),
-    [profile, instanceConfig, switchingPreset],
+    [profile, instanceConfig, switchingPreset, tSource],
   );
 
   const filteredControls = useMemo(
@@ -722,9 +746,11 @@ export function SecuritySettingsPanel({
         title={
           <span className="inline-flex flex-wrap items-center gap-1.5">
             <span>{label}</span>
-            {ctrl.deviatesFromPreset && <Badge variant="warn">Custom</Badge>}
+            {ctrl.deviatesFromPreset && <Badge variant="warn">{t('common.custom')}</Badge>}
             {lockedByPreset && !ctrl.lockedByHigherLayer && (
-              <Badge variant="neutral">Included in {activePresetMeta.label}</Badge>
+              <Badge variant="neutral">
+                {t('security.includedInLabel', { label: activePresetLabel })}
+              </Badge>
             )}
           </span>
         }
@@ -775,7 +801,7 @@ export function SecuritySettingsPanel({
               className="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium"
               style={badgeStyles}
             >
-              {badge.label}
+              {tSource(badge.label)}
             </span>
             {ctrl.deviatesFromPreset && (
               <span
@@ -787,7 +813,7 @@ export function SecuritySettingsPanel({
                   color: 'var(--yesson-status-warn-fg)',
                 }}
               >
-                Custom override
+                {t('security.customOverride')}
               </span>
             )}
             {ctrl.lockedByHigherLayer && (
@@ -801,7 +827,7 @@ export function SecuritySettingsPanel({
                 }}
               >
                 <Lock size={10} />
-                Read-only
+                {t('common.readOnly')}
               </span>
             )}
             {!ctrl.lockedByHigherLayer && isBooleanAtStrictestPresetFloor && (
@@ -812,7 +838,7 @@ export function SecuritySettingsPanel({
                   color: 'var(--yesson-text-muted)',
                 }}
               >
-                Included in {activePresetMeta.label}
+                {t('security.includedInLabel', { label: activePresetLabel })}
               </span>
             )}
           </div>
@@ -820,8 +846,10 @@ export function SecuritySettingsPanel({
             {ctrl.description}
             {typeof ctrl.effectiveValue === 'number' && (
               <span className="ml-1.5 font-mono text-[10px]">
-                (Active: {formatControlValueHint(ctrl.key, ctrl.effectiveValue)} · Default:{' '}
-                {formatControlValueHint(ctrl.key, ctrl.presetValue)})
+                {t('security.activeKeyDefaultKey2', {
+                  key: formatControlValueHint(ctrl.key, ctrl.effectiveValue),
+                  key2: formatControlValueHint(ctrl.key, ctrl.presetValue),
+                })}
               </span>
             )}
           </div>
@@ -849,7 +877,7 @@ export function SecuritySettingsPanel({
                   compareClientControlStrictness(ctrl.key, opt.value, ctrl.presetValue) < 0;
                 return {
                   value: opt.value,
-                  label: `${opt.label}${isLooserThanPreset ? ' (below level)' : ''}`,
+                  label: `${t(opt.label)}${isLooserThanPreset ? t('security.belowLevel') : ''}`,
                   disabled: isLooserThanPreset,
                 };
               })}
@@ -899,7 +927,7 @@ export function SecuritySettingsPanel({
                       }
                     }}
                   >
-                    Apply
+                    {t('security.apply')}
                   </Button>
                 )}
             </div>
@@ -917,18 +945,18 @@ export function SecuritySettingsPanel({
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-            Choose a protection level and manage sign-in, sharing, and access rules.
+            {t('security.chooseAProtectionLevelAndManage')}
           </p>
           <HelpTip
-            content="Stricter rules set by your server host or workspace always take priority over individual teamspaces."
+            content={t('security.stricterRulesSetByYourServer')}
             side="bottom"
-            ariaLabel="About security policy priority"
+            ariaLabel={t('security.aboutSecurityPolicyPriority')}
           />
         </div>
         {!isReadOnlyLocalMode && (
           <Button size="sm" variant="secondary" onClick={() => void refresh()} disabled={loading}>
             <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-            Refresh
+            {t('common.refresh')}
           </Button>
         )}
       </div>
@@ -937,17 +965,14 @@ export function SecuritySettingsPanel({
       {isReadOnlyLocalMode && (
         <Callout
           variant="info"
-          title="Working in Local-only mode"
+          title={t('security.workingInLocalOnlyMode')}
           data-testid="security-local-only-notice"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              Your notes stay on this device with no remote network access. Workspace security
-              levels, Single Sign-On, and sharing policies apply once connected to a Yesson server.
-            </span>
+            <span>{t('security.yourNotesStayOnThisDevice')}</span>
             {onConnectServer && (
               <Button size="sm" variant="secondary" onClick={onConnectServer}>
-                Connect server…
+                {t('common.connectServer')}
               </Button>
             )}
           </div>
@@ -971,13 +996,13 @@ export function SecuritySettingsPanel({
               <User size={13} className="shrink-0 opacity-80" aria-hidden="true" />
               <div className="min-w-0">
                 <div className="text-[11.5px] font-medium truncate">
-                  Personal 2FA, passkeys &amp; sessions
+                  {t('security.personal2faPasskeysAndSessions')}
                 </div>
                 <div
                   className="text-[10.5px] truncate"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Account → Profile
+                  {t('security.accountProfile')}
                 </div>
               </div>
             </div>
@@ -1002,12 +1027,14 @@ export function SecuritySettingsPanel({
             <div className="flex items-center gap-2 min-w-0">
               <Layers size={13} className="shrink-0 opacity-80" aria-hidden="true" />
               <div className="min-w-0">
-                <div className="text-[11.5px] font-medium truncate">Per-teamspace access rules</div>
+                <div className="text-[11.5px] font-medium truncate">
+                  {t('security.perTeamspaceAccessRules')}
+                </div>
                 <div
                   className="text-[10.5px] truncate"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Admin → Teamspaces
+                  {t('security.adminTeamspaces')}
                 </div>
               </div>
             </div>
@@ -1033,14 +1060,14 @@ export function SecuritySettingsPanel({
         data-testid="security-preset-selector"
         title={
           <span className="inline-flex flex-wrap items-center gap-2">
-            <span>Protection level</span>
+            <span>{t('security.protectionLevel')}</span>
             <span
               data-testid="security-active-preset-badge"
               className="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold"
               style={getSourceBadgeStyles(isReadOnlyLocalMode ? 'preset' : presetSourceBadge.tone)}
             >
-              {activePresetMeta.label} ·{' '}
-              {isReadOnlyLocalMode ? 'This device' : presetSourceBadge.label}
+              {activePresetLabel} ·{' '}
+              {isReadOnlyLocalMode ? t('security.thisDevice') : tSource(presetSourceBadge.label)}
             </span>
             {profile.custom_override_count > 0 && !isReadOnlyLocalMode && (
               <span
@@ -1052,9 +1079,10 @@ export function SecuritySettingsPanel({
                   color: 'var(--yesson-status-warn-fg)',
                 }}
               >
-                Custom ({profile.custom_override_count}{' '}
-                {profile.custom_override_count === 1 ? 'override' : 'overrides'} from{' '}
-                {activePresetMeta.label})
+                {t('security.customCountCount', {
+                  count: profile.custom_override_count,
+                  label: activePresetLabel,
+                })}
               </span>
             )}
           </span>
@@ -1069,19 +1097,19 @@ export function SecuritySettingsPanel({
               onClick={() => void handleResetToPreset()}
             >
               <RotateCcw size={12} className={resettingPreset ? 'animate-spin' : ''} />
-              Reset to {activePresetMeta.label}
+              {t('security.resetToLabel', { label: activePresetLabel })}
             </Button>
           ) : undefined
         }
       >
         <SettingRow
-          title="Security preset"
-          description={activePresetMeasures.tagline}
+          title={t('security.securityPreset')}
+          description={tSource(activePresetMeasures.tagline)}
           control={
             <div className="flex items-center gap-1.5">
               <Select
                 data-testid="security-preset-select"
-                ariaLabel="Security protection level"
+                ariaLabel={t('security.securityProtectionLevel')}
                 size="md"
                 value={profile.active_preset}
                 disabled={isReadOnlyLocalMode || switchingPreset}
@@ -1093,7 +1121,7 @@ export function SecuritySettingsPanel({
                 ref={presetHelpAnchorRef}
                 type="button"
                 data-testid="security-preset-help-btn"
-                aria-label="View included security measures"
+                aria-label={t('security.viewIncludedSecurityMeasures')}
                 aria-haspopup="dialog"
                 aria-expanded={presetHelpOpen}
                 aria-controls={presetHelpOpen ? presetHelpPopoverId : undefined}
@@ -1121,7 +1149,9 @@ export function SecuritySettingsPanel({
                 className="text-[11px]"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Local-only option disabled: {localOnlyAvailability.reason}
+                {t('security.localOnlyOptionDisabledReason', {
+                  reason: tSource(localOnlyAvailability.reason),
+                })}
               </p>
             )}
         </SettingRow>
@@ -1138,18 +1168,22 @@ export function SecuritySettingsPanel({
           align="end"
           sideOffset={6}
           data-testid="security-preset-help-popover"
-          ariaLabel={`${activePresetMeasures.label} security measures`}
+          ariaLabel={t('security.labelSecurityMeasures', {
+            label: tSource(activePresetMeasures.label),
+          })}
           className="w-[340px] max-w-[calc(100vw-24px)] p-3.5 space-y-2.5 text-xs overflow-y-auto"
         >
           <div className="space-y-0.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[13px] font-semibold">
-                {activePresetMeasures.dropdownLabel}
+                {tSource(activePresetMeasures.dropdownLabel)}
               </span>
-              <Badge variant="neutral">Included measures</Badge>
+              <Badge variant="neutral">{t('security.includedMeasures')}</Badge>
             </div>
             <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Best for: {activePresetMeasures.recommendedFor}
+              {t('security.bestForRecommendedFor', {
+                recommendedFor: tSource(activePresetMeasures.recommendedFor),
+              })}
             </div>
           </div>
 
@@ -1161,7 +1195,7 @@ export function SecuritySettingsPanel({
                   className="mt-0.5 shrink-0"
                   style={{ color: 'var(--yesson-status-ok-fg)' }}
                 />
-                <span>{item}</span>
+                <span>{tSource(item)}</span>
               </li>
             ))}
           </ul>
@@ -1177,7 +1211,9 @@ export function SecuritySettingsPanel({
               className="text-[11px] font-medium cursor-pointer hover:underline"
               style={{ color: 'var(--yesson-accent)' }}
             >
-              {showCompareLevels ? 'Hide level comparison' : 'Compare all 5 levels'}
+              {showCompareLevels
+                ? t('security.hideLevelComparison')
+                : t('security.compareAll5Levels')}
             </button>
 
             {showCompareLevels && (
@@ -1192,10 +1228,10 @@ export function SecuritySettingsPanel({
                   return (
                     <div key={presetId} className="space-y-0.5 text-[11px]">
                       <div className="flex items-center gap-1.5 font-semibold">
-                        <span>{m.dropdownLabel}</span>
-                        {isCurrent && <Badge variant="accent">Current</Badge>}
+                        <span>{tSource(m.dropdownLabel)}</span>
+                        {isCurrent && <Badge variant="accent">{t('security.current')}</Badge>}
                       </div>
-                      <div style={{ color: 'var(--yesson-text-muted)' }}>{m.tagline}</div>
+                      <div style={{ color: 'var(--yesson-text-muted)' }}>{tSource(m.tagline)}</div>
                     </div>
                   );
                 })}
@@ -1219,7 +1255,7 @@ export function SecuritySettingsPanel({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[12px] font-semibold">
               <ShieldAlert size={15} />
-              <span>Security notices ({profile.warnings.length})</span>
+              <span>{t('security.securityNoticesCount', { count: profile.warnings.length })}</span>
             </div>
           </div>
           <div className="space-y-2">
@@ -1245,7 +1281,7 @@ export function SecuritySettingsPanel({
                     <div className="min-w-0">
                       <div className="font-semibold">
                         <span className="uppercase text-[10px] tracking-wide mr-1.5">
-                          [{w.severity}]
+                          [{t(`security.severity.${w.severity}`)}]
                         </span>
                         {w.title}
                       </div>
@@ -1262,10 +1298,10 @@ export function SecuritySettingsPanel({
                         const targetDef = SECURITY_CONTROL_DEFINITIONS[w.control_key!];
                         setAdvancedOpen(true);
                         setActiveCategory('all');
-                        setSearchQuery(targetDef.label);
+                        setSearchQuery(tSource(targetDef.label));
                       }}
                     >
-                      Inspect control
+                      {t('security.inspectControl')}
                     </button>
                   )}
                 </div>
@@ -1278,25 +1314,25 @@ export function SecuritySettingsPanel({
       {/* Calm Simple Default Layer: Everyday Sharing & Access */}
       {!isReadOnlyLocalMode && (
         <SettingSection
-          title="Sharing & access"
-          description="Common workspace rules for two-factor sign-in, web publishing, guests, and exports."
+          title={t('security.sharingAndAccess')}
+          description={t('security.commonWorkspaceRulesForTwoFactor')}
         >
           {mfaCtrl && (
             <SettingRow
               title={
                 <span className="inline-flex items-center gap-1.5">
-                  <span>Two-factor authentication (2FA)</span>
+                  <span>{t('security.twoFactorAuthentication2fa')}</span>
                   <HelpTip
-                    content="Requires members to confirm sign-in with an authenticator app or passkey."
-                    ariaLabel="About two-factor authentication"
+                    content={t('security.requiresMembersToConfirmSignIn')}
+                    ariaLabel={t('security.aboutTwoFactorAuthentication')}
                   />
                 </span>
               }
-              description="Choose who must verify sign-in with a second factor."
+              description={t('security.chooseWhoMustVerifySignIn')}
               control={
                 <Select
                   data-testid="security-simple-mfa"
-                  ariaLabel="Two-factor authentication requirement"
+                  ariaLabel={t('security.twoFactorAuthenticationRequirement')}
                   size="md"
                   value={String(mfaCtrl.effectiveValue)}
                   disabled={mfaCtrl.lockedByHigherLayer || savingControlKey === 'mfa_enforcement'}
@@ -1311,7 +1347,7 @@ export function SecuritySettingsPanel({
                       ) < 0;
                     return {
                       value: opt.value,
-                      label: `${opt.label}${isLooser ? ' (below level)' : ''}`,
+                      label: `${t(opt.label)}${isLooser ? t('security.belowLevel') : ''}`,
                       disabled: isLooser,
                     };
                   })}
@@ -1321,23 +1357,23 @@ export function SecuritySettingsPanel({
           )}
           {renderSimpleControlSwitch(
             'disable_public_page_sharing',
-            'Disable public web links',
-            'Prevent members from publishing pages to public links.',
+            t('security.disablePublicWebLinks'),
+            t('security.preventMembersFromPublishingPagesTo'),
           )}
           {renderSimpleControlSwitch(
             'disable_guest_invites',
-            'Disable external guest invites',
-            'Block inviting outside collaborators by email.',
+            t('security.disableExternalGuestInvites'),
+            t('security.blockInvitingOutsideCollaboratorsByEmail'),
           )}
           {renderSimpleControlSwitch(
             'disable_export',
-            'Disable workspace & page exports',
-            'Prevent downloading Markdown, HTML, CSV, or PDF exports.',
+            t('security.disableWorkspaceAndPageExports'),
+            t('security.preventDownloadingMarkdownHtmlCsvOr'),
           )}
           {renderSimpleControlSwitch(
             'disable_duplicate_to_other_workspaces',
-            'Disable copying to other workspaces',
-            'Keep pages and databases inside this workspace.',
+            t('security.disableCopyingToOtherWorkspaces'),
+            t('security.keepPagesAndDatabasesInsideThis'),
           )}
         </SettingSection>
       )}
@@ -1345,8 +1381,8 @@ export function SecuritySettingsPanel({
       {/* Sign-in, Domains, SSO & SCIM */}
       {!isReadOnlyLocalMode && (
         <SettingSection
-          title="Sign-in & Single Sign-On"
-          description="Connect your team identity provider or restrict sign-ups to company email domains."
+          title={t('security.signInAndSingleSignOn')}
+          description={t('security.connectYourTeamIdentityProviderOr')}
           action={
             <Button
               size="sm"
@@ -1355,16 +1391,16 @@ export function SecuritySettingsPanel({
               onClick={() => setShowAddSso((v) => !v)}
             >
               <Plus size={12} />
-              {showAddSso ? 'Cancel' : 'Add SSO provider'}
+              {showAddSso ? t('common.cancel') : t('security.addSsoProvider')}
             </Button>
           }
         >
           {renderSimpleControlSwitch(
             'enforce_sso',
-            'Require Single Sign-On (SSO)',
+            t('security.requireSingleSignOnSso'),
             hasEnabledProvider
-              ? 'Members must sign in through an enabled SSO provider.'
-              : 'Add and enable an SSO provider before requiring SSO sign-in.',
+              ? t('security.membersMustSignInThroughAn')
+              : t('security.addAndEnableAnSsoProvider'),
           )}
 
           {showAddSso && (
@@ -1418,7 +1454,7 @@ export function SecuritySettingsPanel({
                   {protocol === 'oidc' && (
                     <Select
                       data-testid="sso-oidc-preset"
-                      ariaLabel="OIDC provider preset"
+                      ariaLabel={t('security.oidcProviderPreset')}
                       value={ssoPreset}
                       onValueChange={(val) => {
                         const nextPreset = val as SsoPreset;
@@ -1430,7 +1466,7 @@ export function SecuritySettingsPanel({
                       className="h-7 min-w-[160px] text-[11px]"
                       options={Object.entries(OIDC_PRESET_LABELS).map(([k, label]) => ({
                         value: k,
-                        label,
+                        label: tSource(label),
                       }))}
                     />
                   )}
@@ -1450,7 +1486,7 @@ export function SecuritySettingsPanel({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <label className="text-[11px] font-medium">
-                        Identity provider metadata XML (optional)
+                        {t('security.identityProviderMetadataXmlOptional')}
                       </label>
                       <Button
                         size="sm"
@@ -1458,7 +1494,7 @@ export function SecuritySettingsPanel({
                         data-testid="sso-parse-metadata-btn"
                         onClick={() => void handleParseSamlXml()}
                       >
-                        Parse XML
+                        {t('security.parseXml')}
                       </Button>
                     </div>
                     <textarea
@@ -1466,7 +1502,7 @@ export function SecuritySettingsPanel({
                       data-testid="sso-saml-metadata-input"
                       value={samlMetadataXml}
                       onChange={(e) => setSamlMetadataXml(e.target.value)}
-                      placeholder="Paste <EntityDescriptor ...> metadata XML"
+                      placeholder={t('security.pasteEntityDescriptorMetadataXml')}
                       className="w-full rounded-md border bg-transparent px-2.5 py-1.5 font-mono text-[11px] outline-none"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     />
@@ -1475,14 +1511,14 @@ export function SecuritySettingsPanel({
                       data-testid="sso-saml-entity-id-input"
                       value={samlEntityId}
                       onChange={(e) => setSamlEntityId(e.target.value)}
-                      placeholder="Entity ID (e.g. https://idp.example.com/metadata)"
+                      placeholder={t('security.entityIdEGHttpsIdp')}
                     />
                     <Input
                       type="url"
                       data-testid="sso-saml-sso-url-input"
                       value={samlSsoUrl}
                       onChange={(e) => setSamlSsoUrl(e.target.value)}
-                      placeholder="Single Sign-On URL"
+                      placeholder={t('security.singleSignOnUrl')}
                     />
                     <textarea
                       rows={3}
@@ -1501,7 +1537,7 @@ export function SecuritySettingsPanel({
                       data-testid="sso-oidc-issuer-input"
                       value={oidcIssuerUrl}
                       onChange={(e) => setOidcIssuerUrl(e.target.value)}
-                      placeholder="Issuer URL (e.g. https://accounts.google.com)"
+                      placeholder={t('security.issuerUrlEGHttpsAccounts')}
                     />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <Input
@@ -1509,14 +1545,14 @@ export function SecuritySettingsPanel({
                         data-testid="sso-oidc-client-id-input"
                         value={oidcClientId}
                         onChange={(e) => setOidcClientId(e.target.value)}
-                        placeholder="Client ID"
+                        placeholder={t('security.clientId')}
                       />
                       <Input
                         type="password"
                         data-testid="sso-oidc-client-secret-input"
                         value={oidcClientSecret}
                         onChange={(e) => setOidcClientSecret(e.target.value)}
-                        placeholder="Client Secret (optional for PKCE)"
+                        placeholder={t('security.clientSecretOptionalForPkce')}
                       />
                     </div>
                     <Input
@@ -1536,7 +1572,7 @@ export function SecuritySettingsPanel({
                     disabled={submittingSso}
                     onClick={() => void handleCreateSso()}
                   >
-                    Save provider
+                    {t('security.saveProvider')}
                   </Button>
                 </div>
               </div>
@@ -1556,7 +1592,9 @@ export function SecuritySettingsPanel({
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-semibold truncate">{prov.name}</span>
                       <Badge variant="neutral">
-                        {prov.protocol === 'saml' ? 'SAML 2.0' : OIDC_PRESET_LABELS[prov.preset]}
+                        {prov.protocol === 'saml'
+                          ? 'SAML 2.0'
+                          : tSource(OIDC_PRESET_LABELS[prov.preset])}
                       </Badge>
                     </div>
                     <div className="flex items-center gap-2">
@@ -1571,12 +1609,12 @@ export function SecuritySettingsPanel({
                           );
                           setProviders((prev) => prev.map((p) => (p.id === prov.id ? updated : p)));
                         }}
-                        ariaLabel={`Enable ${prov.name}`}
+                        ariaLabel={t('security.enableName', { name: prov.name })}
                       />
                       <button
                         type="button"
                         className="rounded p-1 opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
-                        aria-label={`Delete ${prov.name}`}
+                        aria-label={t('security.deleteName', { name: prov.name })}
                         onClick={async () => {
                           await deleteSsoProvider(workspaceId, prov.id, actorId);
                           setProviders((prev) => prev.filter((p) => p.id !== prov.id));
@@ -1593,7 +1631,9 @@ export function SecuritySettingsPanel({
                     {prov.protocol === 'saml' ? (
                       <>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate font-mono">ACS URL: {prov.sp_acs_url}</span>
+                          <span className="truncate font-mono">
+                            {t('security.acsUrlSpAcsUrl', { sp_acs_url: prov.sp_acs_url })}
+                          </span>
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
@@ -1605,12 +1645,14 @@ export function SecuritySettingsPanel({
                             ) : (
                               <Copy size={10} />
                             )}
-                            Copy
+                            {t('common.copy')}
                           </button>
                         </div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="truncate font-mono">
-                            SP Metadata: {prov.sp_metadata_url}
+                            {t('security.spMetadataSpMetadataUrl', {
+                              sp_metadata_url: prov.sp_metadata_url,
+                            })}
                           </span>
                           <button
                             type="button"
@@ -1623,14 +1665,16 @@ export function SecuritySettingsPanel({
                             ) : (
                               <Copy size={10} />
                             )}
-                            Copy
+                            {t('common.copy')}
                           </button>
                         </div>
                       </>
                     ) : (
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate font-mono">
-                          Callback URL: {prov.oidc_callback_url}
+                          {t('security.callbackUrlOidcCallbackUrl', {
+                            oidc_callback_url: prov.oidc_callback_url,
+                          })}
                         </span>
                         <button
                           type="button"
@@ -1643,7 +1687,7 @@ export function SecuritySettingsPanel({
                           ) : (
                             <Copy size={10} />
                           )}
-                          Copy
+                          {t('common.copy')}
                         </button>
                       </div>
                     )}
@@ -1658,10 +1702,10 @@ export function SecuritySettingsPanel({
             title={
               <span className="inline-flex items-center gap-1.5">
                 <Globe size={13} className="opacity-70" />
-                <span>Allowed email domains</span>
+                <span>{t('security.allowedEmailDomains')}</span>
               </span>
             }
-            description="People signing up with a matching email domain can join automatically."
+            description={t('security.peopleSigningUpWithAMatching')}
             align="start"
           >
             <div className="space-y-2.5">
@@ -1684,9 +1728,9 @@ export function SecuritySettingsPanel({
                   <Switch
                     checked={domainAutoJoin}
                     onCheckedChange={setDomainAutoJoin}
-                    ariaLabel="Enable domain auto-join"
+                    ariaLabel={t('security.enableDomainAutoJoin')}
                   />
-                  Auto-join
+                  {t('security.autoJoin')}
                 </label>
                 <Button
                   size="md"
@@ -1695,7 +1739,7 @@ export function SecuritySettingsPanel({
                   onClick={() => void handleAddDomain()}
                 >
                   <Plus size={12} />
-                  Add domain
+                  {t('security.addDomain')}
                 </Button>
               </div>
 
@@ -1713,13 +1757,13 @@ export function SecuritySettingsPanel({
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="font-mono font-medium">@{d.domain}</span>
                         <Badge variant="neutral">
-                          {d.auto_join ? 'Auto-join' : 'Verified domain'}
+                          {d.auto_join ? t('security.autoJoin') : t('security.verifiedDomain')}
                         </Badge>
                       </div>
                       <button
                         type="button"
                         className="rounded p-1 opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
-                        aria-label={`Remove ${d.domain}`}
+                        aria-label={t('security.removeDomain', { domain: d.domain })}
                         onClick={() => void handleRemoveDomain(d.domain)}
                       >
                         <Trash2 size={13} />
@@ -1736,8 +1780,8 @@ export function SecuritySettingsPanel({
       {/* Collapsible Directory Sync (SCIM) */}
       {!isReadOnlyLocalMode && (
         <AdvancedDisclosure
-          label="Directory sync (SCIM)"
-          description="Automated user provisioning from Okta, Entra ID, or Authentik"
+          label={t('security.directorySyncScim')}
+          description={t('security.automatedUserProvisioningFromOktaEntra')}
           count={scimTokens.length > 0 ? scimTokens.length : undefined}
           data-testid="security-scim-disclosure"
         >
@@ -1760,7 +1804,7 @@ export function SecuritySettingsPanel({
                 onClick={() => copyValue('scim-url', scimBaseUrl)}
               >
                 {copiedText === 'scim-url' ? <Check size={11} /> : <Copy size={11} />}
-                Copy URL
+                {t('security.copyUrl')}
               </button>
             </div>
 
@@ -1770,7 +1814,7 @@ export function SecuritySettingsPanel({
                 data-testid="scim-token-name-input"
                 value={scimTokenName}
                 onChange={(e) => setScimTokenName(e.target.value)}
-                placeholder="Token label (e.g. Okta SCIM)"
+                placeholder={t('security.tokenLabelEGOktaScim')}
                 className="flex-1"
               />
               <Button
@@ -1780,7 +1824,7 @@ export function SecuritySettingsPanel({
                 disabled={submittingScim}
                 onClick={() => void handleCreateScimToken()}
               >
-                Generate token
+                {t('security.generateToken')}
               </Button>
             </div>
 
@@ -1793,7 +1837,7 @@ export function SecuritySettingsPanel({
                   backgroundColor: 'var(--yesson-accent-subtle)',
                 }}
               >
-                <div className="font-semibold">Copy your SCIM Bearer token now (shown once):</div>
+                <div className="font-semibold">{t('security.copyYourScimBearerTokenNow')}</div>
                 <div className="flex items-center justify-between gap-2">
                   <code className="truncate font-mono">{revealedScimToken}</code>
                   <button
@@ -1803,7 +1847,7 @@ export function SecuritySettingsPanel({
                     onClick={() => copyValue('scim-token', revealedScimToken)}
                   >
                     {copiedText === 'scim-token' ? <Check size={11} /> : <Copy size={11} />}
-                    Copy
+                    {t('common.copy')}
                   </button>
                 </div>
               </div>
@@ -1831,10 +1875,12 @@ export function SecuritySettingsPanel({
                       </div>
                       <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
                         {tok.revoked_at
-                          ? 'Revoked'
+                          ? t('security.revoked')
                           : tok.last_used_at
-                            ? `Last used ${formatDateTime(tok.last_used_at, formatPrefs, 'full')}`
-                            : 'Never used'}
+                            ? t('security.lastUsedLastUsedAt', {
+                                last_used_at: formatDateTime(tok.last_used_at, formatPrefs, 'full'),
+                              })
+                            : t('security.neverUsed')}
                       </div>
                     </div>
                     {!tok.revoked_at && (
@@ -1848,7 +1894,7 @@ export function SecuritySettingsPanel({
                           );
                         }}
                       >
-                        Revoke
+                        {t('common.revoke')}
                       </Button>
                     )}
                   </div>
@@ -1861,8 +1907,8 @@ export function SecuritySettingsPanel({
 
       {/* Collapsible Full 31-Control Granular Security Matrix */}
       <AdvancedDisclosure
-        label="Advanced security controls"
-        description="Network, TLS, CORS, sessions, rate limits & audit rules"
+        label={t('security.advancedSecurityControls')}
+        description={t('security.networkTlsCorsSessionsRateLimits')}
         count={SECURITY_CONTROL_KEYS.length}
         open={advancedOpen}
         onOpenChange={setAdvancedOpen}
@@ -1879,10 +1925,10 @@ export function SecuritySettingsPanel({
             <input
               type="text"
               data-testid="security-controls-search"
-              aria-label="Search security controls"
+              aria-label={t('security.searchSecurityControls')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search controls, 2FA, SSO, TLS, CORS, IP, egress, signed URLs, rate limits..."
+              placeholder={t('security.searchControls2faSsoTlsCors')}
               className="w-full rounded-md border bg-transparent pl-8 pr-8 py-1.5 text-[12px] outline-none focus:border-[#2383e2]"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
@@ -1890,7 +1936,7 @@ export function SecuritySettingsPanel({
               <button
                 type="button"
                 data-testid="security-controls-search-clear"
-                aria-label="Clear security search"
+                aria-label={t('security.clearSecuritySearch')}
                 onClick={() => setSearchQuery('')}
                 className="absolute right-2 rounded p-0.5 opacity-70 hover:opacity-100 cursor-pointer"
               >
@@ -1914,7 +1960,7 @@ export function SecuritySettingsPanel({
                 color: activeCategory === 'all' ? 'var(--yesson-accent)' : 'inherit',
               }}
             >
-              All ({categoryMatchCounts.all})
+              {t('security.allAll', { all: categoryMatchCounts.all })}
             </button>
             {SECURITY_UI_CATEGORIES.map((cat) => {
               const isSelected = activeCategory === cat.id;
@@ -1932,7 +1978,7 @@ export function SecuritySettingsPanel({
                     color: isSelected ? 'var(--yesson-accent)' : 'inherit',
                   }}
                 >
-                  {cat.shortLabel} ({categoryMatchCounts[cat.id]})
+                  {tSource(cat.shortLabel)} ({categoryMatchCounts[cat.id]})
                 </button>
               );
             })}
@@ -1946,7 +1992,7 @@ export function SecuritySettingsPanel({
             className="rounded-lg border p-6 text-center text-[12px]"
             style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text-muted)' }}
           >
-            No security controls match &ldquo;{searchQuery}&rdquo;.
+            {t('security.noSecurityControlsMatchSearchQuery', { searchQuery })}
           </div>
         ) : (
           <div className="space-y-4">
@@ -1967,8 +2013,11 @@ export function SecuritySettingsPanel({
                 >
                   <div className="flex items-center gap-1.5 text-[12px] font-semibold">
                     <Shield size={13} className="opacity-75" />
-                    <span>{cat.label}</span>
-                    <HelpTip content={cat.description} ariaLabel={`About ${cat.label}`} />
+                    <span>{tSource(cat.label)}</span>
+                    <HelpTip
+                      content={tSource(cat.description)}
+                      ariaLabel={t('security.aboutLabel', { label: tSource(cat.label) })}
+                    />
                   </div>
 
                   {cat.hostManagedNote && (
@@ -1982,7 +2031,7 @@ export function SecuritySettingsPanel({
                       }}
                     >
                       <Lock size={12} className="shrink-0" />
-                      <span>{cat.hostManagedNote}</span>
+                      <span>{tSource(cat.hostManagedNote)}</span>
                     </div>
                   )}
 

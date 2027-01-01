@@ -6,6 +6,7 @@ import type { DesktopIntegration } from '../hooks/useDesktopIntegration';
 import type { OverlayManager } from '../hooks/useOverlayManager';
 import type { PagesController } from '../hooks/usePagesController';
 import type { WorkspaceStore } from '../hooks/useWorkspaceStore';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { getConfiguredServerOrigin } from '../lib/server-config';
 import { canCommentWithLevel } from '../types/collaboration';
 import { iconToShortString } from '../types/page';
@@ -61,6 +62,7 @@ export function DesktopWorkspaceShell({
   activePagePolicy,
   initialGraphStressPreset,
 }: DesktopWorkspaceShellProps) {
+  const { t } = useI18n();
   const activePage = pagesCtrl.activePage;
   const isLocalOnlyMode = workspace.adapterMode === 'local-offline';
   const isConnectedToServer = workspace.adapterMode === 'server-api';
@@ -77,9 +79,11 @@ export function DesktopWorkspaceShell({
     !overlay.historyOpen && (overlay.updatesOpen || overlay.commentsOpen || overlay.localGraphOpen);
 
   const activeBreadcrumbPath = useMemo(() => {
-    const parents = pagesCtrl.activeBreadcrumbs.slice(0, -1).map((b) => b.title || 'Untitled');
+    const parents = pagesCtrl.activeBreadcrumbs
+      .slice(0, -1)
+      .map((b) => b.title || t('common.untitled'));
     return [workspace.activeWorkspace.name, ...parents].join(' / ');
-  }, [pagesCtrl.activeBreadcrumbs, workspace.activeWorkspace.name]);
+  }, [pagesCtrl.activeBreadcrumbs, workspace.activeWorkspace.name, t]);
 
   const activePageSnapshots = pagesCtrl.snapshotsByPage[activePage.id] ?? [];
 
@@ -190,10 +194,10 @@ export function DesktopWorkspaceShell({
   };
 
   const rightPanelAriaLabel = overlay.commentsOpen
-    ? 'Comments panel'
+    ? t('nav.commentsPanel')
     : overlay.localGraphOpen
-      ? 'Local graph panel'
-      : 'Updates and analytics panel';
+      ? t('nav.localGraphPanel')
+      : t('nav.updatesAndAnalyticsPanel');
 
   const creatorPerson = workspace.workspacePeople.find((p) => p.id === activePage.createdBy);
 
@@ -300,7 +304,7 @@ export function DesktopWorkspaceShell({
           <VersionHistoryView
             pageTitle={activePage.title}
             pageIcon={activePage.icon}
-            authorName={collab.currentUser.name || 'You'}
+            authorName={collab.currentUser.name || t('common.you')}
             snapshots={activePageSnapshots}
             currentMarkdown={pagesCtrl.primaryEditorHandleRef.current?.getCurrentMarkdown() ?? ''}
             isLocked={activePage.isLocked}
@@ -318,7 +322,9 @@ export function DesktopWorkspaceShell({
               pagesCtrl.primaryEditorHandleRef.current?.stopUndoCapturing();
               void pagesCtrl.handleRestoreSnapshot(activePage.id, snap);
               overlay.setHistoryOpen(false);
-              overlay.pushToast({ message: `Restored version v${snap.version}` });
+              overlay.pushToast({
+                message: t('nav.restoredVersionVVersion', { version: snap.version }),
+              });
             }}
             onClose={() => overlay.setHistoryOpen(false)}
           />

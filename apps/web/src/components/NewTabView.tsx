@@ -12,6 +12,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { iconToShortString, type WorkspacePageRecord } from '../types/page';
 import type { TeamspaceRecord } from '../types/workspace';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { Translate } from '../lib/i18n/types';
 
 export interface NewTabViewProps {
   pages: readonly WorkspacePageRecord[];
@@ -40,6 +42,7 @@ function buildBreadcrumbPath(
   page: WorkspacePageRecord,
   byId: Map<string, WorkspacePageRecord>,
   teamspaceNameById: Map<string, string>,
+  t: Translate,
 ): string {
   const parts: string[] = [];
   if (page.teamspaceId) {
@@ -50,17 +53,17 @@ function buildBreadcrumbPath(
   let cur = page.parentId ? byId.get(page.parentId) : undefined;
   let guard = 0;
   while (cur && guard < 8) {
-    ancestors.unshift(cur.title || 'New page');
+    ancestors.unshift(cur.title || t('common.newPage'));
     cur = cur.parentId ? byId.get(cur.parentId) : undefined;
     guard += 1;
   }
   parts.push(...ancestors);
   if (parts.length === 0) {
     return page.settings.isFavorite
-      ? 'Favorites'
+      ? t('nav.favorites')
       : page.section === 'shared'
-        ? 'Shared'
-        : 'Private';
+        ? t('nav.shared')
+        : t('common.private');
   }
   return parts.join(' / ');
 }
@@ -85,6 +88,7 @@ export function NewTabView({
   onOpenTemplates,
   onCopyPageLink,
 }: NewTabViewProps) {
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [titleOnly, setTitleOnly] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>('recent');
@@ -118,16 +122,16 @@ export function NewTabView({
         id: '__new_page__',
         kind: 'new_page',
         group: 'actions',
-        title: q ? `Create "${query.trim()}"` : 'New page',
-        subtitle: 'Create a blank page in this workspace',
+        title: q ? t('nav.createQuery', { query: query.trim() }) : t('common.newPage'),
+        subtitle: t('nav.createABlankPageInThis'),
         icon: null,
       },
       {
         id: '__templates__',
         kind: 'templates',
         group: 'actions',
-        title: 'Templates',
-        subtitle: 'Start from a workspace template',
+        title: t('nav.templates'),
+        subtitle: t('nav.startFromAWorkspaceTemplate'),
         icon: null,
       },
     ];
@@ -140,7 +144,7 @@ export function NewTabView({
         }
       }
       if (!q) return true;
-      const titleMatch = (p.title || 'New page').toLowerCase().includes(q);
+      const titleMatch = (p.title || t('common.newPage')).toLowerCase().includes(q);
       if (titleMatch) return true;
       if (titleOnly) return false;
       return getPagePlainText(p.id).toLowerCase().includes(q);
@@ -148,7 +152,7 @@ export function NewTabView({
 
     const sorted = filtered.slice().sort((a, b) => {
       if (sortMode === 'title') {
-        return (a.title || 'New page').localeCompare(b.title || 'New page');
+        return (a.title || t('common.newPage')).localeCompare(b.title || t('common.newPage'));
       }
       return Date.parse(b.updatedAt ?? '') - Date.parse(a.updatedAt ?? '');
     });
@@ -158,8 +162,8 @@ export function NewTabView({
         id: page.id,
         kind: 'page',
         group: classifyRecencyGroup(page.updatedAt ?? ''),
-        title: page.title || 'New page',
-        subtitle: buildBreadcrumbPath(page, byId, teamspaceNameById),
+        title: page.title || t('common.newPage'),
+        subtitle: buildBreadcrumbPath(page, byId, teamspaceNameById, t),
         icon: iconToShortString(page.icon) || null,
         page,
       });
@@ -175,6 +179,7 @@ export function NewTabView({
     sortMode,
     teamspaceNameById,
     titleOnly,
+    t,
   ]);
 
   const clampedIndex = Math.max(0, Math.min(selectedIndex, Math.max(0, items.length - 1)));
@@ -239,9 +244,9 @@ export function NewTabView({
 
   const sections: Array<{ key: NewTabListItem['group']; label: string | null }> = [
     { key: 'actions', label: null },
-    { key: 'today', label: 'Today' },
-    { key: 'past_week', label: 'Past week' },
-    { key: 'older', label: 'Older' },
+    { key: 'today', label: t('common.today') },
+    { key: 'past_week', label: t('nav.pastWeek') },
+    { key: 'older', label: t('common.older') },
   ];
 
   const cycleScope = () => {
@@ -257,14 +262,16 @@ export function NewTabView({
 
   const scopeLabel =
     selectedTeamspaceId === 'all'
-      ? 'In: Anywhere'
+      ? t('nav.inAnywhere')
       : selectedTeamspaceId === 'private'
-        ? 'In: Private'
-        : `In: ${teamspaceNameById.get(selectedTeamspaceId) ?? 'Teamspace'}`;
+        ? t('nav.inPrivate')
+        : t('nav.inTeamspace', {
+            name: teamspaceNameById.get(selectedTeamspaceId) ?? t('common.teamspace'),
+          });
 
   return (
     <main
-      aria-label="New tab"
+      aria-label={t('common.newTab')}
       data-testid="desktop-new-tab-view"
       onKeyDown={handleKeyDown}
       className="flex h-full min-h-[480px] w-full items-start justify-center px-4 py-8 sm:py-12"
@@ -290,27 +297,30 @@ export function NewTabView({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Open in new tab..."
+            placeholder={t('nav.openInNewTab')}
             data-testid="new-tab-search-input"
-            aria-label="Search pages or create a new page"
+            aria-label={t('nav.searchPagesOrCreateANew')}
             className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:opacity-45"
             style={{ color: 'var(--yesson-text)' }}
           />
           {query && (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={t('nav.clearSearch')}
               onClick={() => setQuery('')}
               className="flex h-6 w-6 items-center justify-center rounded-md opacity-60 hover:opacity-100 yesson-hover cursor-pointer"
             >
               <X size={14} />
             </button>
           )}
-          <Tooltip content={showPreview ? 'Hide preview pane' : 'Show preview pane'} asChild>
+          <Tooltip
+            content={showPreview ? t('common.hidePreviewPane') : t('common.showPreviewPane')}
+            asChild
+          >
             <button
               type="button"
               data-testid="new-tab-toggle-preview"
-              aria-label={showPreview ? 'Hide preview pane' : 'Show preview pane'}
+              aria-label={showPreview ? t('common.hidePreviewPane') : t('common.showPreviewPane')}
               aria-pressed={showPreview}
               onClick={() => setShowPreview((v) => !v)}
               className="flex h-7 w-7 items-center justify-center rounded-md yesson-hover cursor-pointer transition-colors"
@@ -323,13 +333,17 @@ export function NewTabView({
             </button>
           </Tooltip>
           <Tooltip
-            content={sortMode === 'recent' ? 'Sorted by recently edited' : 'Sorted alphabetically'}
+            content={
+              sortMode === 'recent'
+                ? t('nav.sortedByRecentlyEdited')
+                : t('nav.sortedAlphabetically')
+            }
             asChild
           >
             <button
               type="button"
               data-testid="new-tab-toggle-sort"
-              aria-label="Toggle sort order"
+              aria-label={t('nav.toggleSortOrder')}
               onClick={() => setSortMode((m) => (m === 'recent' ? 'title' : 'recent'))}
               className="flex h-7 w-7 items-center justify-center rounded-md yesson-hover cursor-pointer transition-colors"
               style={{ color: 'var(--yesson-text-muted)' }}
@@ -353,7 +367,7 @@ export function NewTabView({
             }}
           >
             <span className="font-medium">Aa</span>
-            <span>Title only</span>
+            <span>{t('common.titleOnly')}</span>
           </button>
 
           <button
@@ -441,7 +455,7 @@ export function NewTabView({
 
           {showPreview && selectedItem && (
             <aside
-              aria-label="Selection preview"
+              aria-label={t('nav.selectionPreview')}
               data-testid="new-tab-preview-pane"
               className="hidden sm:flex w-[275px] shrink-0 flex-col border-l p-3"
               style={{ borderColor: 'var(--yesson-border-subtle)' }}
@@ -475,16 +489,16 @@ export function NewTabView({
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
                     {selectedItem.kind === 'new_page'
-                      ? 'Workspace / Create new page'
+                      ? t('nav.workspaceCreateNewPage')
                       : selectedItem.kind === 'templates'
-                        ? 'Workspace / Templates'
+                        ? t('nav.workspaceTemplates')
                         : selectedItem.subtitle}
                   </div>
                   <div className="text-[16px] font-semibold leading-snug">
                     {selectedItem.kind === 'new_page'
-                      ? 'Create a new page'
+                      ? t('nav.createANewPage')
                       : selectedItem.kind === 'templates'
-                        ? 'Browse templates'
+                        ? t('common.browseTemplates')
                         : selectedItem.title}
                   </div>
                   <p
@@ -492,11 +506,10 @@ export function NewTabView({
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
                     {selectedItem.kind === 'new_page'
-                      ? 'Start writing in a fresh page right inside this tab.'
+                      ? t('nav.startWritingInAFreshPage')
                       : selectedItem.kind === 'templates'
-                        ? 'Pick from starter workspace templates for docs, tasks, wikis, and projects.'
-                        : selectedPreviewText ||
-                          'Empty page — press Enter to open and start writing.'}
+                        ? t('nav.pickFromStarterWorkspaceTemplatesFor')
+                        : selectedPreviewText || t('nav.emptyPagePressEnterToOpen')}
                   </p>
                 </div>
               </div>
@@ -514,16 +527,18 @@ export function NewTabView({
         >
           <div className="flex flex-wrap items-center gap-3">
             <span>
-              <kbd className="font-sans font-medium">Ctrl+↵</kbd> Open in new tab
+              <kbd className="font-sans font-medium">Ctrl+↵</kbd> {t('nav.openInNewTab2')}
             </span>
             <span>
-              <kbd className="font-sans font-medium">Ctrl+L</kbd> Copy link
+              <kbd className="font-sans font-medium">Ctrl+L</kbd> {t('common.copyLink')}
             </span>
             <span>
-              <kbd className="font-sans font-medium">↑↓</kbd> Navigate
+              <kbd className="font-sans font-medium">↑↓</kbd> {t('nav.navigate')}
             </span>
           </div>
-          <span className="hidden sm:inline">{activePages.length} pages</span>
+          <span className="hidden sm:inline">
+            {t('nav.countPages', { count: activePages.length })}
+          </span>
         </div>
       </div>
     </main>

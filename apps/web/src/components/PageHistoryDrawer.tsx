@@ -19,11 +19,12 @@ export interface PageHistoryDrawerProps {
 }
 
 function RenderedSnapshotPreview({ markdown }: { markdown: string }) {
+  const { t } = useI18n();
   const lines = markdown.split('\n');
   if (!markdown.trim()) {
     return (
       <p className="text-xs italic" style={{ color: 'var(--yesson-text-muted)' }}>
-        Empty page snapshot.
+        {t('history.emptyPageSnapshot')}
       </p>
     );
   }
@@ -92,7 +93,7 @@ export function PageHistoryDrawer({
   layoutMode = 'overlay',
   onClose,
 }: PageHistoryDrawerProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const [selectedId, setSelectedId] = useState<string | null>(snapshots[0]?.id ?? null);
   const [viewMode, setViewMode] = useState<'diff' | 'preview'>('diff');
   const [checkpointLabel, setCheckpointLabel] = useState('');
@@ -151,7 +152,7 @@ export function PageHistoryDrawer({
       >
         <div
           role="tablist"
-          aria-label="Page updates and history"
+          aria-label={t('history.pageUpdatesAndHistory')}
           className="flex items-center gap-4"
         >
           {onSwitchToUpdates && (
@@ -164,7 +165,7 @@ export function PageHistoryDrawer({
               className="border-b-2 border-transparent pb-2 text-xs font-medium hover:text-[var(--yesson-text)] cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Updates
+              {t('common.updates')}
             </button>
           )}
           <button
@@ -175,7 +176,7 @@ export function PageHistoryDrawer({
             className="flex items-center gap-1.5 border-b-2 pb-2 text-xs font-semibold cursor-pointer"
             style={{ borderColor: 'var(--yesson-text)', color: 'var(--yesson-text)' }}
           >
-            <span>Version history</span>
+            <span>{t('common.versionHistory')}</span>
             <span
               className="rounded-full px-1.5 py-0.2 text-[10px] font-mono"
               style={{
@@ -197,12 +198,12 @@ export function PageHistoryDrawer({
             onClick={handleSaveCheckpoint}
           >
             <PlusCircle size={12} />
-            Save snapshot
+            {t('history.saveSnapshot')}
           </button>
           <button
             type="button"
             data-testid="history-close-btn"
-            aria-label="Close Version history"
+            aria-label={t('history.closeVersionHistory')}
             className="rounded p-1 yesson-hover cursor-pointer"
             onClick={onClose}
           >
@@ -227,8 +228,8 @@ export function PageHistoryDrawer({
             }
           }}
           data-testid="history-checkpoint-label-input"
-          aria-label="Optional checkpoint label"
-          placeholder="Name this checkpoint (optional)…"
+          aria-label={t('history.optionalCheckpointLabel')}
+          placeholder={t('history.nameThisCheckpointOptional')}
           maxLength={120}
           className="h-7 flex-1 rounded border bg-transparent px-2 text-xs outline-none"
           style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
@@ -243,7 +244,7 @@ export function PageHistoryDrawer({
         >
           {snapshots.length === 0 ? (
             <p className="p-3 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              No snapshots yet. Click &ldquo;Save snapshot&rdquo; to capture a checkpoint.
+              {t('history.noSnapshotsYetClickSaveSnapshot')}
             </p>
           ) : (
             snapshots.map((snap) => {
@@ -276,14 +277,14 @@ export function PageHistoryDrawer({
                     <Clock size={11} style={{ color: 'var(--yesson-text-muted)' }} />
                   </div>
                   <div className="truncate font-medium mt-0.5">
-                    {snap.label ? snap.label : snap.title || 'Untitled'}
+                    {snap.label ? snap.label : snap.title || t('common.untitled')}
                   </div>
                   {snap.label && (
                     <div
                       className="truncate text-[11px]"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      {snap.title || 'Untitled'}
+                      {snap.title || t('common.untitled')}
                     </div>
                   )}
                   <div className="text-[11px] mt-0.5" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -317,7 +318,7 @@ export function PageHistoryDrawer({
                         : { color: 'var(--yesson-text-muted)' }
                     }
                   >
-                    Preview
+                    {t('history.preview')}
                   </button>
                   <button
                     type="button"
@@ -333,12 +334,16 @@ export function PageHistoryDrawer({
                         : { color: 'var(--yesson-text-muted)' }
                     }
                   >
-                    Diff
+                    {t('history.diff')}
                   </button>
                 </div>
 
                 <Tooltip
-                  content={isLocked ? 'Unlock page to restore a snapshot' : 'Restore this version'}
+                  content={
+                    isLocked
+                      ? t('history.unlockPageToRestoreASnapshot')
+                      : t('history.restoreThisVersion')
+                  }
                   side="bottom"
                 >
                   <button
@@ -353,7 +358,7 @@ export function PageHistoryDrawer({
                     onClick={() => onRestoreSnapshot(selectedSnapshot)}
                   >
                     <RotateCcw size={13} />
-                    Restore version
+                    {t('history.restoreVersion')}
                   </button>
                 </Tooltip>
               </div>
@@ -367,7 +372,7 @@ export function PageHistoryDrawer({
                     color: 'var(--yesson-text-muted)',
                   }}
                 >
-                  Loading snapshot…
+                  {t('history.loadingSnapshot')}
                 </div>
               ) : viewMode === 'preview' ? (
                 <div
@@ -378,7 +383,7 @@ export function PageHistoryDrawer({
                   }}
                 >
                   <h3 className="mb-3 text-base font-bold">
-                    {selectedSnapshot.title || 'Untitled'}
+                    {selectedSnapshot.title || t('common.untitled')}
                   </h3>
                   <RenderedSnapshotPreview markdown={selectedSnapshot.markdown} />
                 </div>
@@ -424,7 +429,7 @@ export function PageHistoryDrawer({
               className="flex flex-1 items-center justify-center text-xs"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Select a snapshot to preview or restore.
+              {t('history.selectASnapshotToPreviewOr')}
             </div>
           )}
         </div>

@@ -37,6 +37,7 @@ import {
 import { useId, useMemo, useRef, useState } from 'react';
 import { formatRelativeTime } from '../lib/i18n/formatters';
 import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 import type { InlineCommentsDisplayMode, PageFont, PageSettingsState } from '../types/page';
 import { formatPdfDegradedTooltip } from '../lib/hosting';
 import { PageConnectionsMenu } from './PageConnectionsMenu';
@@ -90,22 +91,23 @@ export interface PageMenuProps {
   onToggleIncludeSubpagesOffline?: (() => void) | undefined;
 }
 
-const BACKLINKS_MODE_OPTIONS: ReadonlyArray<{ id: BacklinksDisplayMode; label: string }> = [
-  { id: 'expanded', label: 'Expanded' },
-  { id: 'popover', label: 'Popover' },
-  { id: 'off', label: 'Off' },
+const BACKLINKS_MODE_OPTIONS: ReadonlyArray<{ id: BacklinksDisplayMode; label: MessageKey }> = [
+  { id: 'expanded', label: 'pageMenu.expanded' },
+  { id: 'popover', label: 'pageMenu.popover' },
+  { id: 'off', label: 'common.off' },
 ];
 
-const INLINE_COMMENTS_OPTIONS: ReadonlyArray<{ id: InlineCommentsDisplayMode; label: string }> = [
-  { id: 'expanded', label: 'Expanded' },
-  { id: 'minimal', label: 'Minimal' },
-  { id: 'off', label: 'Off' },
-];
+const INLINE_COMMENTS_OPTIONS: ReadonlyArray<{ id: InlineCommentsDisplayMode; label: MessageKey }> =
+  [
+    { id: 'expanded', label: 'pageMenu.expanded' },
+    { id: 'minimal', label: 'pageMenu.minimal' },
+    { id: 'off', label: 'common.off' },
+  ];
 
-const FONT_OPTIONS: ReadonlyArray<{ id: PageFont; label: string; sampleClass: string }> = [
-  { id: 'default', label: 'Default', sampleClass: 'font-sans' },
-  { id: 'serif', label: 'Serif', sampleClass: 'font-serif' },
-  { id: 'mono', label: 'Mono', sampleClass: 'font-mono' },
+const FONT_OPTIONS: ReadonlyArray<{ id: PageFont; label: MessageKey; sampleClass: string }> = [
+  { id: 'default', label: 'common.default', sampleClass: 'font-sans' },
+  { id: 'serif', label: 'pageMenu.serif', sampleClass: 'font-serif' },
+  { id: 'mono', label: 'pageMenu.mono', sampleClass: 'font-mono' },
 ];
 
 export function PageMenu({
@@ -160,7 +162,7 @@ export function PageMenu({
   const pdfDegraded = !exportDisabled && !pdfExportAvailable;
   const pdfDisabled = exportDisabled || !pdfExportAvailable;
   const pdfTooltip = exportDisabled
-    ? 'Export is disabled by security policy'
+    ? t('common.exportIsDisabledBySecurityPolicy')
     : !pdfExportAvailable
       ? formatPdfDegradedTooltip(pdfExportUnavailableReason)
       : undefined;
@@ -196,11 +198,11 @@ export function PageMenu({
 
   return (
     <>
-      <Tooltip content="Page actions" disabled={open} asChild>
+      <Tooltip content={t('common.pageActions')} disabled={open} asChild>
         <IconButton
           ref={triggerRef}
           data-testid="page-menu-trigger"
-          aria-label="Page actions"
+          aria-label={t('common.pageActions')}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
@@ -236,7 +238,7 @@ export function PageMenu({
           autoFocus={true}
           returnFocus={true}
           data-testid="page-menu-popover"
-          ariaLabel="Page menu"
+          ariaLabel={t('pageMenu.pageMenu')}
           className="w-[264px] overflow-y-auto p-1.5"
         >
           {/* Top Search Actions Input */}
@@ -251,11 +253,11 @@ export function PageMenu({
               <Search size={12.5} className="shrink-0 opacity-60" aria-hidden="true" />
               <input
                 type="text"
-                aria-label="Search page actions"
+                aria-label={t('pageMenu.searchPageActions')}
                 data-testid="page-menu-search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search actions..."
+                placeholder={t('pageMenu.searchActions')}
                 className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:opacity-55"
               />
             </div>
@@ -263,7 +265,7 @@ export function PageMenu({
 
           {/* Core Actions */}
           <div className="space-y-0.5">
-            {matches('Copy link', 'url share') && (
+            {matches(t('common.copyLink'), 'url share') && (
               <DropdownMenuItem
                 data-testid="page-action-copy-link"
                 icon={<Link2 size={14} />}
@@ -272,10 +274,10 @@ export function PageMenu({
                   closeMenu();
                 }}
               >
-                Copy link
+                {t('common.copyLink')}
               </DropdownMenuItem>
             )}
-            {onCopyContents && matches('Copy page contents', 'markdown clipboard') && (
+            {onCopyContents && matches(t('pageMenu.copyPageContents'), 'markdown clipboard') && (
               <DropdownMenuItem
                 data-testid="page-action-copy-contents"
                 icon={<ClipboardCopy size={14} />}
@@ -284,10 +286,10 @@ export function PageMenu({
                   closeMenu();
                 }}
               >
-                Copy page contents
+                {t('pageMenu.copyPageContents')}
               </DropdownMenuItem>
             )}
-            {matches('Duplicate', 'clone copy') && (
+            {matches(t('common.duplicate'), 'clone copy') && (
               <DropdownMenuItem
                 data-testid="page-action-duplicate"
                 icon={<Copy size={14} />}
@@ -297,18 +299,18 @@ export function PageMenu({
                   closeMenu();
                 }}
               >
-                Duplicate
+                {t('common.duplicate')}
               </DropdownMenuItem>
             )}
             {onDuplicateToWorkspace &&
-              matches('Duplicate to another workspace', 'copy cross workspace') && (
+              matches(t('pageMenu.duplicateToAnotherWorkspace'), 'copy cross workspace') && (
                 <DropdownMenuItem
                   data-testid="page-action-duplicate-other-workspace"
                   icon={<Copy size={14} />}
                   disabled={crossWorkspaceDuplicateDisabled}
                   title={
                     crossWorkspaceDuplicateDisabled
-                      ? 'Duplicating to other workspaces is disabled by security policy'
+                      ? t('pageMenu.duplicatingToOtherWorkspacesIsDisabled')
                       : undefined
                   }
                   onClick={() => {
@@ -317,10 +319,10 @@ export function PageMenu({
                     closeMenu();
                   }}
                 >
-                  Duplicate to another workspace
+                  {t('pageMenu.duplicateToAnotherWorkspace')}
                 </DropdownMenuItem>
               )}
-            {matches('Move to', 'parent folder teamspace') && (
+            {matches(t('common.moveTo'), 'parent folder teamspace') && (
               <DropdownMenuItem
                 data-testid="page-action-move"
                 icon={<FolderInput size={14} />}
@@ -330,7 +332,7 @@ export function PageMenu({
                   closeMenu();
                 }}
               >
-                Move to
+                {t('common.moveTo')}
               </DropdownMenuItem>
             )}
           </div>
@@ -339,7 +341,7 @@ export function PageMenu({
 
           {/* History & Updates */}
           <div className="space-y-0.5">
-            {matches('Version history', 'snapshots restore diff') && (
+            {matches(t('common.versionHistory'), 'snapshots restore diff') && (
               <DropdownMenuItem
                 data-testid="page-action-history"
                 icon={<History size={14} />}
@@ -348,21 +350,22 @@ export function PageMenu({
                   closeMenu();
                 }}
               >
-                Version history
+                {t('common.versionHistory')}
               </DropdownMenuItem>
             )}
-            {onOpenUpdates && matches('Updates & analytics', 'activity feed follow') && (
-              <DropdownMenuItem
-                data-testid="page-action-updates"
-                icon={<Activity size={14} />}
-                onClick={() => {
-                  onOpenUpdates();
-                  closeMenu();
-                }}
-              >
-                Updates &amp; analytics
-              </DropdownMenuItem>
-            )}
+            {onOpenUpdates &&
+              matches(t('pageMenu.updatesAndAnalytics'), 'activity feed follow') && (
+                <DropdownMenuItem
+                  data-testid="page-action-updates"
+                  icon={<Activity size={14} />}
+                  onClick={() => {
+                    onOpenUpdates();
+                    closeMenu();
+                  }}
+                >
+                  {t('pageMenu.updatesAndAnalytics')}
+                </DropdownMenuItem>
+              )}
           </div>
 
           <DropdownMenuSeparator />
@@ -371,7 +374,7 @@ export function PageMenu({
           <div className="space-y-0.5">
             {!normalizedQuery ? (
               <DropdownMenuSub
-                label="Appearance & layout"
+                label={t('pageMenu.appearanceAndLayout')}
                 icon={<Palette size={14} />}
                 data-testid="page-menu-appearance-trigger"
                 contentTestId="page-menu-appearance-submenu"
@@ -388,7 +391,7 @@ export function PageMenu({
                     className="mb-1.5 px-1 text-[11px] font-medium"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Font
+                    {t('pageMenu.font')}
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {FONT_OPTIONS.map((opt) => {
@@ -416,7 +419,7 @@ export function PageMenu({
                           >
                             Ag
                           </span>
-                          <span className="mt-0.5 text-[11px]">{opt.label}</span>
+                          <span className="mt-0.5 text-[11px]">{t(opt.label)}</span>
                         </button>
                       );
                     })}
@@ -433,12 +436,12 @@ export function PageMenu({
                       !isLocked && onChangeSettings({ smallText: !settings.smallText })
                     }
                   >
-                    <span>Small text</span>
+                    <span>{t('pageMenu.smallText')}</span>
                     <Switch
                       data-testid="page-toggle-small-text"
                       checked={settings.smallText}
                       disabled={isLocked}
-                      ariaLabel="Small text"
+                      ariaLabel={t('pageMenu.smallText')}
                       onCheckedChange={(checked) => onChangeSettings({ smallText: checked })}
                     />
                   </div>
@@ -449,12 +452,12 @@ export function PageMenu({
                       !isLocked && onChangeSettings({ fullWidth: !settings.fullWidth })
                     }
                   >
-                    <span>Full width</span>
+                    <span>{t('pageMenu.fullWidth')}</span>
                     <Switch
                       data-testid="page-toggle-full-width"
                       checked={settings.fullWidth}
                       disabled={isLocked}
-                      ariaLabel="Full width"
+                      ariaLabel={t('pageMenu.fullWidth')}
                       onCheckedChange={(checked) => onChangeSettings({ fullWidth: checked })}
                     />
                   </div>
@@ -466,12 +469,12 @@ export function PageMenu({
                       onChangeSettings({ showTableOfContents: !settings.showTableOfContents })
                     }
                   >
-                    <span>Table of contents</span>
+                    <span>{t('pageMenu.tableOfContents')}</span>
                     <Switch
                       data-testid="page-toggle-toc"
                       checked={Boolean(settings.showTableOfContents)}
                       disabled={isLocked}
-                      ariaLabel="Table of contents"
+                      ariaLabel={t('pageMenu.tableOfContents')}
                       onCheckedChange={(checked) =>
                         onChangeSettings({ showTableOfContents: checked })
                       }
@@ -485,12 +488,12 @@ export function PageMenu({
                       onChangeSettings({ showPageDiscussions: !settings.showPageDiscussions })
                     }
                   >
-                    <span>Page discussions</span>
+                    <span>{t('pageMenu.pageDiscussions')}</span>
                     <Switch
                       data-testid="page-toggle-discussions"
                       checked={Boolean(settings.showPageDiscussions)}
                       disabled={isLocked}
-                      ariaLabel="Page discussions"
+                      ariaLabel={t('pageMenu.pageDiscussions')}
                       onCheckedChange={(checked) =>
                         onChangeSettings({ showPageDiscussions: checked })
                       }
@@ -506,7 +509,7 @@ export function PageMenu({
                     className="text-[11px] font-medium"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Inline comments
+                    {t('pageMenu.inlineComments')}
                   </div>
                   <div className="grid grid-cols-3 gap-1">
                     {INLINE_COMMENTS_OPTIONS.map((opt) => {
@@ -526,7 +529,7 @@ export function PageMenu({
                           }}
                           onClick={() => onChangeSettings({ inlineCommentsMode: opt.id })}
                         >
-                          {opt.label}
+                          {t(opt.label)}
                         </button>
                       );
                     })}
@@ -539,7 +542,7 @@ export function PageMenu({
                     className="text-[11px] font-medium"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Backlinks
+                    {t('pageMenu.backlinks')}
                   </div>
                   <div className="grid grid-cols-3 gap-1">
                     {BACKLINKS_MODE_OPTIONS.map((opt) => {
@@ -559,7 +562,7 @@ export function PageMenu({
                           }}
                           onClick={() => onChangeSettings({ backlinksMode: opt.id })}
                         >
-                          {opt.label}
+                          {t(opt.label)}
                         </button>
                       );
                     })}
@@ -568,41 +571,45 @@ export function PageMenu({
               </DropdownMenuSub>
             ) : (
               <>
-                {FONT_OPTIONS.filter((opt) => matches(`Font ${opt.label}`, 'style typeface')).map(
-                  (opt) => (
-                    <DropdownMenuItem
-                      key={opt.id}
-                      data-testid={`page-font-${opt.id}`}
-                      active={settings.font === opt.id}
-                      disabled={isLocked}
-                      onClick={() => onChangeSettings({ font: opt.id })}
-                    >
-                      Font: {opt.label}
-                    </DropdownMenuItem>
-                  ),
-                )}
-                {matches('Small text', 'font size') && (
+                {FONT_OPTIONS.filter((opt) =>
+                  matches(t('pageMenu.fontLabel', { label: t(opt.label) }), 'style typeface'),
+                ).map((opt) => (
+                  <DropdownMenuItem
+                    key={opt.id}
+                    data-testid={`page-font-${opt.id}`}
+                    active={settings.font === opt.id}
+                    disabled={isLocked}
+                    onClick={() => onChangeSettings({ font: opt.id })}
+                  >
+                    {t('pageMenu.fontLabel2', { label: t(opt.label) })}
+                  </DropdownMenuItem>
+                ))}
+                {matches(t('pageMenu.smallText'), 'font size') && (
                   <DropdownMenuItem
                     data-testid="page-toggle-small-text"
                     active={settings.smallText}
                     disabled={isLocked}
                     onClick={() => onChangeSettings({ smallText: !settings.smallText })}
                   >
-                    Small text ({settings.smallText ? 'On' : 'Off'})
+                    {t('pageMenu.smallTextValue', {
+                      value: settings.smallText ? t('common.on') : t('common.off'),
+                    })}
                   </DropdownMenuItem>
                 )}
-                {matches('Full width', 'wide layout') && (
+                {matches(t('pageMenu.fullWidth'), 'wide layout') && (
                   <DropdownMenuItem
                     data-testid="page-toggle-full-width"
                     active={settings.fullWidth}
                     disabled={isLocked}
                     onClick={() => onChangeSettings({ fullWidth: !settings.fullWidth })}
                   >
-                    Full width ({settings.fullWidth ? 'On' : 'Off'})
+                    {t('pageMenu.fullWidthValue', {
+                      value: settings.fullWidth ? t('common.on') : t('common.off'),
+                    })}
                   </DropdownMenuItem>
                 )}
                 {BACKLINKS_MODE_OPTIONS.filter((opt) =>
-                  matches(`Backlinks ${opt.label}`, 'customize'),
+                  matches(t('pageMenu.backlinksLabel', { label: t(opt.label) }), 'customize'),
                 ).map((opt) => (
                   <DropdownMenuItem
                     key={opt.id}
@@ -610,7 +617,7 @@ export function PageMenu({
                     active={(settings.backlinksMode ?? 'popover') === opt.id}
                     onClick={() => onChangeSettings({ backlinksMode: opt.id })}
                   >
-                    Backlinks: {opt.label}
+                    {t('pageMenu.backlinksLabel2', { label: t(opt.label) })}
                   </DropdownMenuItem>
                 ))}
               </>
@@ -618,7 +625,7 @@ export function PageMenu({
 
             {onToggleSuggestingMode &&
               canSuggest &&
-              matches('Suggest edits', 'track changes review') && (
+              matches(t('pageMenu.suggestEdits'), 'track changes review') && (
                 <div
                   role="menuitem"
                   tabIndex={0}
@@ -645,10 +652,10 @@ export function PageMenu({
                   <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
                     <FileDiff size={14} />
                   </span>
-                  <span className="min-w-0 flex-1 truncate">Suggest edits</span>
+                  <span className="min-w-0 flex-1 truncate">{t('pageMenu.suggestEdits')}</span>
                   <Switch
                     checked={suggestingMode}
-                    ariaLabel="Suggest edits"
+                    ariaLabel={t('pageMenu.suggestEdits')}
                     onCheckedChange={() => {
                       onToggleSuggestingMode();
                       closeMenu();
@@ -657,7 +664,7 @@ export function PageMenu({
                 </div>
               )}
 
-            {matches('Lock page', 'readonly protect') && (
+            {matches(t('pageMenu.lockPage'), 'readonly protect') && (
               <div
                 role="menuitem"
                 tabIndex={0}
@@ -679,10 +686,10 @@ export function PageMenu({
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
                   {isLocked ? <Lock size={14} /> : <Unlock size={14} />}
                 </span>
-                <span className="min-w-0 flex-1 truncate">Lock page</span>
+                <span className="min-w-0 flex-1 truncate">{t('pageMenu.lockPage')}</span>
                 <Switch
                   checked={isLocked}
-                  ariaLabel="Lock page"
+                  ariaLabel={t('pageMenu.lockPage')}
                   onCheckedChange={() => {
                     onToggleLock();
                     closeMenu();
@@ -692,7 +699,7 @@ export function PageMenu({
             )}
 
             {onToggleAvailableOffline &&
-              matches('Available offline', 'offline download sync pin subpages cache') && (
+              matches(t('common.availableOffline'), 'offline download sync pin subpages cache') && (
                 <>
                   <div
                     role="menuitem"
@@ -714,11 +721,11 @@ export function PageMenu({
                     <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-75">
                       <CloudDownload size={14} />
                     </span>
-                    <span className="min-w-0 flex-1 truncate">Available offline</span>
+                    <span className="min-w-0 flex-1 truncate">{t('common.availableOffline')}</span>
                     <span onClick={(e) => e.stopPropagation()}>
                       <Switch
                         checked={isAvailableOffline}
-                        ariaLabel="Available offline"
+                        ariaLabel={t('common.availableOffline')}
                         onCheckedChange={() => onToggleAvailableOffline()}
                       />
                     </span>
@@ -741,12 +748,14 @@ export function PageMenu({
                       }}
                     >
                       <span className="min-w-0 flex-1 truncate">
-                        Include sub-pages{subpageCount > 0 ? ` (${subpageCount})` : ''}
+                        {t('pageMenu.includeSubPagesValue', {
+                          value: subpageCount > 0 ? ` (${subpageCount})` : '',
+                        })}
                       </span>
                       <span onClick={(e) => e.stopPropagation()}>
                         <Switch
                           checked={includeSubpagesOffline}
-                          ariaLabel="Include sub-pages offline"
+                          ariaLabel={t('pageMenu.includeSubPagesOffline')}
                           onCheckedChange={() => onToggleIncludeSubpagesOffline()}
                         />
                       </span>
@@ -762,7 +771,7 @@ export function PageMenu({
           <div className="space-y-0.5">
             {workspaceId && activePageId && !normalizedQuery && (
               <DropdownMenuSub
-                label="Connections"
+                label={t('common.connections')}
                 icon={<Plug size={14} />}
                 data-testid="page-menu-connections-trigger"
                 contentTestId="page-menu-connections-submenu"
@@ -790,7 +799,7 @@ export function PageMenu({
             {workspaceId &&
               activePageId &&
               normalizedQuery &&
-              matches('Add connections', 'integrations api bot oauth') && (
+              matches(t('pageMenu.addConnections'), 'integrations api bot oauth') && (
                 <DropdownMenuItem
                   data-testid="page-action-connections"
                   icon={<Plug size={14} />}
@@ -799,12 +808,12 @@ export function PageMenu({
                     closeMenu();
                   }}
                 >
-                  Add connections
+                  {t('pageMenu.addConnections')}
                 </DropdownMenuItem>
               )}
             {onOpenVerify &&
               matches(
-                isVerified ? 'Manage verification' : 'Verify page',
+                isVerified ? t('pageMenu.manageVerification') : t('common.verifyPage'),
                 'wiki verified badge',
               ) && (
                 <DropdownMenuItem
@@ -820,22 +829,23 @@ export function PageMenu({
                     closeMenu();
                   }}
                 >
-                  {isVerified ? 'Manage verification' : 'Verify page'}
+                  {isVerified ? t('pageMenu.manageVerification') : t('common.verifyPage')}
                 </DropdownMenuItem>
               )}
-            {onOpenAnalytics && matches('Page analytics', 'views stats unique viewers edits') && (
-              <DropdownMenuItem
-                data-testid="page-action-analytics"
-                icon={<BarChart2 size={14} />}
-                onClick={() => {
-                  onOpenAnalytics();
-                  closeMenu();
-                }}
-              >
-                Page analytics
-              </DropdownMenuItem>
-            )}
-            {matches('Move to Trash', 'delete remove') && (
+            {onOpenAnalytics &&
+              matches(t('pageMenu.pageAnalytics'), 'views stats unique viewers edits') && (
+                <DropdownMenuItem
+                  data-testid="page-action-analytics"
+                  icon={<BarChart2 size={14} />}
+                  onClick={() => {
+                    onOpenAnalytics();
+                    closeMenu();
+                  }}
+                >
+                  {t('pageMenu.pageAnalytics')}
+                </DropdownMenuItem>
+              )}
+            {matches(t('common.moveToTrash'), 'delete remove') && (
               <DropdownMenuItem
                 data-testid="page-action-delete"
                 icon={<Trash2 size={14} />}
@@ -845,13 +855,13 @@ export function PageMenu({
                   closeMenu();
                 }}
               >
-                Move to Trash
+                {t('common.moveToTrash')}
               </DropdownMenuItem>
             )}
 
             {!normalizedQuery ? (
               <DropdownMenuSub
-                label="More"
+                label={t('pageMenu.more')}
                 icon={<MoreHorizontal size={14} />}
                 data-testid="page-menu-more-trigger"
                 contentTestId="page-menu-more-submenu"
@@ -869,27 +879,27 @@ export function PageMenu({
                   data-testid="page-action-export-md"
                   icon={<Download size={14} />}
                   disabled={exportDisabled}
-                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                  title={exportDisabled ? t('common.exportIsDisabledBySecurityPolicy') : undefined}
                   onClick={() => {
                     if (exportDisabled) return;
                     onExportMarkdown();
                     closeMenu();
                   }}
                 >
-                  Export Markdown
+                  {t('pageMenu.exportMarkdown')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   data-testid="page-action-export-html"
                   icon={<FileCode2 size={14} />}
                   disabled={exportDisabled}
-                  title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                  title={exportDisabled ? t('common.exportIsDisabledBySecurityPolicy') : undefined}
                   onClick={() => {
                     if (exportDisabled) return;
                     onExportHtml();
                     closeMenu();
                   }}
                 >
-                  Export HTML
+                  {t('pageMenu.exportHtml')}
                 </DropdownMenuItem>
                 {onExportPdf &&
                   (() => {
@@ -907,7 +917,7 @@ export function PageMenu({
                           closeMenu();
                         }}
                       >
-                        Export PDF
+                        {t('pageMenu.exportPdf')}
                       </DropdownMenuItem>
                     );
                     return pdfDegraded && pdfTooltip ? (
@@ -923,14 +933,16 @@ export function PageMenu({
                     data-testid="page-action-export-bulk"
                     icon={<FileArchive size={14} />}
                     disabled={exportDisabled}
-                    title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                    title={
+                      exportDisabled ? t('common.exportIsDisabledBySecurityPolicy') : undefined
+                    }
                     onClick={() => {
                       if (exportDisabled) return;
                       onOpenBulkExport();
                       closeMenu();
                     }}
                   >
-                    Export… (Subtree / ZIP)
+                    {t('pageMenu.exportSubtreeZip')}
                   </DropdownMenuItem>
                 )}
                 {onOpenImport && (
@@ -942,7 +954,7 @@ export function PageMenu({
                       closeMenu();
                     }}
                   >
-                    Import
+                    {t('common.import')}
                   </DropdownMenuItem>
                 )}
                 {(onToggleLocalGraph || onToggleSplitView) && <DropdownMenuSeparator />}
@@ -956,7 +968,7 @@ export function PageMenu({
                       closeMenu();
                     }}
                   >
-                    {localGraphOpen ? 'Close Local Graph' : 'Local Graph'}
+                    {localGraphOpen ? t('common.closeLocalGraph') : t('common.localGraph')}
                   </DropdownMenuItem>
                 )}
                 {onToggleSplitView && (
@@ -969,44 +981,48 @@ export function PageMenu({
                       closeMenu();
                     }}
                   >
-                    {splitView ? 'Close Split View' : 'Open Split View'}
+                    {splitView ? t('pageMenu.closeSplitView') : t('pageMenu.openSplitView')}
                   </DropdownMenuItem>
                 )}
               </DropdownMenuSub>
             ) : (
               <>
-                {matches('Export Markdown', 'download md') && (
+                {matches(t('pageMenu.exportMarkdown'), 'download md') && (
                   <DropdownMenuItem
                     data-testid="page-action-export-md"
                     icon={<Download size={14} />}
                     disabled={exportDisabled}
-                    title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                    title={
+                      exportDisabled ? t('common.exportIsDisabledBySecurityPolicy') : undefined
+                    }
                     onClick={() => {
                       if (exportDisabled) return;
                       onExportMarkdown();
                       closeMenu();
                     }}
                   >
-                    Export Markdown
+                    {t('pageMenu.exportMarkdown')}
                   </DropdownMenuItem>
                 )}
-                {matches('Export HTML', 'download web') && (
+                {matches(t('pageMenu.exportHtml'), 'download web') && (
                   <DropdownMenuItem
                     data-testid="page-action-export-html"
                     icon={<FileCode2 size={14} />}
                     disabled={exportDisabled}
-                    title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                    title={
+                      exportDisabled ? t('common.exportIsDisabledBySecurityPolicy') : undefined
+                    }
                     onClick={() => {
                       if (exportDisabled) return;
                       onExportHtml();
                       closeMenu();
                     }}
                   >
-                    Export HTML
+                    {t('pageMenu.exportHtml')}
                   </DropdownMenuItem>
                 )}
                 {onExportPdf &&
-                  matches('Export PDF', 'download print pdf') &&
+                  matches(t('pageMenu.exportPdf'), 'download print pdf') &&
                   (() => {
                     const pdfItem = (
                       <DropdownMenuItem
@@ -1022,7 +1038,7 @@ export function PageMenu({
                           closeMenu();
                         }}
                       >
-                        Export PDF
+                        {t('pageMenu.exportPdf')}
                       </DropdownMenuItem>
                     );
                     return pdfDegraded && pdfTooltip ? (
@@ -1034,22 +1050,24 @@ export function PageMenu({
                     );
                   })()}
                 {onOpenBulkExport &&
-                  matches('Export… (Subtree / ZIP)', 'bulk export zip archive') && (
+                  matches(t('pageMenu.exportSubtreeZip'), 'bulk export zip archive') && (
                     <DropdownMenuItem
                       data-testid="page-action-export-bulk"
                       icon={<FileArchive size={14} />}
                       disabled={exportDisabled}
-                      title={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                      title={
+                        exportDisabled ? t('common.exportIsDisabledBySecurityPolicy') : undefined
+                      }
                       onClick={() => {
                         if (exportDisabled) return;
                         onOpenBulkExport();
                         closeMenu();
                       }}
                     >
-                      Export… (Subtree / ZIP)
+                      {t('pageMenu.exportSubtreeZip')}
                     </DropdownMenuItem>
                   )}
-                {onOpenImport && matches('Import', 'notion obsidian markdown') && (
+                {onOpenImport && matches(t('common.import'), 'notion obsidian markdown') && (
                   <DropdownMenuItem
                     data-testid="page-action-import"
                     icon={<Upload size={14} />}
@@ -1058,10 +1076,10 @@ export function PageMenu({
                       closeMenu();
                     }}
                   >
-                    Import
+                    {t('common.import')}
                   </DropdownMenuItem>
                 )}
-                {onToggleLocalGraph && matches('Local Graph', 'links connections') && (
+                {onToggleLocalGraph && matches(t('common.localGraph'), 'links connections') && (
                   <DropdownMenuItem
                     data-testid="page-action-local-graph"
                     icon={<Network size={14} />}
@@ -1071,10 +1089,10 @@ export function PageMenu({
                       closeMenu();
                     }}
                   >
-                    {localGraphOpen ? 'Close Local Graph' : 'Local Graph'}
+                    {localGraphOpen ? t('common.closeLocalGraph') : t('common.localGraph')}
                   </DropdownMenuItem>
                 )}
-                {onToggleSplitView && matches('Split View', 'side by side pane') && (
+                {onToggleSplitView && matches(t('pageMenu.splitView'), 'side by side pane') && (
                   <DropdownMenuItem
                     data-testid="page-action-split-view"
                     icon={<Columns2 size={14} />}
@@ -1084,7 +1102,7 @@ export function PageMenu({
                       closeMenu();
                     }}
                   >
-                    {splitView ? 'Close Split View' : 'Open Split View'}
+                    {splitView ? t('pageMenu.closeSplitView') : t('pageMenu.openSplitView')}
                   </DropdownMenuItem>
                 )}
               </>
@@ -1101,13 +1119,16 @@ export function PageMenu({
             }}
           >
             <div>
-              Word count: <span className="font-medium">{wordCount}</span> words · {charCount} chars
+              {t('pageMenu.wordCount')} <span className="font-medium">{wordCount}</span>{' '}
+              {t('pageMenu.wordsCharCountChars', { charCount })}
             </div>
             <div>
-              Last edited {lastEditedBy ? `by ${lastEditedBy} ` : ''}
-              {lastEditedAt
-                ? formatRelativeTime(lastEditedAt, formatPrefs, { inline: true })
-                : t('time.justNow')}
+              {t('pageMenu.lastEditedValueValue2', {
+                value: lastEditedBy ? t('pageMenu.byLastEditedBy', { lastEditedBy }) : '',
+                value2: lastEditedAt
+                  ? formatRelativeTime(lastEditedAt, formatPrefs, { inline: true })
+                  : t('time.justNow'),
+              })}
             </div>
           </div>
         </Popover>

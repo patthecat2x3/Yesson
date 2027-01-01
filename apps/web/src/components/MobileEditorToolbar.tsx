@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface MobileEditorToolbarProps {
   editor: Editor;
@@ -38,6 +39,7 @@ export function MobileEditorToolbar({
   bottomNavVisible,
   onDismiss,
 }: MobileEditorToolbarProps) {
+  const { t } = useI18n();
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -111,7 +113,7 @@ export function MobileEditorToolbar({
       data-testid="mobile-editor-toolbar"
       data-keyboard-inset={String(keyboardInset)}
       role="toolbar"
-      aria-label="Mobile formatting toolbar"
+      aria-label={t('editor.mobileFormattingToolbar')}
       className="fixed inset-x-0 z-40 flex items-center gap-1 border-t px-2 py-1.5"
       style={{
         bottom: bottomOffset,
@@ -126,11 +128,11 @@ export function MobileEditorToolbar({
       }}
     >
       <div className="yesson-scrollbar-hidden flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-        <Tooltip content="Insert block (/)" side="top">
+        <Tooltip content={t('editor.insertBlock')} side="top">
           <button
             type="button"
             data-testid="mobile-fmt-slash"
-            aria-label="Insert block"
+            aria-label={t('editor.insertBlock2')}
             className={btnBase}
             onClick={() => editor.chain().focus().openSlashMenu().run()}
           >
@@ -143,7 +145,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-bold"
-          aria-label="Bold"
+          aria-label={t('editor.bold')}
           aria-pressed={editor.isActive('bold')}
           className={`${btnBase} font-bold ${editor.isActive('bold') ? activeCls : ''}`}
           onClick={() => editor.chain().focus().toggleBold().run()}
@@ -154,7 +156,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-italic"
-          aria-label="Italic"
+          aria-label={t('editor.italic')}
           aria-pressed={editor.isActive('italic')}
           className={`${btnBase} ${editor.isActive('italic') ? activeCls : ''}`}
           onClick={() => editor.chain().focus().toggleItalic().run()}
@@ -165,7 +167,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-underline"
-          aria-label="Underline"
+          aria-label={t('editor.underline')}
           aria-pressed={editor.isActive('underline')}
           className={`${btnBase} ${editor.isActive('underline') ? activeCls : ''}`}
           onClick={() => editor.chain().focus().toggleUnderline().run()}
@@ -176,7 +178,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-strike"
-          aria-label="Strikethrough"
+          aria-label={t('editor.strikethrough')}
           aria-pressed={editor.isActive('strike')}
           className={`${btnBase} ${editor.isActive('strike') ? activeCls : ''}`}
           onClick={() => editor.chain().focus().toggleStrike().run()}
@@ -187,7 +189,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-code"
-          aria-label="Inline code"
+          aria-label={t('editor.inlineCode')}
           aria-pressed={editor.isActive('code')}
           className={`${btnBase} ${editor.isActive('code') ? activeCls : ''}`}
           onClick={() => editor.chain().focus().toggleCode().run()}
@@ -200,7 +202,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-heading"
-          aria-label="Toggle heading"
+          aria-label={t('editor.toggleHeading')}
           aria-pressed={editor.isActive('heading')}
           className={`${btnBase} ${editor.isActive('heading') ? activeCls : ''}`}
           onClick={cycleHeading}
@@ -211,7 +213,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-todo"
-          aria-label="To-do list"
+          aria-label={t('editor.toDoList')}
           aria-pressed={editor.isActive('taskList')}
           className={`${btnBase} ${editor.isActive('taskList') ? activeCls : ''}`}
           onClick={() => editor.chain().focus().toggleTaskList().run()}
@@ -222,7 +224,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-bullet"
-          aria-label="Bulleted list"
+          aria-label={t('editor.bulletedList')}
           aria-pressed={editor.isActive('bulletList')}
           className={`${btnBase} ${editor.isActive('bulletList') ? activeCls : ''}`}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
@@ -233,7 +235,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-outdent"
-          aria-label="Outdent"
+          aria-label={t('editor.outdent')}
           className={btnBase}
           onClick={() => {
             if (editor.can().liftListItem('listItem')) {
@@ -255,7 +257,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-indent"
-          aria-label="Indent"
+          aria-label={t('editor.indent')}
           className={btnBase}
           onClick={() => {
             if (editor.can().sinkListItem('listItem')) {
@@ -279,7 +281,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-undo"
-          aria-label="Undo"
+          aria-label={t('editor.undo')}
           className={btnBase}
           onClick={runUndo}
         >
@@ -289,7 +291,7 @@ export function MobileEditorToolbar({
         <button
           type="button"
           data-testid="mobile-fmt-redo"
-          aria-label="Redo"
+          aria-label={t('editor.redo')}
           className={btnBase}
           onClick={runRedo}
         >
@@ -297,11 +299,11 @@ export function MobileEditorToolbar({
         </button>
       </div>
 
-      <Tooltip content="Done" side="top">
+      <Tooltip content={t('editor.done')} side="top">
         <button
           type="button"
           data-testid="mobile-fmt-done"
-          aria-label="Done editing"
+          aria-label={t('editor.doneEditing')}
           className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-[7px] px-2.5 text-xs font-medium cursor-pointer"
           style={{
             backgroundColor: 'var(--yesson-accent-bg)',
@@ -313,7 +315,7 @@ export function MobileEditorToolbar({
           }}
         >
           <Check size={14} />
-          <span>Done</span>
+          <span>{t('editor.done')}</span>
         </button>
       </Tooltip>
     </div>,

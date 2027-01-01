@@ -1,6 +1,7 @@
 import { IconButton, pushEscapeHandler, Tooltip } from '@yesson/ui';
 import { ChevronsRight } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import {
   RIGHT_PANEL_WIDTH_DEFAULT,
   RIGHT_PANEL_WIDTH_MAX,
@@ -34,6 +35,7 @@ export function DockedRightPanel({
   headerActionsProps,
   children,
 }: DockedRightPanelProps) {
+  const { t } = useI18n();
   const [resizing, setResizing] = useState(false);
   const escapeId = useId();
   const onCloseRef = useRef(onClose);
@@ -93,7 +95,7 @@ export function DockedRightPanel({
           role="separator"
           tabIndex={0}
           aria-orientation="vertical"
-          aria-label="Resize right panel"
+          aria-label={t('nav.resizeRightPanel')}
           aria-valuemin={RIGHT_PANEL_WIDTH_MIN}
           aria-valuemax={RIGHT_PANEL_WIDTH_MAX}
           aria-valuenow={Math.round(width)}
@@ -121,10 +123,10 @@ export function DockedRightPanel({
         className="flex h-[var(--yesson-topbar-height)] shrink-0 items-center justify-between gap-2 px-2.5 select-none"
         style={{ backgroundColor: 'var(--yesson-bg)' }}
       >
-        <Tooltip content="Close side panel" side="bottom" asChild>
+        <Tooltip content={t('nav.closeSidePanel')} side="bottom" asChild>
           <IconButton
             data-testid="right-panel-collapse-btn"
-            aria-label="Close side panel"
+            aria-label={t('nav.closeSidePanel')}
             onClick={onClose}
           >
             <ChevronsRight size={16} className="opacity-70" />

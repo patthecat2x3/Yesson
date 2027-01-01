@@ -30,15 +30,17 @@ import {
   isValidEmailAddress,
   personEmail,
 } from '../lib/sharing';
-import { type ClientPermissionLevel, PERMISSION_LEVEL_LABELS } from '../types/collaboration';
+import type { ClientPermissionLevel } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 
-const PERMISSION_DESCRIPTIONS: Record<ClientPermissionLevel, string> = {
-  full_access: 'Can edit and share with others',
-  can_edit: 'Can edit, but not share',
-  can_edit_content: 'Can edit content, not database schema',
-  can_comment: 'Can view and comment',
-  can_view: 'Cannot edit or comment',
+const PERMISSION_DESCRIPTIONS: Record<ClientPermissionLevel, MessageKey> = {
+  full_access: 'share.canEditAndShareWithOthers',
+  can_edit: 'share.canEditButNotShare',
+  can_edit_content: 'share.canEditContentNotDatabaseSchema',
+  can_comment: 'share.canViewAndComment',
+  can_view: 'share.cannotEditOrComment',
 };
 
 const ALL_PERMISSION_LEVELS: readonly ClientPermissionLevel[] = [
@@ -49,28 +51,25 @@ const ALL_PERMISSION_LEVELS: readonly ClientPermissionLevel[] = [
   'can_view',
 ];
 
-const PERMISSION_SELECT_OPTIONS: readonly SelectOption<ClientPermissionLevel>[] =
-  ALL_PERMISSION_LEVELS.map((lvl) => ({
-    value: lvl,
-    label: PERMISSION_LEVEL_LABELS[lvl],
-    description: PERMISSION_DESCRIPTIONS[lvl],
-  }));
-
-const GENERAL_ACCESS_OPTIONS: readonly SelectOption<ClientGeneralAccessMode>[] = [
+const GENERAL_ACCESS_OPTIONS: ReadonlyArray<{
+  value: ClientGeneralAccessMode;
+  label: MessageKey;
+  description: MessageKey;
+}> = [
   {
     value: 'private',
-    label: 'Private — only people invited',
-    description: 'Only invited people and groups can open',
+    label: 'share.privateOnlyPeopleInvited',
+    description: 'share.onlyInvitedPeopleAndGroupsCan',
   },
   {
     value: 'workspace',
-    label: 'Anyone in workspace',
-    description: 'All workspace members can access',
+    label: 'share.anyoneInWorkspace',
+    description: 'share.allWorkspaceMembersCanAccess',
   },
   {
     value: 'public_link',
-    label: 'Anyone with link',
-    description: 'Anyone with the page link can access',
+    label: 'share.anyoneWithLink',
+    description: 'share.anyoneWithThePageLinkCan',
   },
 ];
 
@@ -151,6 +150,7 @@ export function ShareMenu({
   onUnpublish,
   onOpenPublicSlug,
 }: ShareMenuProps) {
+  const { t } = useI18n();
   const baseId = useId();
   const shareTabId = `${baseId}-tab-share`;
   const publishTabId = `${baseId}-tab-publish`;
@@ -182,7 +182,7 @@ export function ShareMenu({
     const normalized = slugDraft.trim().toLowerCase();
     const parsed = PublishSlugSchema.safeParse(normalized);
     if (!parsed.success) {
-      setSlugError(parsed.error.issues[0]?.message ?? 'Invalid public slug');
+      setSlugError(parsed.error.issues[0]?.message ?? t('share.invalidPublicSlug'));
       return;
     }
     setSlugError(null);
@@ -190,18 +190,27 @@ export function ShareMenu({
   };
   const publicSharingDisabled = Boolean(securityPolicy?.disable_public_page_sharing);
   const guestInvitesDisabled = Boolean(securityPolicy?.disable_guest_invites);
+  const permissionSelectOptions = useMemo<readonly SelectOption<ClientPermissionLevel>[]>(
+    () =>
+      ALL_PERMISSION_LEVELS.map((lvl) => ({
+        value: lvl,
+        label: t(`share.level.${lvl}`),
+        description: t(PERMISSION_DESCRIPTIONS[lvl]),
+      })),
+    [t],
+  );
   const generalAccessOptions = useMemo<readonly SelectOption<ClientGeneralAccessMode>[]>(
     () =>
-      GENERAL_ACCESS_OPTIONS.map((opt) =>
-        opt.value === 'public_link' && publicSharingDisabled
-          ? {
-              ...opt,
-              label: 'Anyone with link (Disabled by policy)',
-              disabled: true,
-            }
-          : opt,
-      ),
-    [publicSharingDisabled],
+      GENERAL_ACCESS_OPTIONS.map((opt) => {
+        const blocked = opt.value === 'public_link' && publicSharingDisabled;
+        return {
+          value: opt.value,
+          label: t(blocked ? 'share.anyoneWithLinkDisabledByPolicy' : opt.label),
+          description: t(opt.description),
+          ...(blocked ? { disabled: true } : {}),
+        };
+      }),
+    [publicSharingDisabled, t],
   );
   const [query, setQuery] = useState('');
   const [selectedSuggestion, setSelectedSuggestion] = useState<InviteSuggestion | null>(null);
@@ -260,7 +269,7 @@ export function ShareMenu({
     if (!resolved) {
       const trimmed = query.trim().toLowerCase();
       if (!trimmed) {
-        setInviteError('Enter an email, member name, or pick a group.');
+        setInviteError(t('share.enterAnEmailMemberNameOr'));
         return;
       }
       const exactGroup = groups.find((g) => g.name.toLowerCase() === trimmed);
@@ -276,12 +285,12 @@ export function ShareMenu({
         resolved = { kind: 'user', person: exactPerson, email: personEmail(exactPerson) };
       } else if (isValidEmailAddress(trimmed)) {
         if (guestInvitesDisabled) {
-          setInviteError('External guest invites are disabled by security policy.');
+          setInviteError(t('share.externalGuestInvitesAreDisabledBy'));
           return;
         }
         resolved = { kind: 'guest', email: trimmed };
       } else {
-        setInviteError('Enter a valid email address or select a workspace member or group.');
+        setInviteError(t('share.enterAValidEmailAddressOr'));
         return;
       }
     }
@@ -306,7 +315,7 @@ export function ShareMenu({
       });
     } else {
       if (guestInvitesDisabled) {
-        setInviteError('External guest invites are disabled by security policy.');
+        setInviteError(t('share.externalGuestInvitesAreDisabledBy'));
         return;
       }
       onInvite({
@@ -358,7 +367,11 @@ export function ShareMenu({
         className="flex items-center justify-between border-b px-3.5 pt-2"
         style={{ borderColor: 'var(--yesson-border)' }}
       >
-        <div role="tablist" aria-label="Share or Publish" className="flex items-center gap-4">
+        <div
+          role="tablist"
+          aria-label={t('share.shareOrPublish')}
+          className="flex items-center gap-4"
+        >
           <button
             ref={shareTabRef}
             id={shareTabId}
@@ -390,7 +403,7 @@ export function ShareMenu({
                 : { color: 'var(--yesson-text-muted)' }
             }
           >
-            Share
+            {t('common.share')}
           </button>
           <button
             ref={publishTabRef}
@@ -423,7 +436,7 @@ export function ShareMenu({
                 : { color: 'var(--yesson-text-muted)' }
             }
           >
-            Publish
+            {t('share.publish')}
           </button>
         </div>
 
@@ -437,7 +450,7 @@ export function ShareMenu({
             }}
           >
             <ShieldAlert size={11} />
-            Restricted
+            {t('share.restricted')}
           </span>
         )}
       </div>
@@ -461,9 +474,11 @@ export function ShareMenu({
               <Globe size={16} className="opacity-75" />
             </div>
             <div className="min-w-0 space-y-0.5">
-              <div className="font-semibold text-[13px]">Publish to web</div>
+              <div className="font-semibold text-[13px]">{t('share.publishToWeb')}</div>
               <p className="text-[11px] leading-snug" style={{ color: 'var(--yesson-text-muted)' }}>
-                Share &ldquo;{pageTitle || 'Untitled'}&rdquo; as a live read-only public webpage.
+                {t('share.sharePageTitleAsALiveRead', {
+                  pageTitle: pageTitle || t('common.untitled'),
+                })}
               </p>
             </div>
           </div>
@@ -479,9 +494,7 @@ export function ShareMenu({
               }}
             >
               <ShieldAlert size={14} className="mt-0.5 shrink-0" />
-              <div>
-                Public page sharing is disabled by your workspace or teamspace security policy.
-              </div>
+              <div>{t('share.publicPageSharingIsDisabledBy')}</div>
             </div>
           ) : !isPublished ? (
             <div className="space-y-2.5">
@@ -496,11 +509,11 @@ export function ShareMenu({
                   color: 'var(--yesson-accent-fg)',
                 }}
               >
-                Publish to web
+                {t('share.publishToWeb')}
               </button>
               {!canShare && (
                 <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Full access is required to publish this page.
+                  {t('share.fullAccessIsRequiredToPublish')}
                 </p>
               )}
             </div>
@@ -512,7 +525,7 @@ export function ShareMenu({
                   <input
                     type="text"
                     readOnly
-                    aria-label="Published public URL"
+                    aria-label={t('share.publishedPublicUrl')}
                     data-testid="publish-url-input"
                     value={publicUrl}
                     className="min-w-[140px] flex-1 rounded-md border bg-transparent px-2 py-1 font-mono text-[11px] outline-none"
@@ -530,7 +543,7 @@ export function ShareMenu({
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
                     {copiedPublicUrl ? <Check size={12} /> : <Copy size={12} />}
-                    {copiedPublicUrl ? 'Copied' : 'Copy'}
+                    {copiedPublicUrl ? t('common.copied') : t('common.copy')}
                   </button>
                   <button
                     type="button"
@@ -543,7 +556,7 @@ export function ShareMenu({
                     }}
                   >
                     <ExternalLink size={12} />
-                    View
+                    {t('share.view')}
                   </button>
                 </div>
 
@@ -557,7 +570,7 @@ export function ShareMenu({
                   </span>
                   <input
                     type="text"
-                    aria-label="Custom public URL slug"
+                    aria-label={t('share.customPublicUrlSlug')}
                     data-testid="publish-slug-input"
                     value={slugDraft}
                     disabled={!canShare}
@@ -577,7 +590,7 @@ export function ShareMenu({
                     className="rounded-md border px-2 py-1 text-[11px] font-medium yesson-hover disabled:opacity-40 cursor-pointer"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
-                    Save
+                    {t('common.save')}
                   </button>
                 </div>
                 {slugError && (
@@ -597,20 +610,20 @@ export function ShareMenu({
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span>Include sub-pages</span>
+                  <span>{t('share.includeSubPages')}</span>
                   <Switch
                     data-testid="publish-toggle-subpages"
                     checked={Boolean(publishState?.include_subpages)}
                     disabled={!canShare}
                     onCheckedChange={(v) => onPublishUpdate?.({ include_subpages: v })}
-                    ariaLabel="Include sub-pages"
+                    ariaLabel={t('share.includeSubPages')}
                   />
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div>Allow editing</div>
+                    <div>{t('share.allowEditing')}</div>
                     <div className="text-[10.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                      Logged-in users only
+                      {t('share.loggedInUsersOnly')}
                     </div>
                   </div>
                   <Switch
@@ -618,28 +631,28 @@ export function ShareMenu({
                     checked={Boolean(publishState?.allow_editing)}
                     disabled={!canShare}
                     onCheckedChange={(v) => onPublishUpdate?.({ allow_editing: v })}
-                    ariaLabel="Allow editing"
+                    ariaLabel={t('share.allowEditing')}
                   />
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span>Allow comments</span>
+                  <span>{t('share.allowComments')}</span>
                   <Switch
                     data-testid="publish-toggle-comments"
                     checked={Boolean(publishState?.allow_comments)}
                     disabled={!canShare}
                     onCheckedChange={(v) => onPublishUpdate?.({ allow_comments: v })}
-                    ariaLabel="Allow comments"
+                    ariaLabel={t('share.allowComments')}
                   />
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div>Allow duplicate as template</div>
+                    <div>{t('share.allowDuplicateAsTemplate')}</div>
                     {duplicateDisabledByPolicy && (
                       <div
                         className="text-[10.5px]"
                         style={{ color: 'var(--yesson-status-warn-fg)' }}
                       >
-                        Blocked by security policy
+                        {t('share.blockedBySecurityPolicy')}
                       </div>
                     )}
                   </div>
@@ -648,17 +661,17 @@ export function ShareMenu({
                     checked={Boolean(publishState?.allow_duplicate_as_template)}
                     disabled={!canShare || duplicateDisabledByPolicy}
                     onCheckedChange={(v) => onPublishUpdate?.({ allow_duplicate_as_template: v })}
-                    ariaLabel="Allow duplicate as template"
+                    ariaLabel={t('share.allowDuplicateAsTemplate')}
                   />
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span>Search engine indexing</span>
+                  <span>{t('share.searchEngineIndexing')}</span>
                   <Switch
                     data-testid="publish-toggle-indexing"
                     checked={Boolean(publishState?.allow_search_indexing)}
                     disabled={!canShare}
                     onCheckedChange={(v) => onPublishUpdate?.({ allow_search_indexing: v })}
-                    ariaLabel="Search engine indexing"
+                    ariaLabel={t('share.searchEngineIndexing')}
                   />
                 </div>
               </div>
@@ -666,7 +679,7 @@ export function ShareMenu({
               {/* Optional Expiration Date */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="publish-expires-input" className="text-[11.5px]">
-                  Link expiration
+                  {t('share.linkExpiration')}
                 </label>
                 <div className="flex items-center gap-1">
                   <input
@@ -696,7 +709,7 @@ export function ShareMenu({
                       className="rounded border px-1.5 py-0.5 text-[10.5px] yesson-hover cursor-pointer"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
-                      Clear
+                      {t('share.clear')}
                     </button>
                   )}
                 </div>
@@ -714,7 +727,7 @@ export function ShareMenu({
                   onCheckedChange={(checked) =>
                     onPublishUpdate?.({ header_config: { show_icon: checked } })
                   }
-                  label={<span className="text-[11px]">Icon</span>}
+                  label={<span className="text-[11px]">{t('share.icon')}</span>}
                 />
                 <Checkbox
                   data-testid="publish-header-breadcrumbs"
@@ -725,7 +738,7 @@ export function ShareMenu({
                       header_config: { show_breadcrumbs: checked },
                     })
                   }
-                  label={<span className="text-[11px]">Breadcrumbs</span>}
+                  label={<span className="text-[11px]">{t('share.breadcrumbs')}</span>}
                 />
                 <Checkbox
                   data-testid="publish-header-search"
@@ -734,7 +747,7 @@ export function ShareMenu({
                   onCheckedChange={(checked) =>
                     onPublishUpdate?.({ header_config: { show_search: checked } })
                   }
-                  label={<span className="text-[11px]">Page search</span>}
+                  label={<span className="text-[11px]">{t('share.pageSearch')}</span>}
                 />
               </div>
 
@@ -751,7 +764,7 @@ export function ShareMenu({
                     color: 'var(--yesson-danger)',
                   }}
                 >
-                  Unpublish
+                  {t('common.unpublish')}
                 </button>
               </div>
             </div>
@@ -767,7 +780,7 @@ export function ShareMenu({
           {/* Header */}
           <div className="min-w-0">
             <div className="font-semibold text-[13px] truncate">
-              Share &ldquo;{pageTitle || 'Untitled'}&rdquo;
+              {t('share.sharePageTitle', { pageTitle: pageTitle || t('common.untitled') })}
             </div>
             {!canShare && (
               <div
@@ -775,7 +788,7 @@ export function ShareMenu({
                 className="text-[11px] mt-0.5"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Only people with Full access can change sharing settings.
+                {t('share.onlyPeopleWithFullAccessCan')}
               </div>
             )}
           </div>
@@ -787,7 +800,7 @@ export function ShareMenu({
                 <input
                   type="text"
                   role="combobox"
-                  aria-label="Invite people, groups, or guests by email"
+                  aria-label={t('share.invitePeopleGroupsOrGuestsBy')}
                   aria-expanded={suggestionsOpen && canShare && suggestions.length > 0}
                   aria-autocomplete="list"
                   aria-controls={
@@ -803,7 +816,7 @@ export function ShareMenu({
                   data-testid="share-invite-input"
                   disabled={!canShare}
                   value={query}
-                  placeholder="Email, member name, or group..."
+                  placeholder={t('share.emailMemberNameOrGroup')}
                   className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[var(--yesson-accent)] disabled:opacity-50"
                   style={{ borderColor: 'var(--yesson-control-border, var(--yesson-border))' }}
                   onFocus={() => setSuggestionsOpen(true)}
@@ -852,7 +865,7 @@ export function ShareMenu({
                     id={suggestionsId}
                     data-testid="share-invite-suggestions"
                     role="listbox"
-                    aria-label="Invite suggestions"
+                    aria-label={t('share.inviteSuggestions')}
                     className="absolute left-0 right-0 top-full mt-1 z-[var(--yesson-z-popover,65)] max-h-44 overflow-y-auto rounded-lg border py-1"
                     style={{
                       backgroundColor: 'var(--yesson-bg-elevated)',
@@ -888,7 +901,8 @@ export function ShareMenu({
                                 color: 'var(--yesson-text-muted)',
                               }}
                             >
-                              <Users size={10} /> Group ({item.group.memberCount})
+                              <Users size={10} />{' '}
+                              {t('share.groupMemberCount', { memberCount: item.group.memberCount })}
                             </span>
                           </button>
                         );
@@ -920,7 +934,7 @@ export function ShareMenu({
                               className="text-[10px]"
                               style={{ color: 'var(--yesson-text-muted)' }}
                             >
-                              Member
+                              {t('common.member')}
                             </span>
                           </button>
                         );
@@ -948,7 +962,7 @@ export function ShareMenu({
                               className="text-[10px]"
                               style={{ color: 'var(--yesson-text-muted)' }}
                             >
-                              Invite external guest
+                              {t('share.inviteExternalGuest')}
                             </div>
                           </div>
                         </button>
@@ -960,13 +974,13 @@ export function ShareMenu({
 
               <Select
                 data-testid="share-invite-level"
-                ariaLabel="Invite permission level"
+                ariaLabel={t('share.invitePermissionLevel')}
                 disabled={!canShare}
                 value={inviteLevel}
                 onValueChange={setInviteLevel}
                 className="h-7 shrink-0 text-[11px]"
                 contentClassName="w-60"
-                options={PERMISSION_SELECT_OPTIONS}
+                options={permissionSelectOptions}
               />
 
               <button
@@ -980,7 +994,7 @@ export function ShareMenu({
                   color: 'var(--yesson-accent-fg)',
                 }}
               >
-                Invite
+                {t('share.invite')}
               </button>
             </div>
 
@@ -1004,14 +1018,14 @@ export function ShareMenu({
               <div className="min-w-0">
                 <div className="font-medium flex items-center gap-1.5">
                   <Lock size={12} className="opacity-75" />
-                  Restrict access
+                  {t('share.restrictAccess')}
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Break inherited permissions from parent pages
+                  {t('share.breakInheritedPermissionsFromParentPages')}
                 </div>
               </div>
               <Checkbox
-                ariaLabel="Restrict access"
+                ariaLabel={t('share.restrictAccess')}
                 data-testid="share-restrict-toggle"
                 disabled={!canShare}
                 checked={shareState.restrictAccess}
@@ -1026,7 +1040,7 @@ export function ShareMenu({
               className="text-[11px] font-semibold uppercase tracking-wide"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              People, groups &amp; guests with access
+              {t('share.peopleGroupsAndGuestsWithAccess')}
             </div>
             {shareState.entries.length === 0 ? (
               <div
@@ -1037,7 +1051,7 @@ export function ShareMenu({
                   color: 'var(--yesson-text-muted)',
                 }}
               >
-                No individual people, groups, or guests added yet.
+                {t('share.noIndividualPeopleGroupsOrGuests')}
               </div>
             ) : (
               <div data-testid="share-entries-list" className="max-h-44 overflow-y-auto space-y-1">
@@ -1060,7 +1074,7 @@ export function ShareMenu({
                                 color: 'var(--yesson-status-info-fg)',
                               }}
                             >
-                              Group
+                              {t('common.group')}
                             </span>
                           )}
                           {entry.subjectType === 'guest' && (
@@ -1071,7 +1085,7 @@ export function ShareMenu({
                                 color: 'var(--yesson-status-warn-fg)',
                               }}
                             >
-                              {entry.pending ? 'Guest · Pending' : 'Guest'}
+                              {entry.pending ? t('share.guestPending') : t('share.guest')}
                             </span>
                           )}
                           {entry.inherited && (
@@ -1082,9 +1096,13 @@ export function ShareMenu({
                                 backgroundColor: 'var(--yesson-bg-subtle)',
                                 color: 'var(--yesson-text-muted)',
                               }}
-                              title={`Inherited from "${entry.sourcePageTitle}"`}
+                              title={t('share.inheritedFromSourcePageTitle', {
+                                sourcePageTitle: entry.sourcePageTitle,
+                              })}
                             >
-                              Inherited from {entry.sourcePageTitle}
+                              {t('share.inheritedFromSourcePageTitle2', {
+                                sourcePageTitle: entry.sourcePageTitle,
+                              })}
                             </span>
                           )}
                         </div>
@@ -1102,7 +1120,9 @@ export function ShareMenu({
                     <div className="flex items-center gap-1 shrink-0">
                       <Select
                         data-testid={`share-entry-level-${entry.subjectId}`}
-                        ariaLabel={`Permission for ${entry.displayName}`}
+                        ariaLabel={t('share.permissionForDisplayName', {
+                          displayName: entry.displayName,
+                        })}
                         disabled={!canShare}
                         value={entry.level}
                         onValueChange={(lvl) =>
@@ -1110,15 +1130,17 @@ export function ShareMenu({
                         }
                         className="h-6 px-2 text-[11px]"
                         contentClassName="w-60"
-                        options={PERMISSION_SELECT_OPTIONS}
+                        options={permissionSelectOptions}
                       />
 
                       {canShare && !entry.inherited && (
-                        <Tooltip content="Remove access" side="top">
+                        <Tooltip content={t('share.removeAccess')} side="top">
                           <button
                             type="button"
                             data-testid={`share-entry-remove-${entry.subjectId}`}
-                            aria-label={`Remove ${entry.displayName}`}
+                            aria-label={t('share.removeDisplayName', {
+                              displayName: entry.displayName,
+                            })}
                             onClick={() => onRemoveEntry(entry.subjectType, entry.subjectId)}
                             className="rounded p-1 yesson-hover cursor-pointer"
                             style={{ color: 'var(--yesson-danger)' }}
@@ -1144,7 +1166,7 @@ export function ShareMenu({
                 className="text-[11px] font-semibold uppercase tracking-wide"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                General access
+                {t('share.generalAccess')}
               </span>
               {shareState.generalAccess.source === 'inherited' &&
                 shareState.generalAccess.inheritedFromTitle && (
@@ -1156,7 +1178,9 @@ export function ShareMenu({
                       color: 'var(--yesson-text-muted)',
                     }}
                   >
-                    Inherited from {shareState.generalAccess.inheritedFromTitle}
+                    {t('share.inheritedFromInheritedFromTitle', {
+                      inheritedFromTitle: shareState.generalAccess.inheritedFromTitle,
+                    })}
                   </span>
                 )}
             </div>
@@ -1166,7 +1190,7 @@ export function ShareMenu({
                 {generalIcon}
                 <Select
                   data-testid="share-general-mode"
-                  ariaLabel="General access mode"
+                  ariaLabel={t('share.generalAccessMode')}
                   disabled={!canShare}
                   value={shareState.generalAccess.mode}
                   onValueChange={(nextMode) => {
@@ -1189,13 +1213,13 @@ export function ShareMenu({
               {shareState.generalAccess.mode !== 'private' && (
                 <Select
                   data-testid="share-general-level"
-                  ariaLabel="General access level"
+                  ariaLabel={t('share.generalAccessLevel')}
                   disabled={!canShare}
                   value={shareState.generalAccess.level ?? 'can_view'}
                   onValueChange={(lvl) => onUpdateGeneralAccess(shareState.generalAccess.mode, lvl)}
                   className="h-7 shrink-0 text-[11px]"
                   contentClassName="w-60"
-                  options={PERMISSION_SELECT_OPTIONS}
+                  options={permissionSelectOptions}
                 />
               )}
             </div>
@@ -1208,8 +1232,8 @@ export function ShareMenu({
           >
             <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
               {shareState.generalAccess.mode === 'public_link'
-                ? 'Link viewers respect the level above'
-                : 'Only people with access can open this link'}
+                ? t('share.linkViewersRespectTheLevelAbove')
+                : t('share.onlyPeopleWithAccessCanOpen')}
             </span>
             <button
               type="button"
@@ -1227,7 +1251,7 @@ export function ShareMenu({
               ) : (
                 <Link2 size={13} />
               )}
-              {copiedLink ? 'Link copied' : 'Copy link'}
+              {copiedLink ? t('common.linkCopied') : t('common.copyLink')}
             </button>
           </div>
         </div>

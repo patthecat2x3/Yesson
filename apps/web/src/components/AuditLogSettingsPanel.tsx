@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { buildAuditLogExportUrl, queryAuditLog } from '../lib/governance';
 import { formatDateTime } from '../lib/i18n/formatters';
 import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 
 export interface AuditLogSettingsPanelProps {
   workspaceId: string;
@@ -12,19 +13,19 @@ export interface AuditLogSettingsPanelProps {
   isConnectedToServer?: boolean | undefined;
 }
 
-const AUDIT_CATEGORIES: ReadonlyArray<{ id: '' | AuditEventCategory; label: string }> = [
-  { id: '', label: 'All categories' },
-  { id: 'auth', label: 'Logins & Auth' },
-  { id: 'sso_scim', label: 'SSO & SCIM' },
-  { id: 'permissions', label: 'Permissions & Sharing' },
-  { id: 'teamspace', label: 'Teamspaces' },
-  { id: 'wiki', label: 'Wiki Verification' },
-  { id: 'export', label: 'Exports' },
-  { id: 'publish', label: 'Public Publishing' },
-  { id: 'api_token', label: 'API Tokens' },
-  { id: 'content', label: 'Content & Deletes' },
-  { id: 'retention', label: 'Data Retention' },
-  { id: 'security', label: 'Security Policy' },
+const AUDIT_CATEGORIES: ReadonlyArray<{ id: '' | AuditEventCategory; label: MessageKey }> = [
+  { id: '', label: 'audit.allCategories' },
+  { id: 'auth', label: 'audit.loginsAndAuth' },
+  { id: 'sso_scim', label: 'audit.ssoAndScim' },
+  { id: 'permissions', label: 'audit.permissionsAndSharing' },
+  { id: 'teamspace', label: 'common.teamspaces' },
+  { id: 'wiki', label: 'common.wikiVerification' },
+  { id: 'export', label: 'audit.exports' },
+  { id: 'publish', label: 'audit.publicPublishing' },
+  { id: 'api_token', label: 'audit.apiTokens' },
+  { id: 'content', label: 'audit.contentAndDeletes' },
+  { id: 'retention', label: 'audit.dataRetention' },
+  { id: 'security', label: 'audit.securityPolicy' },
 ];
 
 export function AuditLogSettingsPanel({
@@ -32,7 +33,7 @@ export function AuditLogSettingsPanel({
   actorId,
   isConnectedToServer,
 }: AuditLogSettingsPanelProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const isRemoteWorkspace =
     isConnectedToServer !== undefined
       ? isConnectedToServer && isUuidV7(workspaceId)
@@ -84,12 +85,12 @@ export function AuditLogSettingsPanel({
         setTotalCount(res.total_count);
         setNextCursor(res.next_cursor);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load audit log');
+        setError(err instanceof Error ? err.message : t('audit.failedToLoadAuditLog'));
       } finally {
         setLoading(false);
       }
     },
-    [workspaceId, actorId, buildQueryParams, isRemoteWorkspace],
+    [workspaceId, actorId, buildQueryParams, isRemoteWorkspace, t],
   );
 
   useEffect(() => {
@@ -123,14 +124,14 @@ export function AuditLogSettingsPanel({
         <div>
           <div className="flex items-center gap-1.5 font-semibold text-sm">
             <ShieldCheck size={15} style={{ color: 'var(--yesson-status-ok-fg)' }} />
-            <span>Audit Log</span>
+            <span>{t('audit.auditLog')}</span>
             <HelpTip
-              content="Append-only record of sign-ins, permission changes, exports, sharing, and deletions."
-              ariaLabel="About audit log"
+              content={t('audit.appendOnlyRecordOfSignIns')}
+              ariaLabel={t('audit.aboutAuditLog')}
             />
           </div>
           <p className="mt-0.5 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Track workspace activity, sign-ins, sharing changes, and exports.
+            {t('audit.trackWorkspaceActivitySignInsSharing')}
           </p>
         </div>
 
@@ -152,7 +153,7 @@ export function AuditLogSettingsPanel({
             onClick={() => handleExport('csv')}
           >
             <Download size={12} className="mr-1" />
-            Export CSV
+            {t('audit.exportCsv')}
           </Button>
           <Button
             variant="secondary"
@@ -162,7 +163,7 @@ export function AuditLogSettingsPanel({
             onClick={() => handleExport('json')}
           >
             <Download size={12} className="mr-1" />
-            Export JSON
+            {t('audit.exportJson')}
           </Button>
         </div>
       </div>
@@ -186,7 +187,7 @@ export function AuditLogSettingsPanel({
               data-testid="audit-filter-search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search summary, email, event..."
+              placeholder={t('audit.searchSummaryEmailEvent')}
               className="w-full rounded-[6px] border bg-transparent pl-7 pr-2 py-1.5 text-xs outline-none"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
@@ -194,13 +195,13 @@ export function AuditLogSettingsPanel({
 
           <Select
             data-testid="audit-filter-category"
-            ariaLabel="Audit event category"
+            ariaLabel={t('audit.auditEventCategory')}
             value={category}
             onValueChange={(val) => setCategory(val as '' | AuditEventCategory)}
             className="h-8 min-w-[160px] text-xs"
             options={AUDIT_CATEGORIES.map((c) => ({
               value: c.id,
-              label: c.label,
+              label: t(c.label),
             }))}
           />
 
@@ -210,7 +211,7 @@ export function AuditLogSettingsPanel({
               data-testid="audit-filter-date-from"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              aria-label="Date from"
+              aria-label={t('audit.dateFrom')}
               className="w-1/2 rounded-[6px] border bg-transparent px-1.5 py-1.5 text-[11px] outline-none"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
@@ -219,7 +220,7 @@ export function AuditLogSettingsPanel({
               data-testid="audit-filter-date-to"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              aria-label="Date to"
+              aria-label={t('audit.dateTo')}
               className="w-1/2 rounded-[6px] border bg-transparent px-1.5 py-1.5 text-[11px] outline-none"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
@@ -227,8 +228,8 @@ export function AuditLogSettingsPanel({
         </div>
 
         <AdvancedDisclosure
-          label="Advanced filters"
-          description="Filter by event type, user ID, or item ID"
+          label={t('audit.advancedFilters')}
+          description={t('audit.filterByEventTypeUserId')}
           data-testid="audit-advanced-filters"
         >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -237,7 +238,7 @@ export function AuditLogSettingsPanel({
               data-testid="audit-filter-event-type"
               value={eventType}
               onChange={(e) => setEventType(e.target.value)}
-              placeholder="Event type (e.g. auth.login_succeeded)"
+              placeholder={t('audit.eventTypeEGAuthLogin')}
               className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
@@ -247,7 +248,7 @@ export function AuditLogSettingsPanel({
               data-testid="audit-filter-actor"
               value={actorFilter}
               onChange={(e) => setActorFilter(e.target.value)}
-              placeholder="Actor ID"
+              placeholder={t('audit.actorId')}
               className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
@@ -257,7 +258,7 @@ export function AuditLogSettingsPanel({
               data-testid="audit-filter-target"
               value={targetFilter}
               onChange={(e) => setTargetFilter(e.target.value)}
-              placeholder="Target ID (page, token, teamspace)"
+              placeholder={t('audit.targetIdPageTokenTeamspace')}
               className="rounded-[6px] border bg-transparent px-2 py-1.5 text-xs outline-none"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
@@ -283,7 +284,7 @@ export function AuditLogSettingsPanel({
         style={{ color: 'var(--yesson-text-muted)' }}
       >
         <span data-testid="audit-total-count">
-          Showing {events.length} of {totalCount} events
+          {t('audit.showingCountOfTotalCountEvents', { count: events.length, totalCount })}
         </span>
       </div>
 
@@ -301,11 +302,11 @@ export function AuditLogSettingsPanel({
                 color: 'var(--yesson-text-muted)',
               }}
             >
-              <th className="px-3 py-2 font-medium">Timestamp</th>
-              <th className="px-3 py-2 font-medium">Event</th>
-              <th className="px-3 py-2 font-medium">Actor</th>
-              <th className="px-3 py-2 font-medium">Target</th>
-              <th className="px-3 py-2 font-medium">Summary</th>
+              <th className="px-3 py-2 font-medium">{t('audit.timestamp')}</th>
+              <th className="px-3 py-2 font-medium">{t('audit.event')}</th>
+              <th className="px-3 py-2 font-medium">{t('audit.actor')}</th>
+              <th className="px-3 py-2 font-medium">{t('audit.target')}</th>
+              <th className="px-3 py-2 font-medium">{t('audit.summary')}</th>
             </tr>
           </thead>
           <tbody
@@ -320,9 +321,7 @@ export function AuditLogSettingsPanel({
                   className="px-3 py-6 text-center"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  {loading
-                    ? 'Loading audit events...'
-                    : 'No audit events match the active filters.'}
+                  {loading ? t('audit.loadingAuditEvents') : t('audit.noAuditEventsMatchTheActive')}
                 </td>
               </tr>
             ) : (
@@ -343,7 +342,7 @@ export function AuditLogSettingsPanel({
                     </span>
                   </td>
                   <td className="px-3 py-2 max-w-[140px] truncate">
-                    {ev.actor_email ?? ev.actor_id ?? 'System'}
+                    {ev.actor_email ?? ev.actor_id ?? t('common.system')}
                   </td>
                   <td className="px-3 py-2 max-w-[120px] truncate font-mono text-[10.5px]">
                     {ev.target_id ?? '—'}
@@ -365,7 +364,7 @@ export function AuditLogSettingsPanel({
             disabled={loading}
             onClick={() => void loadEvents(nextCursor)}
           >
-            Load more
+            {t('common.loadMore')}
           </Button>
         </div>
       )}

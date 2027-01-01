@@ -15,6 +15,7 @@ import type { WorkspacePerson } from '../types/inbox';
 import type { PageSettingsState } from '../types/page';
 import { PageMenu } from './PageMenu';
 import { type ShareInvitePayload, ShareMenu } from './ShareMenu';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface PageHeaderActionsProps {
   /** When true, rendered inside the DockedRightPanel top 44px header (Share, Star, ... only). */
@@ -170,6 +171,7 @@ export function PageHeaderActions({
   onToggleAvailableOffline,
   onToggleIncludeSubpagesOffline,
 }: PageHeaderActionsProps) {
+  const { t } = useI18n();
   const actionsId = useId();
   const sharePopoverId = `${actionsId}-share-popover`;
   const [shareOpen, setShareOpen] = useState(false);
@@ -203,7 +205,7 @@ export function PageHeaderActions({
         onClick={() => setShareOpen((v) => !v)}
       >
         <ShareIcon size={14} className="opacity-75" />
-        <span>Share</span>
+        <span>{t('common.share')}</span>
       </button>
 
       {shareOpen && Boolean(shareState) && (
@@ -215,7 +217,7 @@ export function PageHeaderActions({
           side="bottom"
           align="end"
           sideOffset={6}
-          ariaLabel="Share page"
+          ariaLabel={t('pageMenu.sharePage')}
           ariaModal={true}
           trapFocus={true}
           autoFocus={true}
@@ -248,11 +250,11 @@ export function PageHeaderActions({
 
       {/* Comments & Updates/Analytics Clock — shown in TopBar when right panel is closed */}
       {!inRightPanel && onToggleComments && (
-        <Tooltip content="Comments" asChild>
+        <Tooltip content={t('common.comments')} asChild>
           <IconButton
             data-testid="topbar-comments-btn"
             active={commentsOpen}
-            aria-label="Toggle comments sidebar"
+            aria-label={t('pageMenu.toggleCommentsSidebar')}
             onClick={onToggleComments}
           >
             <span className="relative inline-flex items-center">
@@ -272,11 +274,11 @@ export function PageHeaderActions({
       )}
 
       {!inRightPanel && onToggleUpdates && (
-        <Tooltip content="Updates & analytics" asChild>
+        <Tooltip content={t('pageMenu.updatesAndAnalytics')} asChild>
           <IconButton
             data-testid="topbar-updates-btn"
             active={updatesOpen}
-            aria-label="View page updates and analytics"
+            aria-label={t('pageMenu.viewPageUpdatesAndAnalytics')}
             onClick={onToggleUpdates}
           >
             <Clock size={15} className="opacity-75" />
@@ -286,10 +288,15 @@ export function PageHeaderActions({
 
       {/* Favorite Star */}
       {!isMobile && (
-        <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} asChild>
+        <Tooltip
+          content={isFavorite ? t('pageMenu.removeFromFavorites') : t('pageMenu.addToFavorites')}
+          asChild
+        >
           <IconButton
             data-testid="page-favorite-toggle"
-            aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+            aria-label={
+              isFavorite ? t('pageMenu.removeFromFavorites') : t('pageMenu.addToFavorites')
+            }
             aria-pressed={isFavorite}
             onClick={() => onChangeSettings({ isFavorite: !isFavorite })}
           >

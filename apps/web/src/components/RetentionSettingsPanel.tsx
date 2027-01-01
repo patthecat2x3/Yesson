@@ -24,7 +24,7 @@ export function RetentionSettingsPanel({
   actorId,
   isConnectedToServer,
 }: RetentionSettingsPanelProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const isRemoteWorkspace =
     isConnectedToServer !== undefined
       ? isConnectedToServer && isUuidV7(workspaceId)
@@ -83,8 +83,8 @@ export function RetentionSettingsPanel({
       setSaving(false);
       setStatusMessage(
         autoPurgeEnabled
-          ? `Saved: Trash items older than ${nextDays} days will be auto-purged.`
-          : 'Saved: Unlimited Trash retention restored.',
+          ? t('retention.savedTrashItemsOlderThanNextDays', { nextDays: nextDays ?? 0 })
+          : t('retention.savedUnlimitedTrashRetentionRestored'),
       );
       return;
     }
@@ -101,11 +101,13 @@ export function RetentionSettingsPanel({
       setPolicy(updated);
       setStatusMessage(
         updated.auto_purge_enabled
-          ? `Saved: Trash items older than ${updated.trash_retention_days} days will be auto-purged.`
-          : 'Saved: Unlimited Trash retention restored.',
+          ? t('retention.savedTrashItemsOlderThanTrash', {
+              trash_retention_days: updated.trash_retention_days ?? 0,
+            })
+          : t('retention.savedUnlimitedTrashRetentionRestored'),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save retention policy');
+      setError(err instanceof Error ? err.message : t('retention.failedToSaveRetentionPolicy'));
     } finally {
       setSaving(false);
     }
@@ -113,7 +115,7 @@ export function RetentionSettingsPanel({
 
   const handleRunPurge = async () => {
     if (!isRemoteWorkspace) {
-      setStatusMessage('Auto-purge dry check complete: 0 expired items.');
+      setStatusMessage(t('retention.autoPurgeDryCheckComplete0'));
       return;
     }
     setPurging(true);
@@ -121,11 +123,15 @@ export function RetentionSettingsPanel({
     setStatusMessage(null);
     try {
       const res = await runRetentionPurgeNow(workspaceId, actorId);
-      setStatusMessage(`Purge complete: ${res.purged_blocks} expired trashed item(s) removed.`);
+      setStatusMessage(
+        t('retention.purgeCompletePurgedBlocksExpiredTrashed', {
+          purged_blocks: res.purged_blocks,
+        }),
+      );
       const refreshed = await getRetentionPolicy(workspaceId, actorId);
       setPolicy(refreshed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to run Trash purge');
+      setError(err instanceof Error ? err.message : t('retention.failedToRunTrashPurge'));
     } finally {
       setPurging(false);
     }
@@ -136,14 +142,14 @@ export function RetentionSettingsPanel({
       <div>
         <div className="flex items-center gap-1.5 font-semibold text-sm">
           <Trash2 size={15} />
-          <span>Data Retention &amp; Trash Auto-Purge</span>
+          <span>{t('retention.dataRetentionAndTrashAutoPurge')}</span>
           <HelpTip
-            content="By default, deleted pages remain in Trash indefinitely. Enable automatic cleanup only if your organization requires a fixed retention window."
-            ariaLabel="About Trash retention"
+            content={t('retention.byDefaultDeletedPagesRemainIn')}
+            ariaLabel={t('retention.aboutTrashRetention')}
           />
         </div>
         <p className="mt-0.5 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-          Deleted pages stay in Trash until manually removed, unless automatic cleanup is enabled.
+          {t('retention.deletedPagesStayInTrashUntil')}
         </p>
       </div>
 
@@ -156,17 +162,17 @@ export function RetentionSettingsPanel({
       >
         <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="font-medium text-[12.5px]">Enable Trash auto-purge</div>
+            <div className="font-medium text-[12.5px]">{t('retention.enableTrashAutoPurge')}</div>
             <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
               {autoPurgeEnabled
-                ? `Permanently delete trashed pages after ${retentionDays} days.`
-                : 'Unlimited retention (items stay in Trash until manually deleted).'}
+                ? t('retention.permanentlyDeleteTrashedPagesAfterRetentionDays', { retentionDays })
+                : t('retention.unlimitedRetentionItemsStayInTrash')}
             </div>
           </div>
           <Switch
             data-testid="retention-auto-purge-toggle"
             checked={autoPurgeEnabled}
-            ariaLabel="Enable Trash auto-purge"
+            ariaLabel={t('retention.enableTrashAutoPurge')}
             onCheckedChange={setAutoPurgeEnabled}
           />
         </div>
@@ -177,7 +183,7 @@ export function RetentionSettingsPanel({
               className="block text-[11px] font-medium"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Trash retention window (days)
+              {t('retention.trashRetentionWindowDays')}
             </label>
             <div className="flex flex-wrap items-center gap-1.5">
               {PRESET_DAYS.map((d) => (
@@ -195,7 +201,7 @@ export function RetentionSettingsPanel({
                     borderColor: retentionDays === d ? undefined : 'var(--yesson-border)',
                   }}
                 >
-                  {d} days
+                  {t('retention.dDays', { d })}
                 </button>
               ))}
               <input
@@ -215,8 +221,11 @@ export function RetentionSettingsPanel({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
             {policy.last_purge_at
-              ? `Last purge: ${formatDateTime(policy.last_purge_at, formatPrefs, 'full')} (${policy.last_purge_count} removed)`
-              : 'No automated purges executed yet.'}
+              ? t('retention.lastPurgeLastPurgeAtLast', {
+                  last_purge_at: formatDateTime(policy.last_purge_at, formatPrefs, 'full'),
+                  last_purge_count: policy.last_purge_count,
+                })
+              : t('retention.noAutomatedPurgesExecutedYet')}
           </div>
 
           <div className="flex items-center gap-2">
@@ -229,7 +238,7 @@ export function RetentionSettingsPanel({
                 disabled={purging}
                 onClick={() => void handleRunPurge()}
               >
-                {purging ? 'Purging...' : 'Run purge now'}
+                {purging ? t('retention.purging') : t('retention.runPurgeNow')}
               </Button>
             )}
             <Button
@@ -240,7 +249,7 @@ export function RetentionSettingsPanel({
               disabled={saving}
               onClick={() => void handleSave()}
             >
-              {saving ? 'Saving...' : 'Save policy'}
+              {saving ? t('retention.saving') : t('retention.savePolicy')}
             </Button>
           </div>
         </div>

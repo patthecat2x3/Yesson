@@ -41,7 +41,7 @@ import {
 } from '../../lib/auth';
 import { formatDateTime } from '../../lib/i18n/formatters';
 import { useI18n } from '../../lib/i18n/I18nProvider';
-import type { FormatPreferences } from '../../lib/i18n/types';
+import type { FormatPreferences, Translate } from '../../lib/i18n/types';
 import { renderQrSvg } from '../../lib/qr-svg';
 
 export interface AccountSecuritySectionProps {
@@ -54,8 +54,9 @@ export interface AccountSecuritySectionProps {
 function formatDateTimeOrNever(
   iso: string | null | undefined,
   formatPrefs: FormatPreferences,
+  t: Translate,
 ): string {
-  return iso ? formatDateTime(iso, formatPrefs) : 'Never';
+  return iso ? formatDateTime(iso, formatPrefs) : t('auth.never');
 }
 
 export function AccountSecuritySection({
@@ -64,7 +65,7 @@ export function AccountSecuritySection({
   onSessionRevoked,
   onRequestSignIn,
 }: AccountSecuritySectionProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const idPrefix = useId();
   const [mfaStatus, setMfaStatus] = useState<MfaStatusResponse | null>(null);
   const [passkeys, setPasskeys] = useState<PasskeySummary[]>([]);
@@ -96,10 +97,10 @@ export function AccountSecuritySection({
       pendingTotp
         ? renderQrSvg(pendingTotp.otpauth_uri, {
             pixelSize: 168,
-            label: 'TOTP authenticator setup QR code',
+            label: t('auth.totpAuthenticatorSetupQrCode'),
           })
         : null,
-    [pendingTotp],
+    [pendingTotp, t],
   );
 
   const refresh = useCallback(async () => {
@@ -120,11 +121,11 @@ export function AccountSecuritySection({
         onSessionRevoked?.();
         return;
       }
-      setError(err instanceof Error ? err.message : 'Failed to load account security details.');
+      setError(err instanceof Error ? err.message : t('auth.failedToLoadAccountSecurityDetails'));
     } finally {
       setLoading(false);
     }
-  }, [authenticatedUser, onSessionRevoked]);
+  }, [authenticatedUser, onSessionRevoked, t]);
 
   useEffect(() => {
     void refresh();
@@ -142,12 +143,12 @@ export function AccountSecuritySection({
       >
         <div className="flex items-center gap-2 font-medium">
           <Shield size={14} aria-hidden="true" />
-          <span>Account security &amp; sessions</span>
+          <span>{t('auth.accountSecurityAndSessions')}</span>
         </div>
         <p style={{ color: 'var(--yesson-text-muted)' }}>
           {serverOnline
-            ? 'Sign in to manage authenticator app verification, passkeys, and active device sessions.'
-            : 'Authenticator app verification, passkeys, and active device sessions are managed when connected to a live Yesson server.'}
+            ? t('auth.signInToManageAuthenticatorApp')
+            : t('auth.authenticatorAppVerificationPasskeysAndActive')}
         </p>
         {serverOnline && onRequestSignIn && (
           <Button
@@ -157,7 +158,7 @@ export function AccountSecuritySection({
             data-testid="account-security-signin-btn"
             onClick={onRequestSignIn}
           >
-            Sign in
+            {t('auth.signIn')}
           </Button>
         )}
       </section>
@@ -174,7 +175,7 @@ export function AccountSecuritySection({
       setTotpVerifyCode('');
       setRevealedRecoveryCodes(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not start authenticator setup.');
+      setError(err instanceof Error ? err.message : t('auth.couldNotStartAuthenticatorSetup'));
     } finally {
       setBusyAction(null);
     }
@@ -182,7 +183,7 @@ export function AccountSecuritySection({
 
   const handleVerifyTotpEnroll = async () => {
     if (!totpVerifyCode.trim()) {
-      setError('Enter the 6-digit code from your authenticator app.');
+      setError(t('auth.enterThe6DigitCodeFrom'));
       return;
     }
     setError(null);
@@ -195,10 +196,10 @@ export function AccountSecuritySection({
       if (result.recovery_codes && result.recovery_codes.length > 0) {
         setRevealedRecoveryCodes(result.recovery_codes);
       }
-      setNotice('Authenticator app enabled. Save your single-use recovery codes below.');
+      setNotice(t('auth.authenticatorAppEnabledSaveYourSingle'));
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid verification code.');
+      setError(err instanceof Error ? err.message : t('auth.invalidVerificationCode'));
     } finally {
       setBusyAction(null);
     }
@@ -206,7 +207,7 @@ export function AccountSecuritySection({
 
   const handleDisableTotp = async () => {
     if (!disableCode.trim()) {
-      setError('Enter a valid 6-digit TOTP code or unused recovery code to disable TOTP.');
+      setError(t('auth.enterAValid6DigitTotp'));
       return;
     }
     setError(null);
@@ -217,10 +218,10 @@ export function AccountSecuritySection({
       setDisablePromptOpen(false);
       setDisableCode('');
       setRevealedRecoveryCodes(null);
-      setNotice('Authenticator app disabled.');
+      setNotice(t('auth.authenticatorAppDisabled'));
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not disable authenticator app.');
+      setError(err instanceof Error ? err.message : t('auth.couldNotDisableAuthenticatorApp'));
     } finally {
       setBusyAction(null);
     }
@@ -228,7 +229,7 @@ export function AccountSecuritySection({
 
   const handleRegenerateRecoveryCodes = async () => {
     if (!regenCode.trim()) {
-      setError('Enter your current 6-digit authenticator code to regenerate recovery codes.');
+      setError(t('auth.enterYourCurrent6DigitAuthenticator'));
       return;
     }
     setError(null);
@@ -239,10 +240,10 @@ export function AccountSecuritySection({
       setRegenPromptOpen(false);
       setRegenCode('');
       setRevealedRecoveryCodes(res.recovery_codes);
-      setNotice('Generated 10 fresh recovery codes. Previous unused codes are now invalid.');
+      setNotice(t('auth.generated10FreshRecoveryCodesPrevious'));
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not regenerate recovery codes.');
+      setError(err instanceof Error ? err.message : t('auth.couldNotRegenerateRecoveryCodes'));
     } finally {
       setBusyAction(null);
     }
@@ -253,13 +254,13 @@ export function AccountSecuritySection({
     setNotice(null);
     setBusyAction('passkey-register');
     try {
-      const created = await registerPasskey(passkeyLabel.trim() || 'Passkey');
+      const created = await registerPasskey(passkeyLabel.trim() || t('auth.passkey'));
       setPasskeyLabel('');
       setPasskeys((prev) => [created, ...prev]);
-      setNotice(`Registered passkey "${created.label}".`);
+      setNotice(t('auth.registeredPasskeyLabel', { label: created.label }));
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Passkey registration failed.');
+      setError(err instanceof Error ? err.message : t('auth.passkeyRegistrationFailed'));
     } finally {
       setBusyAction(null);
     }
@@ -272,10 +273,10 @@ export function AccountSecuritySection({
     try {
       await deletePasskey(passkey.id);
       setPasskeys((prev) => prev.filter((item) => item.id !== passkey.id));
-      setNotice(`Removed passkey "${passkey.label}".`);
+      setNotice(t('auth.removedPasskeyLabel', { label: passkey.label }));
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove passkey.');
+      setError(err instanceof Error ? err.message : t('auth.couldNotRemovePasskey'));
     } finally {
       setBusyAction(null);
     }
@@ -292,9 +293,9 @@ export function AccountSecuritySection({
         return;
       }
       setSessions((prev) => prev.filter((item) => item.id !== session.id));
-      setNotice('Session revoked.');
+      setNotice(t('auth.sessionRevoked'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not revoke session.');
+      setError(err instanceof Error ? err.message : t('auth.couldNotRevokeSession'));
     } finally {
       setBusyAction(null);
     }
@@ -312,12 +313,12 @@ export function AccountSecuritySection({
       }
       setNotice(
         res.revoked_count === 0
-          ? 'No other active device sessions to sign out.'
-          : `Signed out ${res.revoked_count} other device session${res.revoked_count === 1 ? '' : 's'}.`,
+          ? t('auth.noOtherActiveDeviceSessionsTo')
+          : t('auth.count', { count: res.revoked_count }),
       );
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not revoke sessions.');
+      setError(err instanceof Error ? err.message : t('auth.couldNotRevokeSessions'));
     } finally {
       setBusyAction(null);
     }
@@ -341,9 +342,9 @@ export function AccountSecuritySection({
     <section data-testid="account-security-section" className="space-y-5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-medium">Account security</h3>
+          <h3 className="text-sm font-medium">{t('auth.accountSecurity')}</h3>
           <p className="mt-0.5" style={{ color: 'var(--yesson-text-muted)' }}>
-            Signed in as <span className="font-medium">{authenticatedUser.email}</span>
+            {t('auth.signedInAs')} <span className="font-medium">{authenticatedUser.email}</span>
           </p>
         </div>
         <Button
@@ -355,7 +356,7 @@ export function AccountSecuritySection({
           onClick={() => void refresh()}
         >
           <RefreshCw size={12} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-          <span>Refresh</span>
+          <span>{t('common.refresh')}</span>
         </Button>
       </div>
 
@@ -401,7 +402,7 @@ export function AccountSecuritySection({
           <div className="space-y-0.5">
             <div className="flex items-center gap-2 font-medium">
               <ShieldCheck size={14} aria-hidden="true" />
-              <span>Authenticator app (TOTP)</span>
+              <span>{t('auth.authenticatorAppTotp')}</span>
               <span
                 data-testid="totp-status-badge"
                 className="rounded-full border px-2 py-0.5 text-[10px] font-medium"
@@ -413,18 +414,18 @@ export function AccountSecuritySection({
                     : 'var(--yesson-text-muted)',
                 }}
               >
-                {mfaStatus?.totp_enabled ? 'Enabled' : 'Not enabled'}
+                {mfaStatus?.totp_enabled ? t('auth.enabled') : t('auth.notEnabled')}
               </span>
             </div>
             <p style={{ color: 'var(--yesson-text-muted)' }}>
-              Require a 6-digit RFC 6238 verification code from an authenticator app on sign-in.
+              {t('auth.requireA6DigitRfc6238')}
               {mfaStatus?.totp_enabled && (
                 <>
                   {' '}
                   <span data-testid="recovery-codes-remaining-count">
                     {mfaStatus.recovery_codes_remaining}
                   </span>{' '}
-                  recovery codes remaining.
+                  {t('auth.recoveryCodesRemaining')}
                 </>
               )}
             </p>
@@ -441,7 +442,7 @@ export function AccountSecuritySection({
                 onClick={() => void handleStartTotpEnroll()}
               >
                 <KeyRound size={12} aria-hidden="true" />
-                <span>Set up authenticator</span>
+                <span>{t('auth.setUpAuthenticator')}</span>
               </Button>
             )}
             {mfaStatus?.totp_enabled && (
@@ -456,7 +457,7 @@ export function AccountSecuritySection({
                     setRegenPromptOpen((v) => !v);
                   }}
                 >
-                  Regenerate recovery codes
+                  {t('auth.regenerateRecoveryCodes')}
                 </Button>
                 <Button
                   type="button"
@@ -468,7 +469,7 @@ export function AccountSecuritySection({
                     setDisablePromptOpen((v) => !v);
                   }}
                 >
-                  Disable TOTP
+                  {t('auth.disableTotp')}
                 </Button>
               </>
             )}
@@ -496,9 +497,9 @@ export function AccountSecuritySection({
                 />
               )}
               <div className="min-w-0 flex-1 space-y-2.5">
-                <p className="font-medium">Scan QR code or enter manual key</p>
+                <p className="font-medium">{t('auth.scanQrCodeOrEnterManual')}</p>
                 <p style={{ color: 'var(--yesson-text-muted)' }}>
-                  Scan this QR code with your authenticator app, or enter the setup key manually:
+                  {t('auth.scanThisQrCodeWithYour')}
                 </p>
                 <div className="flex items-center gap-1.5">
                   <code
@@ -519,7 +520,7 @@ export function AccountSecuritySection({
                     onClick={handleCopySecret}
                   >
                     {copiedSecret ? <Check size={12} /> : <Copy size={12} />}
-                    <span>{copiedSecret ? 'Copied' : 'Copy'}</span>
+                    <span>{copiedSecret ? t('common.copied') : t('common.copy')}</span>
                   </Button>
                 </div>
 
@@ -529,7 +530,7 @@ export function AccountSecuritySection({
                       htmlFor={`${idPrefix}-totp-code`}
                       className="block text-[11px] font-medium"
                     >
-                      Verification code
+                      {t('auth.verificationCode')}
                     </label>
                     <input
                       id={`${idPrefix}-totp-code`}
@@ -556,7 +557,7 @@ export function AccountSecuritySection({
                     disabled={busyAction === 'totp-verify'}
                     onClick={() => void handleVerifyTotpEnroll()}
                   >
-                    {busyAction === 'totp-verify' ? 'Verifying...' : 'Verify & enable'}
+                    {busyAction === 'totp-verify' ? t('auth.verifying') : t('auth.verifyAndEnable')}
                   </Button>
                   <Button
                     type="button"
@@ -567,7 +568,7 @@ export function AccountSecuritySection({
                       setTotpVerifyCode('');
                     }}
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </Button>
                 </div>
               </div>
@@ -586,7 +587,7 @@ export function AccountSecuritySection({
             }}
           >
             <label htmlFor={`${idPrefix}-regen-code`} className="block text-[11px] font-medium">
-              Enter current 6-digit authenticator code to replace all existing recovery codes
+              {t('auth.enterCurrent6DigitAuthenticatorCode')}
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -612,7 +613,7 @@ export function AccountSecuritySection({
                 disabled={busyAction === 'totp-regen'}
                 onClick={() => void handleRegenerateRecoveryCodes()}
               >
-                Generate new codes
+                {t('auth.generateNewCodes')}
               </Button>
               <Button
                 type="button"
@@ -620,7 +621,7 @@ export function AccountSecuritySection({
                 variant="ghost"
                 onClick={() => setRegenPromptOpen(false)}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
             </div>
           </div>
@@ -637,7 +638,7 @@ export function AccountSecuritySection({
             }}
           >
             <label htmlFor={`${idPrefix}-disable-code`} className="block text-[11px] font-medium">
-              Confirm with a 6-digit TOTP code or unused recovery code to disable TOTP
+              {t('auth.confirmWithA6DigitTotp')}
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -646,7 +647,7 @@ export function AccountSecuritySection({
                 type="text"
                 value={disableCode}
                 onChange={(e) => setDisableCode(e.target.value)}
-                placeholder="123456 or XXXX-XXXX"
+                placeholder={t('auth.123456OrXxxxXxxx')}
                 className="w-48 rounded-md border px-2.5 py-1.5 font-mono text-xs outline-none"
                 style={{
                   borderColor: 'var(--yesson-control-border)',
@@ -662,7 +663,7 @@ export function AccountSecuritySection({
                 disabled={busyAction === 'totp-disable'}
                 onClick={() => void handleDisableTotp()}
               >
-                Confirm disable
+                {t('auth.confirmDisable')}
               </Button>
               <Button
                 type="button"
@@ -670,7 +671,7 @@ export function AccountSecuritySection({
                 variant="ghost"
                 onClick={() => setDisablePromptOpen(false)}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
             </div>
           </div>
@@ -687,7 +688,7 @@ export function AccountSecuritySection({
             }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-medium">Single-use recovery codes (save now)</div>
+              <div className="font-medium">{t('auth.singleUseRecoveryCodesSaveNow')}</div>
               <div className="flex items-center gap-1.5">
                 <Button
                   type="button"
@@ -697,7 +698,7 @@ export function AccountSecuritySection({
                   onClick={handleCopyRecoveryCodes}
                 >
                   {copiedCodes ? <Check size={12} /> : <Copy size={12} />}
-                  <span>{copiedCodes ? 'Copied' : 'Copy all'}</span>
+                  <span>{copiedCodes ? t('common.copied') : t('auth.copyAll')}</span>
                 </Button>
                 <Button
                   type="button"
@@ -709,13 +710,12 @@ export function AccountSecuritySection({
                   }
                 >
                   <Download size={12} aria-hidden="true" />
-                  <span>Download .txt</span>
+                  <span>{t('auth.downloadTxt')}</span>
                 </Button>
               </div>
             </div>
             <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Each code can be used once to sign in if you lose access to your authenticator app.
-              Codes are hashed on the server and will not be shown again.
+              {t('auth.eachCodeCanBeUsedOnce')}
             </p>
             <div
               data-testid="recovery-codes-list"
@@ -748,7 +748,7 @@ export function AccountSecuritySection({
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 font-medium">
             <Fingerprint size={14} aria-hidden="true" />
-            <span>Passkeys</span>
+            <span>{t('auth.passkeys')}</span>
             <span
               className="rounded-full border px-2 py-0.5 text-[10px]"
               style={{
@@ -761,15 +761,14 @@ export function AccountSecuritySection({
             </span>
           </div>
           <p style={{ color: 'var(--yesson-text-muted)' }}>
-            Register hardware security keys or platform biometrics (Windows Hello, Touch ID) for
-            phishing-resistant verification.
+            {t('auth.registerHardwareSecurityKeysOrPlatform')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex-1 min-w-[180px] space-y-1">
             <label htmlFor={`${idPrefix}-passkey-label`} className="block text-[11px] font-medium">
-              Passkey label
+              {t('auth.passkeyLabel')}
             </label>
             <input
               id={`${idPrefix}-passkey-label`}
@@ -778,7 +777,7 @@ export function AccountSecuritySection({
               maxLength={120}
               value={passkeyLabel}
               onChange={(e) => setPasskeyLabel(e.target.value)}
-              placeholder="Work Laptop / YubiKey"
+              placeholder={t('auth.workLaptopYubiKey')}
               className="w-full rounded-md border px-2.5 py-1.5 text-xs outline-none"
               style={{
                 borderColor: 'var(--yesson-control-border)',
@@ -797,14 +796,16 @@ export function AccountSecuritySection({
           >
             <Fingerprint size={12} aria-hidden="true" />
             <span>
-              {busyAction === 'passkey-register' ? 'Waiting for device...' : 'Register passkey'}
+              {busyAction === 'passkey-register'
+                ? t('auth.waitingForDevice')
+                : t('auth.registerPasskey')}
             </span>
           </Button>
         </div>
 
         {!webauthnSupported && (
           <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            WebAuthn is not available in this browser context (requires HTTPS or localhost).
+            {t('auth.webAuthnIsNotAvailableInThis')}
           </p>
         )}
 
@@ -814,7 +815,7 @@ export function AccountSecuritySection({
             className="text-[11px]"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            No passkeys registered yet.
+            {t('auth.noPasskeysRegisteredYet')}
           </p>
         ) : (
           <div className="space-y-1.5" data-testid="passkeys-list">
@@ -831,11 +832,16 @@ export function AccountSecuritySection({
                 <div className="min-w-0 space-y-0.5">
                   <div className="font-medium truncate">{pk.label}</div>
                   <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    {pk.device_type} {pk.backed_up ? '· Synced' : '· Device-bound'} · Added{' '}
-                    {formatDateTimeOrNever(pk.created_at, formatPrefs)}
-                    {pk.last_used_at
-                      ? ` · Last used ${formatDateTimeOrNever(pk.last_used_at, formatPrefs)}`
-                      : ''}
+                    {t('auth.deviceTypeValueAddedCreatedAt', {
+                      device_type: pk.device_type,
+                      value: pk.backed_up ? t('auth.synced') : t('auth.deviceBound'),
+                      created_at: formatDateTimeOrNever(pk.created_at, formatPrefs, t),
+                      value2: pk.last_used_at
+                        ? t('auth.lastUsedLastUsedAt', {
+                            last_used_at: formatDateTimeOrNever(pk.last_used_at, formatPrefs, t),
+                          })
+                        : '',
+                    })}
                   </div>
                 </div>
                 <Button
@@ -847,7 +853,7 @@ export function AccountSecuritySection({
                   onClick={() => void handleDeletePasskey(pk)}
                 >
                   <Trash2 size={12} aria-hidden="true" />
-                  <span>Remove</span>
+                  <span>{t('common.remove')}</span>
                 </Button>
               </div>
             ))}
@@ -865,7 +871,7 @@ export function AccountSecuritySection({
           <div className="space-y-0.5">
             <div className="flex items-center gap-2 font-medium">
               <Laptop size={14} aria-hidden="true" />
-              <span>Active device sessions</span>
+              <span>{t('auth.activeDeviceSessions')}</span>
               <span
                 data-testid="active-sessions-count"
                 className="rounded-full border px-2 py-0.5 text-[10px]"
@@ -879,7 +885,7 @@ export function AccountSecuritySection({
               </span>
             </div>
             <p style={{ color: 'var(--yesson-text-muted)' }}>
-              Inspect and immediately revoke signed-in browsers or devices.
+              {t('auth.inspectAndImmediatelyRevokeSignedIn')}
             </p>
           </div>
 
@@ -892,7 +898,7 @@ export function AccountSecuritySection({
               disabled={busyAction === 'sessions-revoke-others' || sessions.length <= 1}
               onClick={() => void handleRevokeAllSessions(true)}
             >
-              Sign out other devices
+              {t('auth.signOutOtherDevices')}
             </Button>
             <Button
               type="button"
@@ -903,7 +909,7 @@ export function AccountSecuritySection({
               onClick={() => void handleRevokeAllSessions(false)}
             >
               <LogOut size={12} aria-hidden="true" />
-              <span>Sign out all</span>
+              <span>{t('auth.signOutAll')}</span>
             </Button>
           </div>
         </div>
@@ -933,7 +939,7 @@ export function AccountSecuritySection({
                         color: 'var(--yesson-accent)',
                       }}
                     >
-                      Current device
+                      {t('auth.currentDevice')}
                     </span>
                   )}
                   {sess.mfa_verified_at && (
@@ -945,14 +951,16 @@ export function AccountSecuritySection({
                         color: 'var(--yesson-text-muted)',
                       }}
                     >
-                      MFA verified
+                      {t('auth.mfaVerified')}
                     </span>
                   )}
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  {sess.ip_address ? `IP ${sess.ip_address} · ` : ''}
-                  Last active {formatDateTimeOrNever(sess.last_activity_at, formatPrefs)} · Expires{' '}
-                  {formatDateTimeOrNever(sess.expires_at, formatPrefs)}
+                  {t('auth.valueLastActiveLastActivityAt', {
+                    value: sess.ip_address ? `IP ${sess.ip_address} · ` : '',
+                    last_activity_at: formatDateTimeOrNever(sess.last_activity_at, formatPrefs, t),
+                    expires_at: formatDateTimeOrNever(sess.expires_at, formatPrefs, t),
+                  })}
                 </div>
               </div>
 
@@ -964,7 +972,7 @@ export function AccountSecuritySection({
                 disabled={busyAction === `session-revoke-${sess.id}`}
                 onClick={() => void handleRevokeSession(sess)}
               >
-                {sess.is_current ? 'Sign out' : 'Revoke'}
+                {sess.is_current ? t('auth.signOut') : t('common.revoke')}
               </Button>
             </div>
           ))}

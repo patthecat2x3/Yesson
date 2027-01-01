@@ -90,6 +90,7 @@ function MentionComposerInput({
   enterAddsNewline = false,
   className = '',
 }: MentionComposerInputProps) {
+  const { t } = useI18n();
   const [cursorPos, setCursorPos] = useState(0);
   const [highlightedIdx, setHighlightedIdx] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
@@ -227,7 +228,7 @@ function MentionComposerInput({
         align="start"
         sideOffset={4}
         role="listbox"
-        ariaLabel="Mention a person"
+        ariaLabel={t('comments.mentionAPerson')}
         data-testid={`${testId}-mention-popover`}
         className="w-56 max-h-44 overflow-y-auto p-1"
       >
@@ -269,17 +270,18 @@ function ReactionPickerButton({
   msgId: string;
   onPick: (emoji: string) => void;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   return (
     <>
-      <Tooltip content="Add reaction" side="bottom">
+      <Tooltip content={t('comments.addReaction')} side="bottom">
         <button
           ref={triggerRef}
           type="button"
           data-testid={`comment-react-trigger-${msgId}`}
-          aria-label="Add reaction"
+          aria-label={t('comments.addReaction')}
           onClick={(e) => {
             e.stopPropagation();
             setOpen((v) => !v);
@@ -297,7 +299,7 @@ function ReactionPickerButton({
         align="end"
         sideOffset={4}
         data-testid={`comment-react-picker-${msgId}`}
-        ariaLabel="Quick reactions"
+        ariaLabel={t('comments.quickReactions')}
         className="flex items-center gap-0.5 p-1"
       >
         {QUICK_REACTION_EMOJIS.map((emoji) => (
@@ -374,7 +376,7 @@ function ThreadCard({
   onToggleReaction,
   onSetStatus,
 }: ThreadCardProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const [replyText, setReplyText] = useState('');
   const [replyAttachments, setReplyAttachments] = useState<ClientCommentAttachment[]>([]);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -426,12 +428,14 @@ function ThreadCard({
 
   const anchorBadge =
     thread.anchorType === 'inline'
-      ? 'Inline'
+      ? t('comments.inline')
       : thread.anchorType === 'property'
-        ? `Property: ${thread.propertyName || 'Field'}`
+        ? t('comments.propertyPropertyName', {
+            propertyName: thread.propertyName || t('comments.field'),
+          })
         : thread.anchorType === 'block'
-          ? 'Block'
-          : 'Page';
+          ? t('comments.block')
+          : t('comments.page');
 
   return (
     <div
@@ -467,14 +471,16 @@ function ThreadCard({
                 color: 'var(--yesson-status-ok-fg)',
               }}
             >
-              Resolved
+              {t('comments.resolved')}
             </span>
           )}
         </div>
 
         {canComment && (
           <Tooltip
-            content={thread.status === 'open' ? 'Resolve thread' : 'Reopen thread'}
+            content={
+              thread.status === 'open' ? t('comments.resolveThread') : t('comments.reopenThread')
+            }
             side="bottom"
           >
             <button
@@ -489,12 +495,12 @@ function ThreadCard({
               {thread.status === 'open' ? (
                 <>
                   <CheckCircle2 size={12} style={{ color: 'var(--yesson-status-ok-fg)' }} />
-                  Resolve
+                  {t('comments.resolve')}
                 </>
               ) : (
                 <>
                   <RotateCcw size={12} style={{ color: 'var(--yesson-accent)' }} />
-                  Reopen
+                  {t('comments.reopen')}
                 </>
               )}
             </button>
@@ -542,11 +548,11 @@ function ThreadCard({
                       onPick={(emoji) => onToggleReaction(thread.id, msg.id, emoji)}
                     />
                     {isOwn && onEditMessage && (
-                      <Tooltip content="Edit comment" side="bottom">
+                      <Tooltip content={t('comments.editComment')} side="bottom">
                         <button
                           type="button"
                           data-testid={`comment-edit-btn-${msg.id}`}
-                          aria-label="Edit comment"
+                          aria-label={t('comments.editComment')}
                           onClick={(e) => {
                             e.stopPropagation();
                             setEditingMsgId(msg.id);
@@ -559,11 +565,11 @@ function ThreadCard({
                       </Tooltip>
                     )}
                     {isOwn && onDeleteMessage && (
-                      <Tooltip content="Delete comment" side="bottom">
+                      <Tooltip content={t('comments.deleteComment')} side="bottom">
                         <button
                           type="button"
                           data-testid={`comment-delete-btn-${msg.id}`}
-                          aria-label="Delete comment"
+                          aria-label={t('comments.deleteComment')}
                           onClick={(e) => {
                             e.stopPropagation();
                             revokeBlobUrls(msg.attachments);
@@ -598,7 +604,7 @@ function ThreadCard({
                       className="rounded px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
                       onClick={() => setEditingMsgId(null)}
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                     <button
                       type="button"
@@ -618,7 +624,7 @@ function ThreadCard({
                       }}
                     >
                       <Check size={11} />
-                      Save
+                      {t('common.save')}
                     </button>
                   </div>
                 </div>
@@ -694,7 +700,7 @@ function ThreadCard({
                   {att.name}
                   <button
                     type="button"
-                    aria-label={`Remove ${att.name}`}
+                    aria-label={t('common.removeName', { name: att.name })}
                     onClick={() => removeReplyAttachment(att)}
                     className="opacity-60 hover:opacity-100 cursor-pointer"
                   >
@@ -713,10 +719,10 @@ function ThreadCard({
               data-testid={`comment-reply-file-input-${thread.id}`}
               onChange={(e) => handleAttachFile(e.target.files)}
             />
-            <Tooltip content="Attach file" side="bottom">
+            <Tooltip content={t('comments.attachFile')} side="bottom">
               <button
                 type="button"
-                aria-label="Attach file"
+                aria-label={t('comments.attachFile')}
                 onClick={() => fileInputRef.current?.click()}
                 className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
               >
@@ -729,14 +735,14 @@ function ThreadCard({
               onSubmit={submitReply}
               people={people}
               enterAddsNewline={enterAddsNewline}
-              placeholder="Reply… (type @ to mention)"
+              placeholder={t('comments.replyTypeToMention')}
               testId={`comment-reply-input-${thread.id}`}
             />
-            <Tooltip content="Send reply" side="bottom">
+            <Tooltip content={t('comments.sendReply')} side="bottom">
               <button
                 type="button"
                 data-testid={`comment-reply-submit-${thread.id}`}
-                aria-label="Send reply"
+                aria-label={t('comments.sendReply')}
                 disabled={replyText.trim().length === 0}
                 onClick={submitReply}
                 className="rounded p-1.5 disabled:opacity-40 cursor-pointer"
@@ -800,6 +806,7 @@ export function PageDiscussionsSection({
   onToggleReaction,
   onSetStatus,
 }: PageDiscussionsSectionProps) {
+  const { t } = useI18n();
   const [body, setBody] = useState('');
   const [attachments, setAttachments] = useState<ClientCommentAttachment[]>([]);
   const [expanded, setExpanded] = useState(forceVisible);
@@ -876,8 +883,8 @@ export function PageDiscussionsSection({
           <MessageSquare size={13} />
           <span>
             {pageThreads.length > 0
-              ? `${pageThreads.length} page discussion${pageThreads.length === 1 ? '' : 's'}`
-              : 'Add a page comment'}
+              ? t('comments.count', { count: pageThreads.length })
+              : t('comments.addAPageComment')}
           </span>
         </button>
 
@@ -889,17 +896,17 @@ export function PageDiscussionsSection({
             className="text-[11px] font-medium hover:underline cursor-pointer"
             style={{ color: 'var(--yesson-accent)' }}
           >
-            Comment
+            {t('comments.comment')}
           </button>
         )}
       </div>
 
       {showBody && (
         <div className="mt-2.5 space-y-2.5">
-          {pageThreads.map((t) => (
+          {pageThreads.map((thread) => (
             <ThreadCard
-              key={t.id}
-              thread={t}
+              key={thread.id}
+              thread={thread}
               currentUserId={currentUserId}
               canComment={canComment}
               people={people}
@@ -929,7 +936,7 @@ export function PageDiscussionsSection({
                       {att.name}
                       <button
                         type="button"
-                        aria-label={`Remove ${att.name}`}
+                        aria-label={t('common.removeName', { name: att.name })}
                         data-testid={`page-comment-remove-attachment-${att.id}`}
                         onClick={() => removeAttachment(att)}
                         className="opacity-60 hover:opacity-100 cursor-pointer"
@@ -949,10 +956,10 @@ export function PageDiscussionsSection({
                   data-testid="page-comment-file-input"
                   onChange={(e) => handleAttach(e.target.files)}
                 />
-                <Tooltip content="Attach file" side="bottom">
+                <Tooltip content={t('comments.attachFile')} side="bottom">
                   <button
                     type="button"
-                    aria-label="Attach file"
+                    aria-label={t('comments.attachFile')}
                     onClick={() => fileInputRef.current?.click()}
                     className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
                   >
@@ -966,7 +973,7 @@ export function PageDiscussionsSection({
                   people={people}
                   enterAddsNewline={enterAddsNewline}
                   autoFocus={autoFocusComposer}
-                  placeholder="Add a comment… (type @ to mention)"
+                  placeholder={t('comments.addACommentTypeToMention')}
                   testId="page-comment-input"
                   className="px-2.5 py-1.5"
                 />
@@ -981,7 +988,7 @@ export function PageDiscussionsSection({
                     color: 'var(--yesson-accent-fg)',
                   }}
                 >
-                  Post
+                  {t('comments.post')}
                 </button>
               </div>
             </div>
@@ -1049,6 +1056,7 @@ export function CommentsSidebarPanel({
   onToggleReaction,
   onSetStatus,
 }: CommentsSidebarPanelProps) {
+  const { t } = useI18n();
   const [tab, setTab] = useState<'open' | 'resolved'>('open');
   const [draftBody, setDraftBody] = useState('');
   const [draftAttachments, setDraftAttachments] = useState<ClientCommentAttachment[]>([]);
@@ -1154,12 +1162,12 @@ export function CommentsSidebarPanel({
         >
           <div className="flex items-center gap-1.5 text-xs font-semibold">
             <MessageSquare size={14} />
-            <span>Comments</span>
+            <span>{t('common.comments')}</span>
           </div>
           <button
             type="button"
             data-testid="comments-sidebar-close"
-            aria-label="Close Comments"
+            aria-label={t('comments.closeComments')}
             onClick={onClose}
             className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
           >
@@ -1190,7 +1198,7 @@ export function CommentsSidebarPanel({
               : undefined
           }
         >
-          Open ({openThreads.length})
+          {t('comments.openCount', { count: openThreads.length })}
         </button>
         <button
           type="button"
@@ -1209,7 +1217,7 @@ export function CommentsSidebarPanel({
               : undefined
           }
         >
-          Resolved ({resolvedThreads.length})
+          {t('comments.resolvedCount', { count: resolvedThreads.length })}
         </button>
       </div>
 
@@ -1229,14 +1237,16 @@ export function CommentsSidebarPanel({
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold">
                 {pendingDraft.anchorType === 'inline'
-                  ? 'New inline comment'
+                  ? t('comments.newInlineComment')
                   : pendingDraft.anchorType === 'property'
-                    ? `Comment on "${pendingDraft.propertyName || 'Property'}"`
-                    : 'New comment'}
+                    ? t('comments.commentOnPropertyName', {
+                        propertyName: pendingDraft.propertyName || t('common.property'),
+                      })
+                    : t('comments.newComment')}
               </span>
               <button
                 type="button"
-                aria-label="Cancel comment draft"
+                aria-label={t('comments.cancelCommentDraft')}
                 onClick={handleCancelDraft}
                 className="rounded p-0.5 opacity-60 hover:opacity-100 cursor-pointer"
               >
@@ -1261,7 +1271,7 @@ export function CommentsSidebarPanel({
               onSubmit={submitDraft}
               people={people}
               enterAddsNewline={enterAddsNewline}
-              placeholder="Add a comment…"
+              placeholder={t('comments.addAComment')}
               testId="comment-draft-input"
             />
 
@@ -1277,7 +1287,7 @@ export function CommentsSidebarPanel({
                     {att.name}
                     <button
                       type="button"
-                      aria-label={`Remove ${att.name}`}
+                      aria-label={t('common.removeName', { name: att.name })}
                       data-testid={`comment-draft-remove-attachment-${att.id}`}
                       onClick={() => removeDraftAttachment(att)}
                       className="opacity-60 hover:opacity-100 cursor-pointer"
@@ -1305,7 +1315,7 @@ export function CommentsSidebarPanel({
                   className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-70 yesson-hover hover:opacity-100 cursor-pointer"
                 >
                   <Paperclip size={11} />
-                  Attach
+                  {t('comments.attach')}
                 </button>
               </div>
               <button
@@ -1319,7 +1329,7 @@ export function CommentsSidebarPanel({
                   color: 'var(--yesson-accent-fg)',
                 }}
               >
-                Comment
+                {t('comments.comment')}
               </button>
             </div>
           </div>
@@ -1335,22 +1345,22 @@ export function CommentsSidebarPanel({
             }}
           >
             {tab === 'open'
-              ? 'No open comments yet. Highlight text or comment on a property to start a thread.'
-              : 'No resolved threads yet.'}
+              ? t('comments.noOpenCommentsYetHighlightText')
+              : t('comments.noResolvedThreadsYet')}
           </div>
         ) : (
-          displayed.map((t) => (
+          displayed.map((thread) => (
             <ThreadCard
-              key={t.id}
-              thread={t}
+              key={thread.id}
+              thread={thread}
               currentUserId={currentUserId}
               canComment={canComment}
               people={people}
               workspaceId={workspaceId}
               apiBaseUrl={apiBaseUrl}
               enterAddsNewline={enterAddsNewline}
-              isActive={activeThreadId === t.id}
-              onSelect={() => onSelectThread(t.id)}
+              isActive={activeThreadId === thread.id}
+              onSelect={() => onSelectThread(thread.id)}
               onReply={onReply}
               onEditMessage={onEditMessage}
               onDeleteMessage={onDeleteMessage}

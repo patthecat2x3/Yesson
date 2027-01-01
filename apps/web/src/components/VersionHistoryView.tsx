@@ -19,6 +19,7 @@ import {
   getZonedDateParts,
 } from '../lib/i18n/formatters';
 import { type I18nContextValue, useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 import {
   type BlockVisualDiff,
   computeBlockVisualDiffs,
@@ -30,11 +31,11 @@ import { PageIconDisplay } from './PageIconDisplay';
 
 type GroupIntervalKey = '1m' | '10m' | '1h' | '1d';
 
-const GROUP_OPTIONS: ReadonlyArray<{ value: GroupIntervalKey; label: string; ms: number }> = [
-  { value: '1m', label: 'Group by 1m', ms: 60_000 },
-  { value: '10m', label: 'Group by 10m', ms: 600_000 },
-  { value: '1h', label: 'Group by 1h', ms: 3_600_000 },
-  { value: '1d', label: 'Group by 1d', ms: 86_400_000 },
+const GROUP_OPTIONS: ReadonlyArray<{ value: GroupIntervalKey; label: MessageKey; ms: number }> = [
+  { value: '1m', label: 'history.groupBy1m', ms: 60_000 },
+  { value: '10m', label: 'history.groupBy10m', ms: 600_000 },
+  { value: '1h', label: 'history.groupBy1h', ms: 3_600_000 },
+  { value: '1d', label: 'history.groupBy1d', ms: 86_400_000 },
 ];
 
 function formatVersionTimestamp(
@@ -162,6 +163,7 @@ export function VersionHistoryView({
   onClose,
 }: VersionHistoryViewProps) {
   const i18n = useI18n();
+  const { t } = i18n;
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [groupBy, setGroupBy] = useState<GroupIntervalKey>('1m');
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -220,7 +222,7 @@ export function VersionHistoryView({
     selectedSnapshot &&
     !selectedSnapshot.pendingDetail &&
     selectedSnapshot.markdown === currentMarkdown &&
-    (selectedSnapshot.title || 'Untitled') === (pageTitle || 'Untitled'),
+    (selectedSnapshot.title || t('common.untitled')) === (pageTitle || t('common.untitled')),
   );
 
   // Preceding revision so viewing the exact current version highlights what changed in it (Notion Screenshot 3 parity)
@@ -241,16 +243,16 @@ export function VersionHistoryView({
 
   const titleDiffTokens = useMemo(() => {
     if (!selectedSnapshot || selectedSnapshot.pendingDetail) return [];
-    const snapTitle = selectedSnapshot.title || 'Untitled';
-    const curTitle = pageTitle || 'Untitled';
+    const snapTitle = selectedSnapshot.title || t('common.untitled');
+    const curTitle = pageTitle || t('common.untitled');
     if (isExactCurrentVersion && previousSnapshot && !previousSnapshot.pendingDetail) {
-      const prevTitle = previousSnapshot.title || 'Untitled';
+      const prevTitle = previousSnapshot.title || t('common.untitled');
       if (prevTitle === snapTitle) return [{ kind: 'same' as const, text: snapTitle }];
       return computeInlineTokenDiff(prevTitle, snapTitle);
     }
     if (snapTitle === curTitle) return [{ kind: 'same' as const, text: snapTitle }];
     return computeInlineTokenDiff(snapTitle, curTitle);
-  }, [selectedSnapshot, pageTitle, isExactCurrentVersion, previousSnapshot]);
+  }, [selectedSnapshot, pageTitle, isExactCurrentVersion, previousSnapshot, t]);
 
   const titleHasDiff = useMemo(
     () => titleDiffTokens.some((t) => t.kind !== 'same'),
@@ -325,7 +327,7 @@ export function VersionHistoryView({
       {timelineOpen && (
         <aside
           data-testid="version-history-timeline"
-          aria-label="Version history timeline"
+          aria-label={t('history.versionHistoryTimeline')}
           className="flex w-[256px] shrink-0 flex-col border-r select-none"
           style={{
             backgroundColor: 'var(--yesson-bg-subtle)',
@@ -339,19 +341,19 @@ export function VersionHistoryView({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Version history
+                {t('common.versionHistory')}
               </div>
               <div
                 className="mt-0.5 truncate text-[13.5px] font-semibold"
                 style={{ color: 'var(--yesson-text)' }}
               >
-                {pageTitle || 'Untitled'}
+                {pageTitle || t('common.untitled')}
               </div>
             </div>
-            <Tooltip content="Hide timeline" side="right" asChild>
+            <Tooltip content={t('history.hideTimeline')} side="right" asChild>
               <IconButton
                 data-testid="history-toggle-timeline"
-                aria-label="Hide version history timeline"
+                aria-label={t('history.hideVersionHistoryTimeline')}
                 onClick={() => setTimelineOpen(false)}
               >
                 <PanelLeft size={15} className="opacity-70" />
@@ -363,12 +365,12 @@ export function VersionHistoryView({
           <div className="space-y-2 px-3 pb-2.5">
             <div className="w-[132px]">
               <Select
-                aria-label="Group versions by interval"
+                aria-label={t('history.groupVersionsByInterval')}
                 data-testid="history-group-by-select"
                 size="sm"
                 value={groupBy}
                 onValueChange={(v) => setGroupBy(v as GroupIntervalKey)}
-                options={GROUP_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                options={GROUP_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
               />
             </div>
 
@@ -384,8 +386,8 @@ export function VersionHistoryView({
                   }
                 }}
                 data-testid="history-checkpoint-label-input"
-                aria-label="Name a version checkpoint"
-                placeholder="Save checkpoint…"
+                aria-label={t('history.nameAVersionCheckpoint')}
+                placeholder={t('history.saveCheckpoint')}
                 maxLength={120}
                 className="h-7 min-w-0 flex-1 rounded-[6px] border bg-transparent px-2 text-[12px] outline-none"
                 style={{
@@ -393,11 +395,11 @@ export function VersionHistoryView({
                   color: 'var(--yesson-text)',
                 }}
               />
-              <Tooltip content="Save named checkpoint" side="bottom" asChild>
+              <Tooltip content={t('history.saveNamedCheckpoint')} side="bottom" asChild>
                 <button
                   type="button"
                   data-testid="history-save-snapshot-btn"
-                  aria-label="Save checkpoint"
+                  aria-label={t('history.saveCheckpoint2')}
                   onClick={handleSaveCheckpoint}
                   className="flex h-7 shrink-0 items-center gap-1 rounded-[6px] border px-2 text-[11.5px] font-medium yesson-hover cursor-pointer"
                   style={{
@@ -406,7 +408,7 @@ export function VersionHistoryView({
                   }}
                 >
                   <Plus size={12} />
-                  <span>Save</span>
+                  <span>{t('common.save')}</span>
                 </button>
               </Tooltip>
             </div>
@@ -422,7 +424,7 @@ export function VersionHistoryView({
                 className="px-4 py-6 text-center text-xs leading-relaxed"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                No versions captured yet. Edits are checkpointed automatically, or click Save above.
+                {t('history.noVersionsCapturedYetEditsAre')}
               </div>
             ) : (
               <div className="divide-y divide-[var(--yesson-border-subtle)]">
@@ -506,10 +508,10 @@ export function VersionHistoryView({
         >
           <div className="flex min-w-0 items-center gap-2">
             {!timelineOpen && (
-              <Tooltip content="Show timeline" side="bottom" asChild>
+              <Tooltip content={t('history.showTimeline')} side="bottom" asChild>
                 <IconButton
                   data-testid="history-toggle-timeline"
-                  aria-label="Show version history timeline"
+                  aria-label={t('history.showVersionHistoryTimeline')}
                   onClick={() => setTimelineOpen(true)}
                 >
                   <PanelLeft size={15} className="opacity-75" />
@@ -520,7 +522,7 @@ export function VersionHistoryView({
             <span className="truncate text-[13.5px] font-medium">
               {selectedSnapshot
                 ? formatVersionTimestamp(selectedSnapshot.createdAt, i18n)
-                : 'Current version'}
+                : t('history.currentVersion')}
             </span>
 
             {(isLatestSnapshot || !selectedSnapshot) && (
@@ -532,7 +534,7 @@ export function VersionHistoryView({
                   color: 'var(--yesson-text-muted)',
                 }}
               >
-                Current version
+                {t('history.currentVersion')}
               </span>
             )}
           </div>
@@ -558,7 +560,7 @@ export function VersionHistoryView({
                     : { color: 'var(--yesson-text-muted)' }
                 }
               >
-                Diff
+                {t('history.diff')}
               </button>
               <button
                 type="button"
@@ -575,19 +577,19 @@ export function VersionHistoryView({
                     : { color: 'var(--yesson-text-muted)' }
                 }
               >
-                Preview
+                {t('history.preview')}
               </button>
             </div>
 
             <Tooltip
               content={
                 isLocked
-                  ? 'Unlock page to restore a version'
+                  ? t('history.unlockPageToRestoreAVersion')
                   : isExactCurrentVersion
-                    ? 'Already on the current version'
+                    ? t('history.alreadyOnTheCurrentVersion')
                     : !selectedSnapshot
-                      ? 'Select a saved version to restore'
-                      : 'Restore this version (undoable with Ctrl+Z)'
+                      ? t('history.selectASavedVersionToRestore')
+                      : t('history.restoreThisVersionUndoableWithCtrl')
               }
               side="bottom"
             >
@@ -610,14 +612,14 @@ export function VersionHistoryView({
                 }}
               >
                 <RotateCcw size={13} />
-                <span>Begin restore</span>
+                <span>{t('history.beginRestore')}</span>
               </button>
             </Tooltip>
 
-            <Tooltip content="Close version history" side="bottom" asChild>
+            <Tooltip content={t('history.closeVersionHistory2')} side="bottom" asChild>
               <IconButton
                 data-testid="history-close-btn"
-                aria-label="Close Version history"
+                aria-label={t('history.closeVersionHistory')}
                 onClick={onClose}
               >
                 <X size={16} className="opacity-75" />
@@ -634,7 +636,7 @@ export function VersionHistoryView({
               className="mx-auto flex max-w-[760px] items-center justify-center py-20 text-xs"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Loading version snapshot…
+              {t('history.loadingVersionSnapshot')}
             </div>
           ) : (
             <article
@@ -665,7 +667,7 @@ export function VersionHistoryView({
                   {viewMode === 'diff' && titleHasDiff ? (
                     <InlineDiffText tokens={titleDiffTokens} />
                   ) : (
-                    selectedSnapshot?.title || pageTitle || 'Untitled'
+                    selectedSnapshot?.title || pageTitle || t('common.untitled')
                   )}
                 </h1>
               </div>
@@ -673,7 +675,7 @@ export function VersionHistoryView({
               {/* Formatted Blocks */}
               {activeBlocks.length === 0 ? (
                 <p className="text-sm italic" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Empty page content in this version.
+                  {t('history.emptyPageContentInThisVersion')}
                 </p>
               ) : (
                 <div className="space-y-2.5 pt-2">
@@ -719,26 +721,28 @@ export function VersionHistoryView({
             }}
           >
             <span className="tabular-nums font-medium">
-              {Math.min(activeChangeIdx + 1, changedIndices.length)} / {changedIndices.length}{' '}
-              {changedIndices.length === 1 ? 'change' : 'changes'}
+              {t('history.minCountCount', {
+                count: changedIndices.length,
+                min: Math.min(activeChangeIdx + 1, changedIndices.length),
+              })}
             </span>
             <div className="flex items-center gap-0.5">
-              <Tooltip content="Previous change" side="top" asChild>
+              <Tooltip content={t('history.previousChange')} side="top" asChild>
                 <button
                   type="button"
                   data-testid="version-history-prev-change"
-                  aria-label="Previous change"
+                  aria-label={t('history.previousChange')}
                   onClick={() => stepToChange(activeChangeIdx - 1)}
                   className="flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
                 >
                   <ChevronUp size={14} />
                 </button>
               </Tooltip>
-              <Tooltip content="Next change" side="top" asChild>
+              <Tooltip content={t('history.nextChange')} side="top" asChild>
                 <button
                   type="button"
                   data-testid="version-history-next-change"
-                  aria-label="Next change"
+                  aria-label={t('history.nextChange')}
                   onClick={() => stepToChange(activeChangeIdx + 1)}
                   className="flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
                 >

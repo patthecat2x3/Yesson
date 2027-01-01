@@ -1,3 +1,4 @@
+import { useI18n } from '../lib/i18n/I18nProvider';
 import type { CollaborationController } from '../hooks/useCollaborationController';
 import type { OverlayManager } from '../hooks/useOverlayManager';
 import type { PagesController } from '../hooks/usePagesController';
@@ -38,6 +39,7 @@ export function WorkspaceCanvas({
   initialGraphStressPreset,
   onOpenPageInBackgroundTab,
 }: WorkspaceCanvasProps) {
+  const { t } = useI18n();
   const activePage = pagesCtrl.activePage;
   const editorHostShared = {
     workspace,
@@ -135,7 +137,7 @@ export function WorkspaceCanvas({
           onOpenPeek={overlay.handleOpenPageInPeek}
         />
       ) : overlay.activeView === 'graph' ? (
-        <main aria-label="Knowledge graph" className="h-full w-full">
+        <main aria-label={t('graph.knowledgeGraph')} className="h-full w-full">
           <GraphView
             mode="global"
             pages={workspace.activePages}

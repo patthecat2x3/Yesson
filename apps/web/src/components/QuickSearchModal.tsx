@@ -473,7 +473,7 @@ export function QuickSearchModal({
       seen.add(cur);
       const p = pageById.get(cur);
       if (!p) break;
-      chain.unshift(p.title || 'Untitled');
+      chain.unshift(p.title || t('common.untitled'));
       cur = p.parentId;
     }
     return chain.join(' / ');
@@ -515,8 +515,8 @@ export function QuickSearchModal({
         kind: 'action',
         key: 'action:new-page',
         actionId: 'new-page',
-        label: 'New page',
-        subtitle: 'Create a blank page in workspace',
+        label: t('common.newPage'),
+        subtitle: t('search.createABlankPageInWorkspace'),
         icon: <Plus size={13} />,
         run: onCreatePage,
       });
@@ -526,8 +526,8 @@ export function QuickSearchModal({
         kind: 'action',
         key: 'action:toggle-theme',
         actionId: 'toggle-theme',
-        label: 'Toggle dark mode',
-        subtitle: 'Switch between Light and Dark appearance',
+        label: t('search.toggleDarkMode'),
+        subtitle: t('search.switchBetweenLightAndDarkAppearance'),
         icon: <Moon size={13} />,
         run: onToggleTheme,
       });
@@ -537,8 +537,8 @@ export function QuickSearchModal({
         kind: 'action',
         key: 'action:open-settings',
         actionId: 'open-settings',
-        label: 'Open Settings',
-        subtitle: 'Workspace preferences, members & diagnostics',
+        label: t('search.openSettings'),
+        subtitle: t('search.workspacePreferencesMembersAndDiagnostics'),
         icon: <Settings size={13} />,
         run: onOpenSettings,
       });
@@ -548,8 +548,8 @@ export function QuickSearchModal({
         kind: 'action',
         key: 'action:open-trash',
         actionId: 'open-trash',
-        label: 'Open Trash',
-        subtitle: 'Search and restore deleted pages',
+        label: t('search.openTrash'),
+        subtitle: t('search.searchAndRestoreDeletedPages'),
         icon: <Trash2 size={13} />,
         run: onOpenTrash,
       });
@@ -637,7 +637,7 @@ export function QuickSearchModal({
         if (fromTs !== null && updatedMs < fromTs) continue;
         if (toTs !== null && updatedMs > toTs) continue;
 
-        const normTitle = normalizeForSearch(page.title || 'Untitled');
+        const normTitle = normalizeForSearch(page.title || t('common.untitled'));
         const bodyText = titleOnly ? '' : getPagePlainText(page.id);
         const normBody = titleOnly ? '' : normalizeForSearch(bodyText);
 
@@ -702,7 +702,7 @@ export function QuickSearchModal({
           if (fromTs !== null && updatedMs < fromTs) continue;
           if (toTs !== null && updatedMs > toTs) continue;
 
-          const rowTitle = row.title || 'Untitled';
+          const rowTitle = row.title || t('common.untitled');
           const normRowTitle = normalizeForSearch(rowTitle);
           const snippetSource = titleOnly ? '' : row.contentSnippet || '';
           const normSnippet = titleOnly ? '' : normalizeForSearch(snippetSource);
@@ -801,6 +801,7 @@ export function QuickSearchModal({
     onToggleTheme,
     onOpenSettings,
     onOpenTrash,
+    t,
   ]);
 
   useEffect(() => {
@@ -820,7 +821,7 @@ export function QuickSearchModal({
       if (item.block_type === 'row' && onOpenDatabaseRow) {
         for (const col of dbStore.collectionList) {
           if (col.rows.some((r) => r.id === item.page_id)) {
-            onOpenDatabaseRow(col.id, item.page_id, item.title || 'Untitled', 'side');
+            onOpenDatabaseRow(col.id, item.page_id, item.title || t('common.untitled'), 'side');
             onClose();
             return;
           }
@@ -975,7 +976,7 @@ export function QuickSearchModal({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="truncate font-medium text-[13px]">
-                  {highlightMatch(hit.title || 'Untitled', query)}
+                  {highlightMatch(hit.title || t('common.untitled'), query)}
                 </span>
                 {(isRow || isDatabase) && (
                   <span
@@ -985,7 +986,7 @@ export function QuickSearchModal({
                       color: 'var(--yesson-text-muted)',
                     }}
                   >
-                    {isDatabase ? 'Database' : 'Row'}
+                    {isDatabase ? t('common.database') : t('search.row')}
                   </span>
                 )}
                 {breadcrumb && (
@@ -1009,7 +1010,7 @@ export function QuickSearchModal({
             </div>
           </div>
           <span
-            title="Open in Side Peek (Shift+Enter)"
+            title={t('search.openInSidePeekShiftEnter')}
             className="shrink-0 flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-0 group-hover:opacity-100 yesson-hover transition-opacity cursor-pointer"
             onClick={(e) => {
               e.stopPropagation();
@@ -1017,7 +1018,7 @@ export function QuickSearchModal({
             }}
           >
             <PanelRight size={12} />
-            Peek
+            {t('search.peek')}
           </span>
         </div>
       );
@@ -1054,7 +1055,10 @@ export function QuickSearchModal({
                   className="truncate text-[11px]"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  in {item.collectionIcon} {item.collectionTitle}
+                  {t('search.inCollectionIconCollectionTitle', {
+                    collectionIcon: item.collectionIcon,
+                    collectionTitle: item.collectionTitle,
+                  })}
                 </span>
               </div>
               {item.snippet && (
@@ -1069,7 +1073,7 @@ export function QuickSearchModal({
             </div>
           </div>
           <span
-            title="Open in Side Peek (Shift+Enter)"
+            title={t('search.openInSidePeekShiftEnter')}
             className="shrink-0 flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-0 group-hover:opacity-100 yesson-hover transition-opacity cursor-pointer"
             onClick={(e) => {
               e.stopPropagation();
@@ -1077,7 +1081,7 @@ export function QuickSearchModal({
             }}
           >
             <PanelRight size={12} />
-            Peek
+            {t('search.peek')}
           </span>
         </div>
       );
@@ -1108,7 +1112,7 @@ export function QuickSearchModal({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="truncate font-medium text-[13px]">
-                {highlightMatch(item.page.title || 'Untitled', query)}
+                {highlightMatch(item.page.title || t('common.untitled'), query)}
               </span>
               {breadcrumb && (
                 <span
@@ -1131,7 +1135,7 @@ export function QuickSearchModal({
           </div>
         </div>
         <span
-          title="Open in Side Peek (Shift+Enter)"
+          title={t('search.openInSidePeekShiftEnter')}
           className="shrink-0 flex items-center gap-1 rounded px-1.5 py-1 text-[11px] opacity-0 group-hover:opacity-100 yesson-hover transition-opacity cursor-pointer"
           onClick={(e) => {
             e.stopPropagation();
@@ -1139,7 +1143,7 @@ export function QuickSearchModal({
           }}
         >
           <PanelRight size={12} />
-          Peek
+          {t('search.peek')}
         </span>
       </div>
     );
@@ -1173,7 +1177,7 @@ export function QuickSearchModal({
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id={titleId} className="sr-only">
-          Quick search
+          {t('search.quickSearch')}
         </h2>
         {/* Search Input Header (Zero AI Q&A — R1) */}
         <div
@@ -1185,7 +1189,7 @@ export function QuickSearchModal({
             ref={inputRef}
             type="text"
             role="combobox"
-            aria-label="Search pages, database rows, or actions"
+            aria-label={t('search.searchPagesDatabaseRowsOrActions')}
             aria-expanded={true}
             aria-autocomplete="list"
             aria-controls={resultsId}
@@ -1196,24 +1200,27 @@ export function QuickSearchModal({
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Search pages, database rows, or actions…"
+            placeholder={t('search.searchPagesDatabaseRowsOrActions2')}
             className="flex-1 bg-transparent text-[15px] outline-none placeholder:opacity-45"
           />
           {query && (
             <button
               type="button"
-              aria-label="Clear query"
+              aria-label={t('search.clearQuery')}
               className="flex h-6 w-6 items-center justify-center rounded-md opacity-60 yesson-hover hover:opacity-100 cursor-pointer"
               onClick={() => setQuery('')}
             >
               <X size={13.5} />
             </button>
           )}
-          <Tooltip content={showPreview ? 'Hide preview pane' : 'Show preview pane'} asChild>
+          <Tooltip
+            content={showPreview ? t('common.hidePreviewPane') : t('common.showPreviewPane')}
+            asChild
+          >
             <button
               type="button"
               data-testid="quick-search-toggle-preview"
-              aria-label={showPreview ? 'Hide preview pane' : 'Show preview pane'}
+              aria-label={showPreview ? t('common.hidePreviewPane') : t('common.showPreviewPane')}
               aria-pressed={showPreview}
               onClick={() => setShowPreview((v) => !v)}
               className="hidden sm:flex h-7 w-7 items-center justify-center rounded-[6px] yesson-hover cursor-pointer transition-colors"
@@ -1244,12 +1251,16 @@ export function QuickSearchModal({
             onClick={() => setShowFilters((v) => !v)}
           >
             <SlidersHorizontal size={12.5} />
-            <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+            <span>
+              {t('search.filtersValue', {
+                value: activeFilterCount > 0 ? ` (${activeFilterCount})` : '',
+              })}
+            </span>
           </button>
-          <Tooltip content="Close (Esc)" asChild>
+          <Tooltip content={t('common.closeEsc')} asChild>
             <button
               type="button"
-              aria-label="Close search"
+              aria-label={t('common.closeSearch')}
               className="flex h-7 w-7 items-center justify-center rounded-[6px] opacity-65 hover:opacity-100 yesson-hover cursor-pointer"
               onClick={onClose}
             >
@@ -1288,46 +1299,50 @@ export function QuickSearchModal({
               onClick={() => setTitleOnly((v) => !v)}
             >
               <Filter size={11} />
-              Title only
+              {t('common.titleOnly')}
             </button>
 
             <Select
-              ariaLabel="Type"
+              ariaLabel={t('search.type')}
               data-testid="search-filter-type"
               value={blockTypeFilter}
               onValueChange={(v) => setBlockTypeFilter(v as BlockTypeFilter)}
               className="h-6 rounded-full px-2 text-[11px]"
               options={[
-                { value: 'all', label: 'Type: All', icon: <Layers size={11} /> },
-                { value: 'page', label: 'Pages' },
-                { value: 'database', label: 'Databases' },
-                { value: 'row', label: 'Database rows' },
+                { value: 'all', label: t('search.typeAll'), icon: <Layers size={11} /> },
+                { value: 'page', label: t('search.pages') },
+                { value: 'database', label: t('search.databases') },
+                { value: 'row', label: t('search.databaseRows') },
               ]}
             />
 
             <Select
-              ariaLabel="Sort results"
+              ariaLabel={t('search.sortResults')}
               data-testid="search-filter-sort"
               value={sort}
               onValueChange={(v) => setSort(v as SearchSort)}
               className="h-6 rounded-full px-2 text-[11px]"
               options={[
-                { value: 'relevance', label: 'Best match', icon: <ArrowDownUp size={11} /> },
-                { value: 'edited_desc', label: 'Last edited: Newest' },
-                { value: 'edited_asc', label: 'Last edited: Oldest' },
-                { value: 'created_desc', label: 'Created: Newest' },
-                { value: 'created_asc', label: 'Created: Oldest' },
+                {
+                  value: 'relevance',
+                  label: t('search.bestMatch'),
+                  icon: <ArrowDownUp size={11} />,
+                },
+                { value: 'edited_desc', label: t('search.lastEditedNewest') },
+                { value: 'edited_asc', label: t('search.lastEditedOldest') },
+                { value: 'created_desc', label: t('search.createdNewest') },
+                { value: 'created_asc', label: t('search.createdOldest') },
               ]}
             />
 
             <Select
-              ariaLabel="Author"
+              ariaLabel={t('search.author')}
               data-testid="search-filter-created-by"
               value={createdBy}
               onValueChange={setCreatedBy}
               className="h-6 rounded-full px-2 text-[11px]"
               options={[
-                { value: '', label: 'Author: Anyone', icon: <User size={11} /> },
+                { value: '', label: t('search.authorAnyone'), icon: <User size={11} /> },
                 ...people.map((person) => ({
                   value: person.id,
                   label: person.name,
@@ -1336,38 +1351,38 @@ export function QuickSearchModal({
             />
 
             <Select
-              ariaLabel="Teamspace or page"
+              ariaLabel={t('search.teamspaceOrPage')}
               data-testid="search-filter-scope"
               value={scopeFilter}
               onValueChange={setScopeFilter}
               className="h-6 max-w-44 rounded-full px-2 text-[11px]"
               options={[
-                { value: '', label: 'Teamspace: All', icon: <FolderTree size={11} /> },
+                { value: '', label: t('search.teamspaceAll'), icon: <FolderTree size={11} /> },
                 ...teamspaces.map((ts) => ({
                   value: `ts:${ts.id}`,
                   label: `${ts.icon} ${ts.name}`,
-                  description: 'Teamspace',
+                  description: t('common.teamspace'),
                 })),
                 ...pages.map((p) => ({
                   value: `page:${p.id}`,
-                  label: p.title || 'Untitled',
-                  description: 'Page subtree',
+                  label: p.title || t('common.untitled'),
+                  description: t('search.pageSubtree'),
                 })),
               ]}
             />
 
             <Select
-              ariaLabel="Date range"
+              ariaLabel={t('search.dateRange')}
               data-testid="search-filter-date"
               value={datePreset}
               onValueChange={(v) => setDatePreset(v as DateRangePreset)}
               className="h-6 rounded-full px-2 text-[11px]"
               options={[
-                { value: 'any', label: 'Date: Any time', icon: <Calendar size={11} /> },
-                { value: 'today', label: 'Today' },
-                { value: '7d', label: 'Past 7 days' },
-                { value: '30d', label: 'Past 30 days' },
-                { value: 'custom', label: 'Custom range…' },
+                { value: 'any', label: t('search.dateAnyTime'), icon: <Calendar size={11} /> },
+                { value: 'today', label: t('common.today') },
+                { value: '7d', label: t('search.past7Days') },
+                { value: '30d', label: t('search.past30Days') },
+                { value: 'custom', label: t('search.customRange') },
               ]}
             />
 
@@ -1375,7 +1390,7 @@ export function QuickSearchModal({
               <div className="flex items-center gap-1">
                 <input
                   type="date"
-                  aria-label="From date"
+                  aria-label={t('search.fromDate')}
                   data-testid="search-filter-date-from"
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
@@ -1385,7 +1400,7 @@ export function QuickSearchModal({
                 <span className="opacity-50">–</span>
                 <input
                   type="date"
-                  aria-label="To date"
+                  aria-label={t('search.toDate')}
                   data-testid="search-filter-date-to"
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
@@ -1403,7 +1418,7 @@ export function QuickSearchModal({
                 style={{ color: 'var(--yesson-accent)' }}
                 onClick={resetFilters}
               >
-                Reset
+                {t('common.reset')}
               </button>
             )}
           </div>
@@ -1415,7 +1430,7 @@ export function QuickSearchModal({
             id={resultsId}
             data-testid="quick-search-results"
             role="listbox"
-            aria-label="Search results"
+            aria-label={t('search.searchResults')}
             className="min-h-0 flex-1 overflow-y-auto p-2 space-y-2 text-xs"
           >
             {flatItems.length === 0 ? (
@@ -1427,7 +1442,7 @@ export function QuickSearchModal({
                 className="py-10 text-center"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                {serverLoading ? 'Searching…' : 'No matching pages or database rows found.'}
+                {serverLoading ? t('search.searching') : t('search.noMatchingPagesOrDatabaseRows')}
               </div>
             ) : (
               <>
@@ -1444,7 +1459,7 @@ export function QuickSearchModal({
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
                       <Clock size={11} aria-hidden="true" />
-                      Today
+                      {t('common.today')}
                     </div>
                     {todayItems.map((item) => {
                       const idx = runningIdx++;
@@ -1465,7 +1480,7 @@ export function QuickSearchModal({
                       className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      Older
+                      {t('common.older')}
                     </div>
                     {olderItems.map((item) => {
                       const idx = runningIdx++;
@@ -1487,7 +1502,7 @@ export function QuickSearchModal({
                         color: 'var(--yesson-text)',
                       }}
                     >
-                      {serverLoadingMore ? 'Loading more…' : 'Load more'}
+                      {serverLoadingMore ? t('search.loadingMore') : t('common.loadMore')}
                     </button>
                   </div>
                 )}
@@ -1504,7 +1519,7 @@ export function QuickSearchModal({
                       className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      Actions
+                      {t('search.actions')}
                     </div>
                     {actionItems.map((item) => {
                       const idx = runningIdx++;
@@ -1518,7 +1533,7 @@ export function QuickSearchModal({
 
           {showPreview && selectedEntry && (
             <aside
-              aria-label="Result preview"
+              aria-label={t('search.resultPreview')}
               data-testid="quick-search-preview-pane"
               className="hidden sm:flex w-[275px] shrink-0 flex-col border-l p-3"
               style={{ borderColor: 'var(--yesson-border-subtle)' }}
@@ -1555,18 +1570,18 @@ export function QuickSearchModal({
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
                     {selectedEntry.kind === 'page'
-                      ? getBreadcrumb(selectedEntry.page.id) || 'Workspace'
+                      ? getBreadcrumb(selectedEntry.page.id) || t('common.workspace')
                       : selectedEntry.kind === 'server_item'
-                        ? selectedEntry.item.breadcrumb_titles?.join(' / ') || 'Workspace'
+                        ? selectedEntry.item.breadcrumb_titles?.join(' / ') || t('common.workspace')
                         : selectedEntry.kind === 'database_row'
                           ? `${selectedEntry.collectionIcon} ${selectedEntry.collectionTitle}`
-                          : 'Action'}
+                          : t('search.action')}
                   </div>
                   <div className="text-[15px] font-semibold leading-snug">
                     {selectedEntry.kind === 'page'
-                      ? selectedEntry.page.title || 'New page'
+                      ? selectedEntry.page.title || t('common.newPage')
                       : selectedEntry.kind === 'server_item'
-                        ? selectedEntry.item.title || 'New page'
+                        ? selectedEntry.item.title || t('common.newPage')
                         : selectedEntry.kind === 'database_row'
                           ? selectedEntry.rowTitle
                           : selectedEntry.label}
@@ -1577,7 +1592,7 @@ export function QuickSearchModal({
                   >
                     {selectedEntry.kind === 'page'
                       ? getPagePlainText(selectedEntry.page.id).slice(0, 420) ||
-                        'Press Enter to open this page.'
+                        t('search.pressEnterToOpenThisPage')
                       : selectedEntry.kind === 'server_item'
                         ? (() => {
                             const raw = selectedEntry.item.snippet ?? '';
@@ -1593,10 +1608,10 @@ export function QuickSearchModal({
                                 plain += ch;
                               }
                             }
-                            return plain.trim() || 'Press Enter to open this result.';
+                            return plain.trim() || t('search.pressEnterToOpenThisResult');
                           })()
                         : selectedEntry.kind === 'database_row'
-                          ? selectedEntry.snippet || 'Press Enter to open this database row.'
+                          ? selectedEntry.snippet || t('search.pressEnterToOpenThisDatabase')
                           : selectedEntry.subtitle}
                   </p>
                 </div>
@@ -1615,7 +1630,7 @@ export function QuickSearchModal({
             color: 'var(--yesson-text-muted)',
           }}
         >
-          <span>↑↓ Navigate · ↵ Open · ⇧↵ Side Peek · Esc Close</span>
+          <span>{t('search.navigateOpenSidePeekEscClose')}</span>
           <span data-testid="quick-search-count">
             {hasMoreResults || totalContentCount > shownContentCount
               ? t('search.showingCount', {

@@ -59,7 +59,7 @@ import {
   X,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { type ClientPermissionLevel, PERMISSION_LEVEL_LABELS } from '../types/collaboration';
+import type { ClientPermissionLevel } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import type { TeamspaceRecord, UserPreferences, WorkspaceRecord } from '../types/workspace';
 import { readLocalUserProfile, writeLocalUserProfile } from '../lib/local-profile';
@@ -86,6 +86,8 @@ import {
   MUTUAL_EXCLUSION_BREAKPOINT_PX,
   useResponsiveViewport,
 } from '../hooks/useResponsiveViewport';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 
 export type SettingsTab =
   | 'profile'
@@ -202,6 +204,13 @@ interface NavEntry {
   testId: string;
 }
 
+const NAV_GROUP_LABEL_KEYS: Record<NavEntry['group'], MessageKey> = {
+  Account: 'settings.account',
+  Workspace: 'common.workspace',
+  Features: 'settings.features',
+  Admin: 'settings.admin',
+};
+
 export function SettingsModal({
   open,
   onClose,
@@ -254,6 +263,7 @@ export function SettingsModal({
   onSessionRevoked,
   onRequestSignIn,
 }: SettingsModalProps) {
+  const { t, tSource } = useI18n();
   const effectiveConnectedToServer =
     isConnectedToServer !== undefined ? isConnectedToServer : serverOnline && !isLocalOnlyMode;
   const escapeId = useId();
@@ -334,7 +344,7 @@ export function SettingsModal({
       // Account
       {
         id: 'profile',
-        label: 'Profile',
+        label: t('settings.profile'),
         group: 'Account',
         icon: <User size={14} />,
         keywords:
@@ -343,7 +353,7 @@ export function SettingsModal({
       },
       {
         id: 'preferences',
-        label: 'Preferences',
+        label: t('settings.preferences'),
         group: 'Account',
         icon: <Palette size={14} />,
         keywords:
@@ -352,7 +362,7 @@ export function SettingsModal({
       },
       {
         id: 'notifications',
-        label: 'Notifications',
+        label: t('settings.notifications'),
         group: 'Account',
         icon: <Bell size={14} />,
         keywords: 'notifications mentions comments reminders alerts inbox',
@@ -361,7 +371,7 @@ export function SettingsModal({
       // Workspace
       {
         id: 'workspace',
-        label: 'General',
+        label: t('settings.general'),
         group: 'Workspace',
         icon: <Building2 size={14} />,
         keywords: 'workspace general name diagnostics health version storage postgres valkey',
@@ -369,7 +379,7 @@ export function SettingsModal({
       },
       {
         id: 'people',
-        label: 'People',
+        label: t('settings.people'),
         group: 'Workspace',
         icon: <Users size={14} />,
         keywords: 'people members guests roles invite',
@@ -377,7 +387,7 @@ export function SettingsModal({
       },
       {
         id: 'sidebar',
-        label: 'Sidebar',
+        label: t('settings.sidebar'),
         group: 'Workspace',
         icon: <PanelLeft size={14} />,
         keywords: 'sidebar favorites private shared teamspaces collapse width',
@@ -385,7 +395,7 @@ export function SettingsModal({
       },
       {
         id: 'import',
-        label: 'Import',
+        label: t('common.import'),
         group: 'Workspace',
         icon: <Download size={14} />,
         keywords: 'import notion zip obsidian markdown html export migration',
@@ -394,7 +404,7 @@ export function SettingsModal({
       // Features
       {
         id: 'connections',
-        label: 'Connections',
+        label: t('common.connections'),
         group: 'Features',
         icon: <Link2 size={14} />,
         keywords:
@@ -403,7 +413,7 @@ export function SettingsModal({
       },
       {
         id: 'public_pages',
-        label: 'Public pages',
+        label: t('settings.publicPages'),
         group: 'Features',
         icon: <Globe size={14} />,
         keywords: 'public pages publish share link web',
@@ -411,7 +421,7 @@ export function SettingsModal({
       },
       {
         id: 'emoji',
-        label: 'Emoji',
+        label: t('settings.emoji'),
         group: 'Features',
         icon: <Smile size={14} />,
         keywords: 'emoji icons custom reactions',
@@ -422,7 +432,7 @@ export function SettingsModal({
     if (desktopConfig) {
       entries.push({
         id: 'desktop',
-        label: 'Desktop app',
+        label: t('settings.desktopApp'),
         group: 'Account',
         icon: <Monitor size={14} />,
         keywords: 'desktop tauri server url shortcut tray notifications deep link',
@@ -432,7 +442,7 @@ export function SettingsModal({
 
     entries.push({
       id: 'about',
-      label: 'About & Updates',
+      label: t('settings.aboutAndUpdates'),
       group: 'Account',
       icon: <Info size={14} />,
       keywords: 'about updates version release apk installer check update desktop android pwa',
@@ -442,7 +452,7 @@ export function SettingsModal({
     if (areTestHooksEnabled() && currentUser && onChangeActorAndPermission) {
       entries.push({
         id: 'developer',
-        label: 'Developer',
+        label: t('settings.developer'),
         group: 'Features',
         icon: <Code2 size={14} />,
         keywords: 'developer actor permission simulator acl role collaborator',
@@ -453,7 +463,7 @@ export function SettingsModal({
     // Admin (zero Billing / Upgrade / Plans / AI tabs per R1)
     entries.push({
       id: 'teamspaces',
-      label: 'Teamspaces',
+      label: t('common.teamspaces'),
       group: 'Admin',
       icon: <Layers size={14} />,
       keywords: 'admin teamspaces visibility open closed private security policy',
@@ -461,7 +471,7 @@ export function SettingsModal({
     });
     entries.push({
       id: 'security',
-      label: 'Security & SSO',
+      label: t('settings.securityAndSso'),
       group: 'Admin',
       icon: <Shield size={14} />,
       keywords:
@@ -470,7 +480,7 @@ export function SettingsModal({
     });
     entries.push({
       id: 'audit_log',
-      label: 'Audit log',
+      label: t('settings.auditLog'),
       group: 'Admin',
       icon: <ShieldCheck size={14} />,
       keywords: 'admin audit log events immutable export csv json compliance security',
@@ -478,7 +488,7 @@ export function SettingsModal({
     });
     entries.push({
       id: 'analytics',
-      label: 'Analytics',
+      label: t('common.analytics'),
       group: 'Admin',
       icon: <BarChart3 size={14} />,
       keywords: 'admin analytics views unique viewers top pages stale content wiki verified',
@@ -486,7 +496,7 @@ export function SettingsModal({
     });
     entries.push({
       id: 'retention',
-      label: 'Data retention',
+      label: t('settings.dataRetention'),
       group: 'Admin',
       icon: <FileClock size={14} />,
       keywords: 'admin retention trash auto purge days unlimited compliance',
@@ -494,7 +504,7 @@ export function SettingsModal({
     });
     entries.push({
       id: 'search_rag',
-      label: 'Search & RAG',
+      label: t('settings.searchAndRag'),
       group: 'Admin',
       icon: <Database size={14} />,
       keywords:
@@ -523,6 +533,7 @@ export function SettingsModal({
     onChangeActorAndPermission,
     showServerTabsInLocal,
     tab,
+    t,
   ]);
 
   const filteredNavEntries = useMemo(() => {
@@ -532,9 +543,10 @@ export function SettingsModal({
       (entry) =>
         entry.label.toLowerCase().includes(q) ||
         entry.group.toLowerCase().includes(q) ||
+        t(NAV_GROUP_LABEL_KEYS[entry.group]).toLowerCase().includes(q) ||
         entry.keywords.includes(q),
     );
-  }, [navEntries, searchQuery]);
+  }, [navEntries, searchQuery, t]);
 
   if (!open) return null;
 
@@ -547,14 +559,14 @@ export function SettingsModal({
     label: string;
     icon: ReactNode;
   }> = [
-    { id: 'light', label: 'Light', icon: <Sun size={14} /> },
-    { id: 'dark', label: 'Dark', icon: <Moon size={14} /> },
-    { id: 'system', label: 'System', icon: <Monitor size={14} /> },
+    { id: 'light', label: t('common.light'), icon: <Sun size={14} /> },
+    { id: 'dark', label: t('common.dark'), icon: <Moon size={14} /> },
+    { id: 'system', label: t('common.system'), icon: <Monitor size={14} /> },
   ];
 
   const groups: ReadonlyArray<NavEntry['group']> = ['Account', 'Workspace', 'Features', 'Admin'];
 
-  const activeNavLabel = navEntries.find((e) => e.id === tab)?.label ?? 'Preferences';
+  const activeNavLabel = navEntries.find((e) => e.id === tab)?.label ?? t('settings.preferences');
 
   const handleSettingsNavKeyDown = (
     e: React.KeyboardEvent<HTMLButtonElement>,
@@ -621,7 +633,7 @@ export function SettingsModal({
               <button
                 type="button"
                 data-testid="close-settings-modal"
-                aria-label="Close settings"
+                aria-label={t('settings.closeSettings')}
                 className="rounded p-1 yesson-hover cursor-pointer shrink-0"
                 onClick={onClose}
               >
@@ -639,17 +651,17 @@ export function SettingsModal({
                 <Search size={12} className="shrink-0 opacity-65" aria-hidden="true" />
                 <input
                   type="text"
-                  aria-label="Search settings"
+                  aria-label={t('settings.searchSettings')}
                   data-testid="settings-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search settings"
+                  placeholder={t('settings.searchSettings')}
                   className="w-full min-w-0 bg-transparent text-xs outline-none"
                 />
                 {searchQuery && (
                   <button
                     type="button"
-                    aria-label="Clear settings search"
+                    aria-label={t('settings.clearSettingsSearch')}
                     onClick={() => setSearchQuery('')}
                     className="opacity-65 hover:opacity-100 cursor-pointer"
                   >
@@ -659,7 +671,7 @@ export function SettingsModal({
               </div>
             </div>
             <nav
-              aria-label="Settings navigation"
+              aria-label={t('settings.settingsNavigation')}
               className="flex items-center gap-1 overflow-x-auto yesson-scrollbar-hidden px-3 pb-2"
             >
               {filteredNavEntries.length === 0 ? (
@@ -668,7 +680,7 @@ export function SettingsModal({
                   className="px-2 py-1 text-[11px]"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  No matching settings
+                  {t('settings.noMatchingSettings')}
                 </span>
               ) : (
                 filteredNavEntries.map((item) => {
@@ -714,7 +726,7 @@ export function SettingsModal({
           </div>
         ) : (
           <aside
-            aria-label="Settings categories"
+            aria-label={t('settings.settingsCategories')}
             className={`flex shrink-0 flex-col border-r text-xs ${
               isCompactForm ? 'w-[196px]' : 'w-[228px]'
             }`}
@@ -734,17 +746,17 @@ export function SettingsModal({
                 <Search size={13} className="shrink-0 opacity-60" aria-hidden="true" />
                 <input
                   type="text"
-                  aria-label="Search settings"
+                  aria-label={t('settings.searchSettings')}
                   data-testid="settings-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search settings"
+                  placeholder={t('settings.searchSettings')}
                   className="w-full min-w-0 bg-transparent text-[12.5px] outline-none placeholder:opacity-50"
                 />
                 {searchQuery && (
                   <button
                     type="button"
-                    aria-label="Clear settings search"
+                    aria-label={t('settings.clearSettingsSearch')}
                     onClick={() => setSearchQuery('')}
                     className="opacity-65 hover:opacity-100 cursor-pointer"
                   >
@@ -756,7 +768,7 @@ export function SettingsModal({
 
             <nav
               className="flex-1 overflow-y-auto px-2 pt-1 pb-4 space-y-3"
-              aria-label="Settings navigation"
+              aria-label={t('settings.settingsNavigation')}
             >
               {filteredNavEntries.length === 0 ? (
                 <p
@@ -764,7 +776,7 @@ export function SettingsModal({
                   className="px-2 py-6 text-center text-[11px]"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  No matching settings
+                  {t('settings.noMatchingSettings')}
                 </p>
               ) : (
                 groups.map((group) => {
@@ -776,7 +788,7 @@ export function SettingsModal({
                         className="px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wider"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        {group}
+                        {t(NAV_GROUP_LABEL_KEYS[group])}
                       </div>
                       {items.map((item) => {
                         const active = tab === item.id;
@@ -838,7 +850,7 @@ export function SettingsModal({
                     className="flex h-7 w-full items-center rounded-[var(--yesson-radius-sm,6px)] px-2 text-left text-xs font-medium yesson-hover cursor-pointer transition-colors"
                     style={{ color: 'var(--yesson-accent)' }}
                   >
-                    <span className="truncate">Connect server…</span>
+                    <span className="truncate">{t('common.connectServer')}</span>
                   </button>
                 )}
                 <button
@@ -849,7 +861,9 @@ export function SettingsModal({
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
                   <span className="truncate">
-                    {showServerTabsInLocal ? 'Hide server-only tabs' : 'Show server-only tabs'}
+                    {showServerTabsInLocal
+                      ? t('settings.hideServerOnlyTabs')
+                      : t('settings.showServerOnlyTabs')}
                   </span>
                 </button>
               </div>
@@ -872,22 +886,29 @@ export function SettingsModal({
                 {activeNavLabel}
               </h2>
               <div className="flex items-center gap-1">
-                <Tooltip content={isMaximized ? 'Restore size' : 'Maximize settings'} asChild>
+                <Tooltip
+                  content={isMaximized ? t('settings.restoreSize') : t('settings.maximizeSettings')}
+                  asChild
+                >
                   <button
                     type="button"
                     data-testid="settings-maximize-btn"
-                    aria-label={isMaximized ? 'Restore settings size' : 'Maximize settings'}
+                    aria-label={
+                      isMaximized
+                        ? t('settings.restoreSettingsSize')
+                        : t('settings.maximizeSettings')
+                    }
                     className="flex h-7 w-7 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
                     onClick={() => setIsMaximized((v) => !v)}
                   >
                     {isMaximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
                   </button>
                 </Tooltip>
-                <Tooltip content="Close (Esc)" asChild>
+                <Tooltip content={t('common.closeEsc')} asChild>
                   <button
                     type="button"
                     data-testid="close-settings-modal"
-                    aria-label="Close settings"
+                    aria-label={t('settings.closeSettings')}
                     className="flex h-7 w-7 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
                     onClick={onClose}
                   >
@@ -907,8 +928,10 @@ export function SettingsModal({
             {tab === 'profile' && (
               <div className="space-y-6">
                 <SettingSection
-                  title="Profile"
-                  description={`Your name and avatar appear in comments, @mentions, and page activity across ${activeWorkspace.name}.`}
+                  title={t('settings.profile')}
+                  description={t('settings.yourNameAndAvatarAppearIn', {
+                    name: activeWorkspace.name,
+                  })}
                 >
                   <div className="flex items-center gap-3.5 py-3">
                     <div
@@ -924,22 +947,22 @@ export function SettingsModal({
                     </div>
                     <div className="min-w-0 space-y-0.5">
                       <div className="truncate text-sm font-semibold">
-                        {authenticatedUser?.name ?? currentUser?.name ?? 'Local User'}
+                        {authenticatedUser?.name ?? currentUser?.name ?? t('settings.localUser')}
                       </div>
                       <div
                         className="truncate text-xs"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
                         {authenticatedUser?.email ?? `@${currentUser?.handle ?? 'local'}`} ·{' '}
-                        {PERMISSION_LEVEL_LABELS[permissionLevel]}
+                        {t(`share.level.${permissionLevel}`)}
                       </div>
                     </div>
                   </div>
 
                   {!authenticatedUser && (
                     <SettingRow
-                      title="Display name"
-                      description="Shown on pages, comments, and teamspaces on this device."
+                      title={t('settings.displayName')}
+                      description={t('settings.shownOnPagesCommentsAndTeamspaces')}
                       align="start"
                     >
                       <div className="flex flex-wrap items-center gap-2">
@@ -951,7 +974,7 @@ export function SettingsModal({
                             setLocalNameDraft(e.target.value);
                             setProfileSaved(false);
                           }}
-                          placeholder="Your name"
+                          placeholder={t('settings.yourName')}
                           className="max-w-[260px]"
                         />
                         <Input
@@ -963,7 +986,7 @@ export function SettingsModal({
                             setProfileSaved(false);
                           }}
                           placeholder="L"
-                          aria-label="Avatar letter or emoji"
+                          aria-label={t('settings.avatarLetterOrEmoji')}
                           className="w-14 text-center"
                         />
                         <Button
@@ -978,7 +1001,7 @@ export function SettingsModal({
                             setProfileSaved(true);
                           }}
                         >
-                          {profileSaved ? 'Saved' : 'Save'}
+                          {profileSaved ? t('settings.saved') : t('common.save')}
                         </Button>
                       </div>
                     </SettingRow>
@@ -998,11 +1021,10 @@ export function SettingsModal({
             {tab === 'preferences' && (
               <div className="space-y-6">
                 <SettingSection
-                  title="Appearance"
+                  title={t('settings.appearance')}
                   description={
                     <>
-                      Customize how Yesson looks on this device. Quick toggle with{' '}
-                      <Kbd>Ctrl+Shift+L</Kbd>.
+                      {t('settings.customizeHowYessonLooksOnThis')} <Kbd>Ctrl+Shift+L</Kbd>.
                     </>
                   }
                 >
@@ -1039,41 +1061,41 @@ export function SettingsModal({
                   </div>
 
                   <SettingRow
-                    title="High contrast"
-                    description="Increase border and muted text contrast in Light and Dark themes."
+                    title={t('settings.highContrast')}
+                    description={t('settings.increaseBorderAndMutedTextContrast')}
                     control={
                       <Switch
                         checked={prefs.highContrast}
                         onCheckedChange={(checked) => onUpdatePrefs({ highContrast: checked })}
                         data-testid="pref-high-contrast"
-                        ariaLabel="Toggle high contrast"
+                        ariaLabel={t('settings.toggleHighContrast')}
                       />
                     }
                   />
 
                   <SettingRow
-                    title="Enter adds newline in comments"
-                    description="When enabled, press Enter for a new line and Ctrl/Cmd+Enter to post."
+                    title={t('settings.enterAddsNewlineInComments')}
+                    description={t('settings.whenEnabledPressEnterForA')}
                     control={
                       <Switch
                         checked={prefs.enterAddsNewline}
                         onCheckedChange={(checked) => onUpdatePrefs({ enterAddsNewline: checked })}
                         data-testid="pref-enter-adds-newline"
-                        ariaLabel="Toggle Enter adds newline"
+                        ariaLabel={t('settings.toggleEnterAddsNewline')}
                       />
                     }
                   />
                 </SettingSection>
 
-                <SettingSection title="Language & Time">
+                <SettingSection title={t('settings.languageAndTime')}>
                   <div className="py-3">
                     <div className={`grid gap-4 ${isCompactForm ? 'grid-cols-1' : 'grid-cols-2'}`}>
                       <div className="space-y-1.5">
-                        <span className="block text-xs font-medium">Language</span>
+                        <span className="block text-xs font-medium">{t('settings.language')}</span>
                         <Select
                           size="md"
                           fullWidth
-                          ariaLabel="Language"
+                          ariaLabel={t('settings.language')}
                           data-testid="pref-language"
                           value={prefs.language}
                           onValueChange={(val) => onUpdatePrefs({ language: val })}
@@ -1085,11 +1107,11 @@ export function SettingsModal({
                       </div>
 
                       <div className="space-y-1.5">
-                        <span className="block text-xs font-medium">Time zone</span>
+                        <span className="block text-xs font-medium">{t('settings.timeZone')}</span>
                         <Select
                           size="md"
                           fullWidth
-                          ariaLabel="Time zone"
+                          ariaLabel={t('settings.timeZone')}
                           data-testid="pref-timezone"
                           value={prefs.timezone}
                           onValueChange={(val) => onUpdatePrefs({ timezone: val })}
@@ -1103,8 +1125,8 @@ export function SettingsModal({
                   </div>
 
                   <SettingRow
-                    title="Start week on Monday"
-                    description="Applies to calendars, date pickers, and reminders."
+                    title={t('settings.startWeekOnMonday')}
+                    description={t('settings.appliesToCalendarsDatePickersAnd')}
                     control={
                       <Switch
                         data-testid="pref-start-of-week"
@@ -1112,7 +1134,7 @@ export function SettingsModal({
                         onCheckedChange={(checked) =>
                           onUpdatePrefs({ startOfWeek: checked ? 'monday' : 'sunday' })
                         }
-                        ariaLabel="Start week on Monday"
+                        ariaLabel={t('settings.startWeekOnMonday')}
                       />
                     }
                   />
@@ -1124,49 +1146,51 @@ export function SettingsModal({
             {tab === 'notifications' && (
               <section className="space-y-4">
                 <p className="text-[13px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Choose which workspace events appear in your Inbox.
+                  {t('settings.chooseWhichWorkspaceEventsAppearIn')}
                 </p>
                 <div className="divide-y divide-[var(--yesson-border-subtle)]">
                   <div className="flex items-center justify-between gap-4 py-3.5">
                     <div className="space-y-0.5">
-                      <div className="text-[13.5px] font-medium">@Mentions</div>
+                      <div className="text-[13.5px] font-medium">{t('settings.mentions')}</div>
                       <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                        Notify when someone mentions you in a page or comment.
+                        {t('settings.notifyWhenSomeoneMentionsYouIn')}
                       </div>
                     </div>
                     <Switch
                       data-testid="settings-notify-mentions-switch"
                       checked={notifyMentions}
                       onCheckedChange={(checked) => updateNotificationPref({ mentions: checked })}
-                      ariaLabel="Toggle mention notifications"
+                      ariaLabel={t('settings.toggleMentionNotifications')}
                     />
                   </div>
                   <div className="flex items-center justify-between gap-4 py-3.5">
                     <div className="space-y-0.5">
-                      <div className="text-[13.5px] font-medium">Comment replies</div>
+                      <div className="text-[13.5px] font-medium">
+                        {t('settings.commentReplies')}
+                      </div>
                       <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                        Notify when someone replies to a thread you participate in.
+                        {t('settings.notifyWhenSomeoneRepliesToA')}
                       </div>
                     </div>
                     <Switch
                       data-testid="settings-notify-replies-switch"
                       checked={notifyReplies}
                       onCheckedChange={(checked) => updateNotificationPref({ replies: checked })}
-                      ariaLabel="Toggle comment reply notifications"
+                      ariaLabel={t('settings.toggleCommentReplyNotifications')}
                     />
                   </div>
                   <div className="flex items-center justify-between gap-4 py-3.5">
                     <div className="space-y-0.5">
-                      <div className="text-[13.5px] font-medium">Due reminders</div>
+                      <div className="text-[13.5px] font-medium">{t('settings.dueReminders')}</div>
                       <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                        Surface scheduled @remind notifications when they become due.
+                        {t('settings.surfaceScheduledRemindNotificationsWhenThey')}
                       </div>
                     </div>
                     <Switch
                       data-testid="settings-notify-reminders-switch"
                       checked={notifyReminders}
                       onCheckedChange={(checked) => updateNotificationPref({ reminders: checked })}
-                      ariaLabel="Toggle reminder notifications"
+                      ariaLabel={t('settings.toggleReminderNotifications')}
                     />
                   </div>
                 </div>
@@ -1176,8 +1200,8 @@ export function SettingsModal({
             {/* WORKSPACE -> GENERAL (+ Collapsible System Diagnostics) */}
             {tab === 'workspace' && (
               <div className="space-y-6">
-                <SettingSection title="General">
-                  <SettingRow title="Workspace name" align="start">
+                <SettingSection title={t('settings.general')}>
+                  <SettingRow title={t('settings.workspaceName')} align="start">
                     <div className="flex items-center gap-2">
                       <Input
                         id="ws-name-input"
@@ -1195,18 +1219,18 @@ export function SettingsModal({
                           if (trimmed) onRenameWorkspace(activeWorkspace.id, trimmed);
                         }}
                       >
-                        Save
+                        {t('common.save')}
                       </Button>
                     </div>
                   </SettingRow>
 
                   <SettingRow
                     data-testid="settings-workspace-export-section"
-                    title="Export all workspace content"
-                    description="Download a ZIP archive of all readable pages, databases, and assets in Markdown & CSV, HTML, or PDF format."
+                    title={t('settings.exportAllWorkspaceContent')}
+                    description={t('settings.downloadAZipArchiveOfAll')}
                     control={
                       <Tooltip
-                        content="Export is disabled by workspace security policy"
+                        content={t('settings.exportIsDisabledByWorkspaceSecurity')}
                         disabled={!workspaceSecurityPolicy?.disable_export}
                         asChild
                       >
@@ -1218,7 +1242,7 @@ export function SettingsModal({
                           onClick={() => onOpenWorkspaceExport?.()}
                         >
                           <Download size={13.5} />
-                          <span>Export workspace</span>
+                          <span>{t('settings.exportWorkspace')}</span>
                         </Button>
                       </Tooltip>
                     }
@@ -1229,7 +1253,7 @@ export function SettingsModal({
                         className="text-xs"
                         style={{ color: 'var(--yesson-status-warn-fg)' }}
                       >
-                        Workspace export is disabled by Security &amp; SSO policy.
+                        {t('settings.workspaceExportIsDisabledBySecurity')}
                       </p>
                     )}
                   </SettingRow>
@@ -1259,17 +1283,17 @@ export function SettingsModal({
                       >
                         <span className="flex items-center gap-1.5">
                           {diagnosticsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                          System Diagnostics
+                          {t('settings.systemDiagnostics')}
                         </span>
                         <span
                           className="text-[11px] font-normal"
                           style={{ color: 'var(--yesson-text-muted)' }}
                         >
                           {health
-                            ? `Status: ${health.status}`
+                            ? t('settings.statusStatus', { status: health.status })
                             : isLocalDiagnostics
-                              ? 'Local-only'
-                              : 'Server details'}
+                              ? t('settings.localOnly')
+                              : t('settings.serverDetails')}
                         </span>
                       </button>
 
@@ -1282,7 +1306,7 @@ export function SettingsModal({
                             <>
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span style={{ color: 'var(--yesson-text-muted)' }}>
-                                  Running locally on this device with no remote server connected.
+                                  {t('settings.runningLocallyOnThisDeviceWith')}
                                 </span>
                                 {onConnectServer && (
                                   <Button
@@ -1294,7 +1318,7 @@ export function SettingsModal({
                                       onConnectServer();
                                     }}
                                   >
-                                    Connect server…
+                                    {t('common.connectServer')}
                                   </Button>
                                 )}
                               </div>
@@ -1305,19 +1329,29 @@ export function SettingsModal({
                                 }`}
                               >
                                 <div>
-                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>Mode</dt>
-                                  <dd className="font-medium">Local-only (this device)</dd>
+                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                    {t('settings.mode')}
+                                  </dt>
+                                  <dd className="font-medium">
+                                    {t('settings.localOnlyThisDevice')}
+                                  </dd>
                                 </div>
                                 <div>
-                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>Storage</dt>
-                                  <dd className="font-medium">Local IndexedDB</dd>
+                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                    {t('common.storage')}
+                                  </dt>
+                                  <dd className="font-medium">{t('settings.localIndexedDB')}</dd>
                                 </div>
                                 <div>
-                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>Sync</dt>
-                                  <dd className="font-medium">Not connected</dd>
+                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                    {t('settings.sync')}
+                                  </dt>
+                                  <dd className="font-medium">{t('settings.notConnected')}</dd>
                                 </div>
                                 <div>
-                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>App version</dt>
+                                  <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                    {t('settings.appVersion')}
+                                  </dt>
                                   <dd className="font-mono">{APP_VERSION}</dd>
                                 </div>
                               </dl>
@@ -1326,7 +1360,7 @@ export function SettingsModal({
                             <>
                               <div className="flex items-center justify-between gap-2">
                                 <span style={{ color: 'var(--yesson-text-muted)' }}>
-                                  Server connectivity and storage status
+                                  {t('settings.serverConnectivityAndStorageStatus')}
                                 </span>
                                 <Button
                                   size="sm"
@@ -1334,7 +1368,7 @@ export function SettingsModal({
                                   onClick={onRefreshStatus}
                                   disabled={statusLoading}
                                 >
-                                  {statusLoading ? 'Checking…' : 'Refresh'}
+                                  {statusLoading ? t('settings.checking') : t('common.refresh')}
                                 </Button>
                               </div>
 
@@ -1347,30 +1381,40 @@ export function SettingsModal({
                                   }`}
                                 >
                                   <div>
-                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>Status</dt>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                      {t('common.status')}
+                                    </dt>
                                     <dd className="font-mono font-medium">{health.status}</dd>
                                   </div>
                                   <div>
-                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>Version</dt>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                      {t('settings.version')}
+                                    </dt>
                                     <dd className="font-mono">{health.version}</dd>
                                   </div>
                                   <div>
-                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>Database</dt>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                      {t('common.database')}
+                                    </dt>
                                     <dd className="font-mono">{health.checks.postgres}</dd>
                                   </div>
                                   <div>
-                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>Cache</dt>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                      {t('settings.cache')}
+                                    </dt>
                                     <dd className="font-mono">{health.checks.valkey}</dd>
                                   </div>
                                   <div>
-                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>Storage</dt>
+                                    <dt style={{ color: 'var(--yesson-text-muted)' }}>
+                                      {t('common.storage')}
+                                    </dt>
                                     <dd className="font-mono">
                                       {health.checks.storage} ({meta?.storage_driver ?? 'local-fs'})
                                     </dd>
                                   </div>
                                   <div>
                                     <dt style={{ color: 'var(--yesson-text-muted)' }}>
-                                      API Version
+                                      {t('settings.apiVersion')}
                                     </dt>
                                     <dd className="font-mono">{meta?.api_version ?? '—'}</dd>
                                   </div>
@@ -1378,23 +1422,29 @@ export function SettingsModal({
                                     <>
                                       <div>
                                         <dt style={{ color: 'var(--yesson-text-muted)' }}>
-                                          PDF Export
+                                          {t('settings.pdfExport')}
                                         </dt>
                                         <dd
                                           data-testid="settings-diag-pdf-capability"
                                           className="font-mono"
                                           title={meta.capabilities.pdf_export_reason ?? undefined}
                                         >
-                                          {meta.capabilities.pdf_export ? 'enabled' : 'unavailable'}
+                                          {meta.capabilities.pdf_export
+                                            ? t('settings.capabilityEnabled')
+                                            : t('settings.capabilityUnavailable')}
                                         </dd>
                                       </div>
                                       <div>
                                         <dt style={{ color: 'var(--yesson-text-muted)' }}>
-                                          Host Memory / Cache
+                                          {t('settings.hostMemoryCache')}
                                         </dt>
                                         <dd className="font-mono">
-                                          {meta.capabilities.memory_limit_mb} MiB ·{' '}
-                                          {meta.capabilities.valkey ? 'valkey' : 'single-node'}
+                                          {t('settings.memoryLimitMbMiBValue', {
+                                            memory_limit_mb: meta.capabilities.memory_limit_mb,
+                                            value: meta.capabilities.valkey
+                                              ? 'valkey'
+                                              : 'single-node',
+                                          })}
                                         </dd>
                                       </div>
                                     </>
@@ -1414,8 +1464,8 @@ export function SettingsModal({
             {/* WORKSPACE -> PEOPLE */}
             {tab === 'people' && (
               <SettingSection
-                title="Members"
-                description={`Members and guests in ${activeWorkspace.name}.`}
+                title={t('settings.members')}
+                description={t('settings.membersAndGuestsInName', { name: activeWorkspace.name })}
               >
                 {people.map((person) => (
                   <div key={person.id} className="flex items-center justify-between gap-3 py-2.5">
@@ -1433,7 +1483,7 @@ export function SettingsModal({
                         </div>
                       </div>
                     </div>
-                    <Badge variant="neutral">Member</Badge>
+                    <Badge variant="neutral">{t('common.member')}</Badge>
                   </div>
                 ))}
               </SettingSection>
@@ -1442,21 +1492,21 @@ export function SettingsModal({
             {/* WORKSPACE -> SIDEBAR */}
             {tab === 'sidebar' && (
               <SettingSection
-                title="Navigation"
-                description="Configure sidebar visibility and default navigation state."
+                title={t('settings.navigation')}
+                description={t('settings.configureSidebarVisibilityAndDefaultNavigation')}
               >
                 <SettingRow
-                  title="Collapsed sidebar"
+                  title={t('settings.collapsedSidebar')}
                   description={
                     <>
-                      Hide the left sidebar by default. Toggle anytime with <Kbd>Ctrl+\</Kbd>.
+                      {t('settings.hideTheLeftSidebarByDefault')} <Kbd>Ctrl+\</Kbd>.
                     </>
                   }
                   control={
                     <Switch
                       checked={prefs.sidebarCollapsed}
                       onCheckedChange={(checked) => onUpdatePrefs({ sidebarCollapsed: checked })}
-                      ariaLabel="Toggle collapsed sidebar"
+                      ariaLabel={t('settings.toggleCollapsedSidebar')}
                     />
                   }
                 />
@@ -1517,7 +1567,9 @@ export function SettingsModal({
             {tab === 'emoji' && (
               <WorkspaceEmojiSettingsPanel
                 workspaceId={activeWorkspace.id}
-                currentUserName={authenticatedUser?.name ?? currentUser?.name ?? 'Local User'}
+                currentUserName={
+                  authenticatedUser?.name ?? currentUser?.name ?? t('settings.localUser')
+                }
               />
             )}
 
@@ -1526,12 +1578,12 @@ export function SettingsModal({
               <section className="space-y-4" data-testid="settings-developer-panel">
                 <div>
                   <h3 className="text-sm font-medium">
-                    Active Collaborator &amp; Permission Level
+                    {t('settings.activeCollaboratorAndPermissionLevel')}
                   </h3>
                   <p className="mt-0.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Simulate collaborator roles and ACL permission levels locally. Current:{' '}
+                    {t('settings.simulateCollaboratorRolesAndAclPermission')}{' '}
                     <strong>
-                      {currentUser.name} ({PERMISSION_LEVEL_LABELS[permissionLevel]})
+                      {currentUser.name} ({t(`share.level.${permissionLevel}`)})
                     </strong>
                     .
                   </p>
@@ -1543,30 +1595,34 @@ export function SettingsModal({
                         id: 'preset-full',
                         user: people[0] ?? currentUser,
                         level: 'full_access' as ClientPermissionLevel,
-                        label: `${(people[0] ?? currentUser).name} (Full access)`,
+                        label: t('settings.nameFullAccess', {
+                          name: (people[0] ?? currentUser).name,
+                        }),
                       },
                       {
                         id: 'preset-edit',
                         user: people[2] ?? currentUser,
                         level: 'can_edit' as ClientPermissionLevel,
-                        label: `${(people[2] ?? currentUser).name} (Can edit)`,
+                        label: t('settings.nameCanEdit', { name: (people[2] ?? currentUser).name }),
                       },
                       {
                         id: 'preset-comment',
                         user: people[1] ?? currentUser,
                         level: 'can_comment' as ClientPermissionLevel,
-                        label: `${(people[1] ?? currentUser).name} (Can comment)`,
+                        label: t('settings.nameCanComment', {
+                          name: (people[1] ?? currentUser).name,
+                        }),
                       },
                       {
                         id: 'preset-view',
                         user: {
                           id: 'person-guest',
-                          name: 'Guest Viewer',
+                          name: t('settings.guestViewer'),
                           handle: 'guest',
                           avatar: '👀',
                         },
                         level: 'can_view' as ClientPermissionLevel,
-                        label: 'Guest Viewer (Can view)',
+                        label: t('settings.guestViewerCanView'),
                       },
                     ] as const
                   ).map((opt) => {
@@ -1600,12 +1656,14 @@ export function SettingsModal({
             {tab === 'teamspaces' && (
               <div className="space-y-6">
                 <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Manage open, closed, and private teamspaces across {activeWorkspace.name}.
+                  {t('settings.manageOpenClosedAndPrivateTeamspaces', {
+                    name: activeWorkspace.name,
+                  })}
                 </p>
                 {teamspaces.length === 0 ? (
                   <EmptyState
-                    title="No teamspaces yet"
-                    description="Create a teamspace from the sidebar to organize shared pages and policies."
+                    title={t('settings.noTeamspacesYet')}
+                    description={t('settings.createATeamspaceFromTheSidebar')}
                   />
                 ) : (
                   <div className="space-y-8">
@@ -1614,13 +1672,16 @@ export function SettingsModal({
                         [
                           {
                             key: 'disable_public_page_sharing',
-                            label: 'Disable public page sharing',
+                            label: t('settings.disablePublicPageSharing'),
                           },
-                          { key: 'disable_guest_invites', label: 'Disable guest invites' },
-                          { key: 'disable_export', label: 'Disable export' },
+                          {
+                            key: 'disable_guest_invites',
+                            label: t('settings.disableGuestInvites'),
+                          },
+                          { key: 'disable_export', label: t('settings.disableExport') },
                           {
                             key: 'disable_duplicate_to_other_workspaces',
-                            label: 'Disable duplicate to other workspaces',
+                            label: t('settings.disableDuplicateToOtherWorkspaces'),
                           },
                         ];
                       const effectiveMembers =
@@ -1649,7 +1710,7 @@ export function SettingsModal({
                               <Select
                                 size="sm"
                                 data-testid={`teamspace-${ts.id}-visibility`}
-                                ariaLabel={`${ts.name} visibility`}
+                                ariaLabel={t('settings.nameVisibility', { name: ts.name })}
                                 value={ts.visibility}
                                 onValueChange={(val) =>
                                   onUpdateTeamspaceGovernance(ts.id, {
@@ -1659,25 +1720,29 @@ export function SettingsModal({
                                 }
                                 className="min-w-[104px]"
                                 options={[
-                                  { value: 'open', label: 'Open' },
-                                  { value: 'closed', label: 'Closed' },
-                                  { value: 'private', label: 'Private' },
+                                  { value: 'open', label: t('settings.open') },
+                                  { value: 'closed', label: t('settings.closed') },
+                                  { value: 'private', label: t('common.private') },
                                 ]}
                               />
                             ) : (
-                              <Badge variant="neutral">{ts.visibility}</Badge>
+                              <Badge variant="neutral">
+                                {t(`common.visibility.${ts.visibility}`)}
+                              </Badge>
                             )
                           }
                         >
                           {onUpdateTeamspaceGovernance && ts.visibility !== 'private' && (
                             <SettingRow
-                              title="Default for new workspace members"
-                              description="Automatically add everyone who joins this workspace."
+                              title={t('settings.defaultForNewWorkspaceMembers')}
+                              description={t('settings.automaticallyAddEveryoneWhoJoinsThis')}
                               control={
                                 <Switch
                                   data-testid={`teamspace-${ts.id}-default-toggle`}
                                   checked={Boolean(ts.isDefault)}
-                                  ariaLabel={`${ts.name}: Default for new workspace members`}
+                                  ariaLabel={t('settings.nameDefaultForNewWorkspaceMembers', {
+                                    name: ts.name,
+                                  })}
                                   onCheckedChange={(checked) =>
                                     onUpdateTeamspaceGovernance(ts.id, { isDefault: checked })
                                   }
@@ -1696,15 +1761,17 @@ export function SettingsModal({
                                   className="text-xs font-medium"
                                   style={{ color: 'var(--yesson-text-muted)' }}
                                 >
-                                  Owners &amp; members ({effectiveMembers.length})
+                                  {t('settings.ownersAndMembersCount', {
+                                    count: effectiveMembers.length,
+                                  })}
                                 </span>
                                 {people.length > 0 && (
                                   <Select
                                     size="sm"
-                                    ariaLabel={`Add member to ${ts.name}`}
+                                    ariaLabel={t('settings.addMemberToName', { name: ts.name })}
                                     data-testid={`teamspace-${ts.id}-add-member`}
                                     value=""
-                                    placeholder="+ Add member…"
+                                    placeholder={t('settings.addMember')}
                                     onValueChange={(uid) => {
                                       if (!uid) return;
                                       const person = people.find((p) => p.id === uid);
@@ -1745,7 +1812,9 @@ export function SettingsModal({
                                       <div className="flex shrink-0 items-center gap-2">
                                         <Select
                                           size="sm"
-                                          ariaLabel={`Role for ${member.name}`}
+                                          ariaLabel={t('settings.roleForName', {
+                                            name: member.name,
+                                          })}
                                           value={member.role}
                                           disabled={isLastOwner}
                                           onValueChange={(val) => {
@@ -1760,15 +1829,15 @@ export function SettingsModal({
                                           }}
                                           className="min-w-[92px]"
                                           options={[
-                                            { value: 'owner', label: 'Owner' },
-                                            { value: 'member', label: 'Member' },
+                                            { value: 'owner', label: t('common.owner') },
+                                            { value: 'member', label: t('common.member') },
                                           ]}
                                         />
                                         <Tooltip
                                           content={
                                             isLastOwner
-                                              ? 'Assign another owner before removing'
-                                              : `Remove ${member.name}`
+                                              ? t('settings.assignAnotherOwnerBeforeRemoving')
+                                              : t('common.removeName', { name: member.name })
                                           }
                                           asChild
                                         >
@@ -1776,7 +1845,9 @@ export function SettingsModal({
                                             size="md"
                                             variant="ghost"
                                             disabled={isLastOwner}
-                                            aria-label={`Remove ${member.name}`}
+                                            aria-label={t('common.removeName', {
+                                              name: member.name,
+                                            })}
                                             onClick={() =>
                                               onUpdateTeamspaceGovernance(ts.id, {
                                                 members: effectiveMembers.filter(
@@ -1805,7 +1876,7 @@ export function SettingsModal({
                                   key={row.key}
                                   title={row.label}
                                   description={
-                                    wsLocked ? 'Enforced by workspace policy' : undefined
+                                    wsLocked ? t('settings.enforcedByWorkspacePolicy') : undefined
                                   }
                                   control={
                                     <Switch
@@ -1914,13 +1985,14 @@ export function SettingsModal({
             {tab === 'desktop' && desktopConfig && (
               <div data-testid="settings-panel-desktop" className="space-y-6">
                 <SettingSection
-                  title="Server connection"
-                  description="Choose whether this desktop app syncs with a self-hosted server or stays local."
+                  title={t('settings.serverConnection')}
+                  description={t('settings.chooseWhetherThisDesktopAppSyncs')}
                 >
                   <SettingRow
-                    title="Connected server"
+                    title={t('settings.connectedServer')}
                     description={
-                      desktopConfig.activeServerUrl ?? 'Local standalone mode (no remote server)'
+                      desktopConfig.activeServerUrl ??
+                      t('settings.localStandaloneModeNoRemoteServer')
                     }
                     control={
                       onOpenServerPicker && (
@@ -1933,7 +2005,7 @@ export function SettingsModal({
                             onOpenServerPicker();
                           }}
                         >
-                          Switch server…
+                          {t('settings.switchServer')}
                         </Button>
                       )
                     }
@@ -1941,8 +2013,8 @@ export function SettingsModal({
                 </SettingSection>
 
                 <SettingSection
-                  title="Global shortcuts"
-                  description="Open Yesson from anywhere on your computer (for example Ctrl+Shift+Space on Windows/Linux or ⌘+Shift+Space on macOS)."
+                  title={t('settings.globalShortcuts')}
+                  description={t('settings.openYessonFromAnywhereOnYour')}
                 >
                   <div className="py-3 space-y-3">
                     <div className={`grid gap-3 ${isCompactForm ? 'grid-cols-1' : 'grid-cols-2'}`}>
@@ -1951,7 +2023,7 @@ export function SettingsModal({
                           htmlFor="desktop-quick-search-shortcut"
                           className="block text-xs font-medium"
                         >
-                          Quick Search
+                          {t('common.quickSearch')}
                         </label>
                         <Input
                           id="desktop-quick-search-shortcut"
@@ -1970,7 +2042,7 @@ export function SettingsModal({
                           htmlFor="desktop-quick-capture-shortcut"
                           className="block text-xs font-medium"
                         >
-                          Quick Capture
+                          {t('settings.quickCapture')}
                         </label>
                         <Input
                           id="desktop-quick-capture-shortcut"
@@ -2013,7 +2085,7 @@ export function SettingsModal({
                               );
                               setShortcutFeedback({
                                 ok: true,
-                                message: 'Global shortcuts updated.',
+                                message: t('settings.globalShortcutsUpdated'),
                               });
                             } catch (err) {
                               setShortcutFeedback({
@@ -2021,37 +2093,37 @@ export function SettingsModal({
                                 message:
                                   err instanceof Error
                                     ? err.message
-                                    : 'Could not register global shortcuts.',
+                                    : t('settings.couldNotRegisterGlobalShortcuts'),
                               });
                             } finally {
                               setSavingShortcuts(false);
                             }
                           }}
                         >
-                          Apply shortcuts
+                          {t('settings.applyShortcuts')}
                         </Button>
                       )}
                     </div>
                   </div>
                 </SettingSection>
 
-                <SettingSection title="System tray & notifications">
+                <SettingSection title={t('settings.systemTrayAndNotifications')}>
                   <SettingRow
-                    title="Close window to system tray"
-                    description="Keep Yesson running in the tray for instant global shortcuts and deep links."
+                    title={t('settings.closeWindowToSystemTray')}
+                    description={t('settings.keepYessonRunningInTheTray')}
                     control={
                       <Switch
                         checked={desktopConfig.closeToTray}
                         onCheckedChange={(checked) => {
                           void onSaveDesktopConfig?.({ ...desktopConfig, closeToTray: checked });
                         }}
-                        ariaLabel="Close window to system tray"
+                        ariaLabel={t('settings.closeWindowToSystemTray')}
                       />
                     }
                   />
                   <SettingRow
-                    title="Native OS notifications from Inbox"
-                    description="Forward new mentions, comments, and reminders to system notifications."
+                    title={t('settings.nativeOsNotificationsFromInbox')}
+                    description={t('settings.forwardNewMentionsCommentsAndReminders')}
                     control={
                       <Switch
                         checked={desktopConfig.nativeNotifications}
@@ -2061,7 +2133,7 @@ export function SettingsModal({
                             nativeNotifications: checked,
                           });
                         }}
-                        ariaLabel="Native OS notifications from Inbox"
+                        ariaLabel={t('settings.nativeOsNotificationsFromInbox')}
                       />
                     }
                   />
@@ -2073,28 +2145,29 @@ export function SettingsModal({
             {tab === 'about' && (
               <div data-testid="settings-panel-about" className="space-y-6">
                 <SettingSection
-                  title="Installed version"
-                  description="Check your installed Yesson app version and apply verified stable updates."
+                  title={t('settings.installedVersion')}
+                  description={t('settings.checkYourInstalledYessonAppVersion')}
                 >
                   <SettingRow
                     title={`Yesson v${(appPlatformInfo?.version ?? meta?.version ?? APP_VERSION).replace(/^v/i, '')}`}
-                    description={`Platform: ${
-                      appPlatformInfo?.platform === 'windows'
-                        ? 'Windows Desktop'
-                        : appPlatformInfo?.platform === 'macos'
-                          ? 'macOS Desktop'
-                          : appPlatformInfo?.platform === 'linux'
-                            ? 'Linux Desktop'
-                            : appPlatformInfo?.platform === 'android'
-                              ? 'Android App (APK)'
-                              : 'Web / PWA'
-                    }`}
+                    description={t('settings.platformValue', {
+                      value:
+                        appPlatformInfo?.platform === 'windows'
+                          ? t('settings.windowsDesktop')
+                          : appPlatformInfo?.platform === 'macos'
+                            ? t('settings.macOSDesktop')
+                            : appPlatformInfo?.platform === 'linux'
+                              ? t('settings.linuxDesktop')
+                              : appPlatformInfo?.platform === 'android'
+                                ? t('settings.androidAppApk')
+                                : t('settings.webPwa'),
+                    })}
                     control={
                       appPlatformInfo &&
                       appPlatformInfo.platform !== 'web' &&
                       onCheckForUpdates && (
                         <Tooltip
-                          content={LOCAL_ONLY_UPDATE_DISABLED_REASON}
+                          content={tSource(LOCAL_ONLY_UPDATE_DISABLED_REASON)}
                           disabled={!isLocalOnlyUpdatesSuppressed}
                           asChild
                         >
@@ -2115,7 +2188,11 @@ export function SettingsModal({
                               size={12}
                               className={appUpdateChecking ? 'animate-spin' : ''}
                             />
-                            <span>{appUpdateChecking ? 'Checking…' : 'Check for updates'}</span>
+                            <span>
+                              {appUpdateChecking
+                                ? t('settings.checking')
+                                : t('settings.checkForUpdates')}
+                            </span>
                           </Button>
                         </Tooltip>
                       )
@@ -2126,14 +2203,14 @@ export function SettingsModal({
                     appPlatformInfo.platform !== 'web' &&
                     onToggleAutoCheckUpdates && (
                       <SettingRow
-                        title="Allow app update checks"
-                        description="Check GitHub Releases automatically on startup and allow manual checks (turn off for air-gapped use)."
+                        title={t('settings.allowAppUpdateChecks')}
+                        description={t('settings.checkGitHubReleasesAutomaticallyOnStartup')}
                         control={
                           <Switch
                             data-testid="settings-auto-check-updates-toggle"
                             checked={autoCheckUpdates}
                             disabled={appUpdateInstalling}
-                            ariaLabel="Allow app update checks"
+                            ariaLabel={t('settings.allowAppUpdateChecks')}
                             onCheckedChange={(checked) => {
                               void onToggleAutoCheckUpdates(checked);
                             }}
@@ -2145,16 +2222,17 @@ export function SettingsModal({
 
                 {(!appPlatformInfo || appPlatformInfo.platform === 'web') && (
                   <Callout variant="neutral">
-                    Web and installed PWA clients automatically receive updates from your
-                    self-hosted Yesson server whenever you reload.
+                    {t('settings.webAndInstalledPwaClientsAutomatically')}
                   </Callout>
                 )}
 
                 {isLocalOnlyUpdatesSuppressed && (
                   <Callout variant="neutral" data-testid="settings-updates-local-only-notice">
-                    {LOCAL_ONLY_UPDATE_DISABLED_REASON} Turn on{' '}
-                    <strong>Allow app update checks</strong> above to check GitHub Releases for
-                    updates.
+                    {t('settings.updatesDisabledTurnOn', {
+                      reason: tSource(LOCAL_ONLY_UPDATE_DISABLED_REASON),
+                    })}{' '}
+                    <strong>{t('settings.allowAppUpdateChecks')}</strong>{' '}
+                    {t('settings.aboveToCheckGitHubReleasesFor')}
                   </Callout>
                 )}
 
@@ -2178,11 +2256,17 @@ export function SettingsModal({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <div className="text-[13px] font-semibold">
-                              Yesson v{(appUpdateInfo.latestVersion ?? '').replace(/^v/i, '')} is
-                              available
+                              {t('settings.yessonVLatestVersionIsAvailable', {
+                                latestVersion: (appUpdateInfo.latestVersion ?? '').replace(
+                                  /^v/i,
+                                  '',
+                                ),
+                              })}
                             </div>
                             <div className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                              Installed: v{appUpdateInfo.currentVersion.replace(/^v/i, '')}
+                              {t('settings.installedVCurrentVersion', {
+                                currentVersion: appUpdateInfo.currentVersion.replace(/^v/i, ''),
+                              })}
                             </div>
                           </div>
 
@@ -2196,7 +2280,11 @@ export function SettingsModal({
                               }}
                             >
                               <Download size={12} />
-                              <span>{appUpdateInstalling ? 'Updating…' : 'Update & restart'}</span>
+                              <span>
+                                {appUpdateInstalling
+                                  ? t('settings.updating')
+                                  : t('settings.updateAndRestart')}
+                              </span>
                             </Button>
                           ) : (
                             appUpdateInfo.downloadUrl &&
@@ -2208,7 +2296,7 @@ export function SettingsModal({
                                 onClick={() => onDownloadUpdateApk(appUpdateInfo.downloadUrl!)}
                               >
                                 <ExternalLink size={12} />
-                                <span>Download update APK</span>
+                                <span>{t('settings.downloadUpdateApk')}</span>
                               </Button>
                             )
                           )}
@@ -2218,7 +2306,7 @@ export function SettingsModal({
                           <div className="space-y-1">
                             <div
                               role="progressbar"
-                              aria-label="Update download progress"
+                              aria-label={t('settings.updateDownloadProgress')}
                               aria-valuemin={0}
                               aria-valuemax={100}
                               aria-valuenow={appUpdateProgress?.percent ?? 0}
@@ -2239,8 +2327,10 @@ export function SettingsModal({
                             >
                               {appUpdateProgress?.message ??
                                 (typeof appUpdateProgress?.percent === 'number'
-                                  ? `Downloading update (${appUpdateProgress.percent}%)…`
-                                  : 'Downloading verified update…')}
+                                  ? t('settings.downloadingUpdatePercent', {
+                                      percent: appUpdateProgress.percent,
+                                    })
+                                  : t('settings.downloadingVerifiedUpdate'))}
                             </div>
                           </div>
                         )}
@@ -2268,7 +2358,9 @@ export function SettingsModal({
                         <Check size={14} style={{ color: 'var(--yesson-status-ok-fg)' }} />
                         <span>
                           {appUpdateInfo.disabledReason ??
-                            `You are up to date (v${appUpdateInfo.currentVersion.replace(/^v/i, '')}).`}
+                            t('settings.youAreUpToDateV', {
+                              currentVersion: appUpdateInfo.currentVersion.replace(/^v/i, ''),
+                            })}
                         </span>
                       </div>
                     )}

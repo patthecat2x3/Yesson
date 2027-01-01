@@ -22,6 +22,9 @@ import {
   type ServerProbeResult,
   desktopTestServer,
 } from '../lib/desktop-bridge';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import { translate } from '../lib/i18n/translate';
+import { DEFAULT_LOCALE, type Translate } from '../lib/i18n/types';
 import {
   type ServerProfile,
   formatServerDisplayLabel,
@@ -47,20 +50,25 @@ export interface StartupModePickerProps {
  * Extracts a normalized HTTP(S) server URL (and optional WS URL) from a pasted string or QR payload.
  * Supports plain URLs (`https://notes.example.com`) and JSON QR payloads (`{"url":"...","wsUrl":"..."}`).
  */
-export function parseServerConnectPayload(raw: string): {
+const translateDefault: Translate = (key, params) => translate(DEFAULT_LOCALE, key, params);
+
+export function parseServerConnectPayload(
+  raw: string,
+  t: Translate = translateDefault,
+): {
   url: string;
   wsUrl: string | null;
 } {
   const trimmed = raw.trim();
   if (!trimmed) {
-    throw new Error('Enter your self-hosted Yesson server URL');
+    throw new Error(t('startup.enterYourSelfHostedYessonServer'));
   }
   if (trimmed.startsWith('{')) {
     let parsed: { url?: unknown; serverUrl?: unknown; wsUrl?: unknown };
     try {
       parsed = JSON.parse(trimmed) as { url?: unknown; serverUrl?: unknown; wsUrl?: unknown };
     } catch {
-      throw new Error('QR payload is not valid JSON or a server URL');
+      throw new Error(t('startup.qrPayloadIsNotValidJson'));
     }
     const candidateUrl =
       typeof parsed.url === 'string'
@@ -104,6 +112,7 @@ export function StartupModePicker({
   onOpenHostingPortal,
   onContinueLocalOnly,
 }: StartupModePickerProps) {
+  const { t } = useI18n();
   const idPrefix = useId();
   const urlInputId = `${idPrefix}-server-url`;
   const [urlInput, setUrlInput] = useState(
@@ -133,9 +142,7 @@ export function StartupModePicker({
       Boolean(DetectorCtor);
 
     if (!canUseCamera || !DetectorCtor) {
-      setQrError(
-        'Camera QR scanning is unavailable here. Paste your server URL directly into the field above.',
-      );
+      setQrError(t('startup.cameraQrScanningIsUnavailableHere'));
       return;
     }
 
@@ -163,7 +170,7 @@ export function StartupModePicker({
               (c) => typeof c.rawValue === 'string' && c.rawValue.trim(),
             )?.rawValue;
             if (rawValue) {
-              const parsed = parseServerConnectPayload(rawValue);
+              const parsed = parseServerConnectPayload(rawValue, t);
               setUrlInput(parsed.url);
               setQrOpen(false);
               setError(null);
@@ -179,7 +186,7 @@ export function StartupModePicker({
         timerId = window.setTimeout(() => void scanTick(), 300);
       } catch {
         if (!cancelled) {
-          setQrError('Could not access camera. Allow permission or paste your server URL above.');
+          setQrError(t('startup.couldNotAccessCameraAllowPermission'));
         }
       }
     })();
@@ -191,7 +198,7 @@ export function StartupModePicker({
         for (const track of stream.getTracks()) track.stop();
       }
     };
-  }, [qrOpen]);
+  }, [qrOpen, t]);
 
   const persistProfileAndConnect = async (normalizedUrl: string, normalizedWs: string | null) => {
     const parsedHost = new URL(normalizedUrl).host;
@@ -234,9 +241,9 @@ export function StartupModePicker({
     setProbe(null);
     let parsed: { url: string; wsUrl: string | null };
     try {
-      parsed = parseServerConnectPayload(urlInput);
+      parsed = parseServerConnectPayload(urlInput, t);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Enter a valid server URL');
+      setError(err instanceof Error ? err.message : t('startup.enterAValidServerUrl'));
       return;
     }
     setUrlInput(parsed.url);
@@ -254,9 +261,9 @@ export function StartupModePicker({
     setError(null);
     let parsed: { url: string; wsUrl: string | null };
     try {
-      parsed = parseServerConnectPayload(urlInput);
+      parsed = parseServerConnectPayload(urlInput, t);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Enter a valid server URL');
+      setError(err instanceof Error ? err.message : t('startup.enterAValidServerUrl'));
       return;
     }
 
@@ -265,12 +272,12 @@ export function StartupModePicker({
       const result = await desktopTestServer(parsed.url);
       setProbe(result);
       if (!result.ok) {
-        setError(result.error ?? `Could not reach ${parsed.url}`);
+        setError(result.error ?? t('startup.couldNotReachUrl', { url: parsed.url }));
         return;
       }
       await persistProfileAndConnect(result.normalizedUrl, parsed.wsUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to connect to server');
+      setError(err instanceof Error ? err.message : t('startup.failedToConnectToServer'));
     } finally {
       setConnecting(false);
     }
@@ -284,7 +291,10 @@ export function StartupModePicker({
       const result = await desktopTestServer(unreachableServerUrl);
       setProbe(result);
       if (!result.ok) {
-        setError(result.error ?? `Still unable to reach ${unreachableServerUrl}`);
+        setError(
+          result.error ??
+            t('startup.stillUnableToReachUnreachableServerUrl', { unreachableServerUrl }),
+        );
         return;
       }
       await persistProfileAndConnect(result.normalizedUrl, desktopConfig.activeWsUrl);
@@ -336,16 +346,23 @@ export function StartupModePicker({
           </span>
           <span>Yesson</span>
         </div>
-        <Tooltip content={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`} asChild>
+        <Tooltip
+          content={t(
+            resolvedTheme === 'dark' ? 'common.switchToLightTheme' : 'common.switchToDarkTheme',
+          )}
+          asChild
+        >
           <button
             type="button"
             data-testid="startup-theme-toggle"
             onClick={onToggleTheme}
-            aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
+            aria-label={t(
+              resolvedTheme === 'dark' ? 'common.switchToLightTheme' : 'common.switchToDarkTheme',
+            )}
             className="inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
           >
             {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            <span>{resolvedTheme === 'dark' ? 'Light' : 'Dark'}</span>
+            <span>{resolvedTheme === 'dark' ? t('common.light') : t('common.dark')}</span>
           </button>
         </Tooltip>
       </header>
@@ -371,10 +388,12 @@ export function StartupModePicker({
               />
               <div>
                 <div className="font-medium">
-                  Could not reach {formatServerDisplayLabel(unreachableServerUrl)}
+                  {t('startup.couldNotReachUnreachableServerUrl', {
+                    unreachableServerUrl: formatServerDisplayLabel(unreachableServerUrl),
+                  })}
                 </div>
                 <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Retry your connection or continue locally on this device.
+                  {t('startup.retryYourConnectionOrContinueLocally')}
                 </div>
               </div>
             </div>
@@ -387,17 +406,17 @@ export function StartupModePicker({
               onClick={() => void handleRetryUnreachable()}
             >
               <RefreshCw size={13} className={connecting ? 'animate-spin' : ''} />
-              Retry Connection
+              {t('startup.retryConnection')}
             </Button>
           </div>
         )}
 
         <div className="mb-8 space-y-1.5">
           <h1 className="text-[26px] font-semibold tracking-tight leading-tight">
-            Welcome to Yesson
+            {t('startup.welcomeToYesson')}
           </h1>
           <p className="text-[14px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Connect a self-hosted server to sync across devices, or start locally on this device.
+            {t('startup.connectASelfHostedServerTo')}
           </p>
         </div>
 
@@ -415,22 +434,19 @@ export function StartupModePicker({
               <div className="flex items-center gap-2.5">
                 <Server size={16} className="shrink-0 opacity-75" aria-hidden="true" />
                 <h2 id={`${idPrefix}-connect-heading`} className="text-[14px] font-semibold">
-                  Connect to a server
+                  {t('startup.connectToAServer')}
                 </h2>
-                <Tooltip
-                  content="Enter your self-hosted Yesson URL (or scan a QR code) to sync pages and databases live across your desktop, browser, and phone."
-                  asChild
-                >
+                <Tooltip content={t('startup.enterYourSelfHostedYessonUrl')} asChild>
                   <button
                     type="button"
-                    aria-label="About connecting to a server"
+                    aria-label={t('startup.aboutConnectingToAServer')}
                     className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
                   >
                     <HelpCircle size={13} />
                   </button>
                 </Tooltip>
               </div>
-              <Tooltip content="Scan a server setup QR code" asChild>
+              <Tooltip content={t('startup.scanAServerSetupQrCode')} asChild>
                 <button
                   type="button"
                   data-testid="startup-scan-qr-btn"
@@ -441,14 +457,14 @@ export function StartupModePicker({
                   className="inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px] opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
                 >
                   <QrCode size={13.5} aria-hidden="true" />
-                  <span>Scan QR</span>
+                  <span>{t('startup.scanQr')}</span>
                 </button>
               </Tooltip>
             </div>
 
             <form onSubmit={(e) => void handleConnectSubmit(e)} className="space-y-3">
               <label htmlFor={urlInputId} className="sr-only">
-                Self-Hosted Server URL
+                {t('startup.selfHostedServerUrl')}
               </label>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <div
@@ -486,7 +502,7 @@ export function StartupModePicker({
                     className="h-9"
                   >
                     {probing && <Loader2 size={13} className="animate-spin" />}
-                    <span>Test</span>
+                    <span>{t('startup.test')}</span>
                   </Button>
                   <Button
                     type="submit"
@@ -501,7 +517,7 @@ export function StartupModePicker({
                     ) : (
                       <ArrowRight size={14} aria-hidden="true" />
                     )}
-                    <span>Connect</span>
+                    <span>{t('common.connect')}</span>
                   </Button>
                 </div>
               </div>
@@ -516,10 +532,10 @@ export function StartupModePicker({
                   }}
                 >
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="font-medium">Scan Server QR Code</span>
+                    <span className="font-medium">{t('startup.scanServerQrCode')}</span>
                     <button
                       type="button"
-                      aria-label="Close QR scanner"
+                      aria-label={t('startup.closeQrScanner')}
                       onClick={() => setQrOpen(false)}
                       className="rounded p-1 opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
                     >
@@ -563,8 +579,11 @@ export function StartupModePicker({
                   )}
                   <span>
                     {probe.ok
-                      ? `Reachable (${probe.latencyMs} ms)${probe.version ? ` · v${probe.version}` : ''}`
-                      : (probe.error ?? 'Server could not be reached')}
+                      ? t('startup.reachableLatencyMsMsValue', {
+                          latencyMs: probe.latencyMs,
+                          value: probe.version ? ` · v${probe.version}` : '',
+                        })
+                      : (probe.error ?? t('startup.serverCouldNotBeReached'))}
                   </span>
                 </div>
               )}
@@ -594,7 +613,7 @@ export function StartupModePicker({
                   className="mb-2 text-[11.5px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Saved servers
+                  {t('startup.savedServers')}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {savedProfiles.map((profile) => (
@@ -633,16 +652,13 @@ export function StartupModePicker({
                   <div className="flex items-center gap-2">
                     <HardDrive size={16} className="shrink-0 opacity-75" aria-hidden="true" />
                     <h2 id={`${idPrefix}-local-heading`} className="text-[14px] font-semibold">
-                      Use on this device
+                      {t('startup.useOnThisDevice')}
                     </h2>
                   </div>
-                  <Tooltip
-                    content="Stores pages and media locally with zero server required. Connect a server any time later to sync across devices."
-                    asChild
-                  >
+                  <Tooltip content={t('startup.storesPagesAndMediaLocallyWith')} asChild>
                     <button
                       type="button"
-                      aria-label="About local-only mode"
+                      aria-label={t('startup.aboutLocalOnlyMode')}
                       className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
                     >
                       <HelpCircle size={13} />
@@ -653,7 +669,7 @@ export function StartupModePicker({
                   className="text-[12.5px] leading-relaxed"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Start immediately with local storage and zero setup.
+                  {t('startup.startImmediatelyWithLocalStorageAnd')}
                 </p>
               </div>
               <div className="mt-4">
@@ -666,7 +682,7 @@ export function StartupModePicker({
                   onClick={() => void handleLocalOnlyClick()}
                   className="h-9 w-full justify-center"
                 >
-                  Continue in Local-Only Mode
+                  {t('startup.continueInLocalOnlyMode')}
                 </Button>
               </div>
             </section>
@@ -682,16 +698,13 @@ export function StartupModePicker({
                   <div className="flex items-center gap-2">
                     <ServerCog size={16} className="shrink-0 opacity-75" aria-hidden="true" />
                     <h2 id={`${idPrefix}-setup-heading`} className="text-[14px] font-semibold">
-                      Set up self-hosting
+                      {t('startup.setUpSelfHosting')}
                     </h2>
                   </div>
-                  <Tooltip
-                    content="Guided installers and ready-to-run configs for a home PC, NAS, Docker, or cloud VPS."
-                    asChild
-                  >
+                  <Tooltip content={t('startup.guidedInstallersAndReadyToRun')} asChild>
                     <button
                       type="button"
-                      aria-label="About self-hosting setup"
+                      aria-label={t('startup.aboutSelfHostingSetup')}
                       className="inline-flex h-5 w-5 items-center justify-center rounded-full opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
                     >
                       <HelpCircle size={13} />
@@ -702,7 +715,7 @@ export function StartupModePicker({
                   className="text-[12.5px] leading-relaxed"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Host your own private server on a PC, NAS, or VPS.
+                  {t('startup.hostYourOwnPrivateServerOn')}
                 </p>
               </div>
               <div className="mt-4">
@@ -714,7 +727,7 @@ export function StartupModePicker({
                   onClick={onOpenHostingPortal}
                   className="h-9 w-full justify-center"
                 >
-                  <span>Hosting &amp; Setup Guide</span>
+                  <span>{t('startup.hostingAndSetupGuide')}</span>
                   <ArrowRight size={13} aria-hidden="true" />
                 </Button>
               </div>

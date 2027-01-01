@@ -25,6 +25,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { formatTime } from '../../lib/i18n/formatters';
 import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { Translate } from '../../lib/i18n/types';
 import type { ClientCollection } from './types';
 
 export interface AutomationsModalProps {
@@ -50,50 +51,64 @@ export interface AutomationsModalProps {
 
 type ModalTab = 'rules' | 'logs';
 
-function summarizeTrigger(trigger: AutomationTrigger, collection: ClientCollection): string {
-  if (trigger.type === 'page_added') return 'When a page is added';
+function summarizeTrigger(
+  trigger: AutomationTrigger,
+  collection: ClientCollection,
+  t: Translate,
+): string {
+  if (trigger.type === 'page_added') return t('automations.whenAPageIsAdded');
   if (trigger.type === 'status_changed') {
     const prop = trigger.property_id
       ? collection.properties.find(
           (p) => p.id === trigger.property_id || p.name === trigger.property_id,
         )
       : collection.properties.find((p) => p.type === 'status');
-    const name = prop?.name ?? 'Status';
-    if (trigger.to_value) return `When ${name} changes to "${trigger.to_value}"`;
-    if (trigger.to_group) return `When ${name} moves to ${trigger.to_group.replace('_', ' ')}`;
-    return `When ${name} changes`;
+    const name = prop?.name ?? t('common.status');
+    if (trigger.to_value)
+      return t('automations.whenNameChangesToToValue', { name, to_value: trigger.to_value });
+    if (trigger.to_group)
+      return t('automations.whenNameMovesToToGroup', {
+        name,
+        to_group: t(`automations.statusGroup.${trigger.to_group}`),
+      });
+    return t('automations.whenNameChanges', { name });
   }
   const prop = trigger.property_id
     ? collection.properties.find(
         (p) => p.id === trigger.property_id || p.name === trigger.property_id,
       )
     : null;
-  const label = prop ? prop.name : 'Any property';
+  const label = prop ? prop.name : t('automations.anyProperty');
   const cond = trigger.condition;
   if (cond && cond.operator !== 'any') {
-    return `When ${label} is edited (${cond.operator.replace('_', ' ')}${cond.value !== undefined ? ` ${String(cond.value)}` : ''})`;
+    return t('automations.whenLabelIsEditedOperatorValue', {
+      label,
+      operator: t(`automations.operator.${cond.operator}`),
+      value: cond.value !== undefined ? ` ${String(cond.value)}` : '',
+    });
   }
-  return `When ${label} is edited`;
+  return t('automations.whenLabelIsEdited', { label });
 }
 
-function summarizeAction(action: AutomationAction): string {
+function summarizeAction(action: AutomationAction, t: Translate): string {
   switch (action.type) {
     case 'edit_property':
-      return `Edit ${action.assignments.length} property(ies)`;
+      return t('automations.editCountPropertyIes', { count: action.assignments.length });
     case 'add_page':
-      return `Add page "${action.title || 'Untitled'}"`;
+      return t('automations.addPageTitle', { title: action.title || t('common.untitled') });
     case 'edit_pages':
-      return `Edit pages in database`;
+      return t('automations.editPagesInDatabase');
     case 'send_notification':
-      return `Send notification "${action.title}"`;
+      return t('automations.sendNotificationTitle', { title: action.title });
     case 'send_webhook':
-      return `Send signed webhook -> ${action.url}`;
+      return t('automations.sendSignedWebhookUrl', { url: action.url });
   }
 }
 
 function createDefaultAction(
   type: AutomationAction['type'],
   collection: ClientCollection,
+  t: Translate,
 ): AutomationAction {
   const firstEditable =
     collection.properties.find(
@@ -111,7 +126,7 @@ function createDefaultAction(
       return {
         type: 'add_page',
         target_collection_id: collection.id,
-        title: 'New automated page @today',
+        title: t('automations.newAutomatedPageToday'),
         assignments: [],
       };
     case 'edit_pages':
@@ -126,8 +141,8 @@ function createDefaultAction(
         type: 'send_notification',
         recipient_ids: [],
         recipient_tokens: ['trigger_actor'],
-        title: 'Automation triggered',
-        message: 'Page {{prop:Name}} was updated.',
+        title: t('automations.automationTriggered'),
+        message: t('automations.pagePropNameWasUpdated'),
       };
     case 'send_webhook':
       return {
@@ -151,7 +166,7 @@ export function AutomationsModal({
   onUpdateRule,
   onDeleteRule,
 }: AutomationsModalProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const [tab, setTab] = useState<ModalTab>('rules');
   const [editingRuleId, setEditingRuleId] = useState<string | 'new' | null>(null);
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
@@ -180,14 +195,14 @@ export function AutomationsModal({
   const startNewRule = () => {
     setErrorMessage(null);
     setEditingRuleId('new');
-    setName('New automation');
+    setName(t('automations.newAutomation'));
     setTriggerType('page_added');
     setTriggerPropId('');
     setTriggerCondOp('any');
     setTriggerCondVal('');
     setStatusToValue('');
     setStatusToGroup('');
-    setActions([createDefaultAction('edit_property', collection)]);
+    setActions([createDefaultAction('edit_property', collection, t)]);
   };
 
   const startEditRule = (rule: AutomationRule) => {
@@ -257,21 +272,23 @@ export function AutomationsModal({
     try {
       if (editingRuleId === 'new') {
         await onCreateRule({
-          name: name.trim() || 'Untitled automation',
+          name: name.trim() || t('automations.untitledAutomation'),
           enabled: true,
           trigger,
           actions,
         });
       } else if (editingRuleId) {
         await onUpdateRule(editingRuleId, {
-          name: name.trim() || 'Untitled automation',
+          name: name.trim() || t('automations.untitledAutomation'),
           trigger,
           actions,
         });
       }
       setEditingRuleId(null);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to save automation rule');
+      setErrorMessage(
+        err instanceof Error ? err.message : t('automations.failedToSaveAutomationRule'),
+      );
     } finally {
       setSaving(false);
     }
@@ -296,7 +313,7 @@ export function AutomationsModal({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title={`Automations — ${collection.title}`}
+      title={t('automations.automationsTitle', { title: collection.title })}
       data-testid="automations-modal"
       className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden p-0"
     >
@@ -307,14 +324,16 @@ export function AutomationsModal({
       >
         <div className="flex items-center gap-2">
           <Zap className="h-4 w-4" style={{ color: 'var(--yesson-status-warn-fg)' }} />
-          <h2 className="text-sm font-semibold">Automations — {collection.title}</h2>
+          <h2 className="text-sm font-semibold">
+            {t('automations.automationsTitle', { title: collection.title })}
+          </h2>
         </div>
         <button
           type="button"
           onClick={onClose}
           className="rounded p-1 yesson-hover cursor-pointer"
           style={{ color: 'var(--yesson-text-muted)' }}
-          aria-label="Close automations"
+          aria-label={t('automations.closeAutomations')}
         >
           <X className="h-4 w-4" />
         </button>
@@ -337,7 +356,7 @@ export function AutomationsModal({
                 : { borderColor: 'transparent', color: 'var(--yesson-text-muted)' }
             }
           >
-            Automations ({rules.length})
+            {t('automations.automationsCount', { count: rules.length })}
           </button>
           <button
             type="button"
@@ -353,7 +372,7 @@ export function AutomationsModal({
                 : { borderColor: 'transparent', color: 'var(--yesson-text-muted)' }
             }
           >
-            Run Logs ({runLogs.length})
+            {t('automations.runLogsCount', { count: runLogs.length })}
           </button>
         </div>
         {tab === 'rules' && !editingRuleId && !collection.isLocked && (
@@ -365,7 +384,7 @@ export function AutomationsModal({
             onClick={startNewRule}
           >
             <Plus className="h-3.5 w-3.5" />
-            New automation
+            {t('automations.newAutomation')}
           </Button>
         )}
       </div>
@@ -380,7 +399,7 @@ export function AutomationsModal({
           }}
         >
           <Lock className="h-3.5 w-3.5 shrink-0" />
-          Database is locked. Unlock it to create, edit, or toggle automations.
+          {t('automations.databaseIsLockedUnlockItTo')}
         </div>
       )}
 
@@ -399,7 +418,7 @@ export function AutomationsModal({
             type="button"
             onClick={() => setErrorMessage(null)}
             className="rounded p-0.5 yesson-hover cursor-pointer"
-            aria-label="Dismiss error"
+            aria-label={t('automations.dismissError')}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -416,13 +435,13 @@ export function AutomationsModal({
                   className="mb-1 block text-xs font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Automation name
+                  {t('automations.automationName')}
                 </label>
                 <input
                   data-testid="automation-name-input"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Mark completed date when Done"
+                  placeholder={t('automations.eGMarkCompletedDateWhen')}
                   className="yesson-input-shell w-full rounded-md border px-2.5 py-1.5 text-xs outline-none"
                   style={{
                     borderColor: 'var(--yesson-control-border)',
@@ -444,29 +463,29 @@ export function AutomationsModal({
                   className="mb-2 text-[11px] font-semibold uppercase tracking-wide"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  When (Trigger)
+                  {t('automations.whenTrigger')}
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <Select
-                    aria-label="Trigger type"
+                    aria-label={t('automations.triggerType')}
                     data-testid="automation-trigger-type"
                     value={triggerType}
                     onValueChange={(v) => setTriggerType(v as AutomationTrigger['type'])}
                     options={[
-                      { value: 'page_added', label: 'Page added' },
-                      { value: 'property_edited', label: 'Property edited' },
-                      { value: 'status_changed', label: 'Status changed' },
+                      { value: 'page_added', label: t('automations.pageAdded') },
+                      { value: 'property_edited', label: t('automations.propertyEdited') },
+                      { value: 'status_changed', label: t('automations.statusChanged') },
                     ]}
                     className="h-8 w-full text-xs"
                   />
 
                   {triggerType === 'property_edited' && (
                     <Select
-                      aria-label="Trigger property"
+                      aria-label={t('automations.triggerProperty')}
                       value={triggerPropId || '__any__'}
                       onValueChange={(v) => setTriggerPropId(v === '__any__' ? '' : v)}
                       options={[
-                        { value: '__any__', label: 'Any property' },
+                        { value: '__any__', label: t('automations.anyProperty') },
                         ...collection.properties.map((p) => ({ value: p.id, label: p.name })),
                       ]}
                       className="h-8 w-full text-xs"
@@ -475,11 +494,11 @@ export function AutomationsModal({
 
                   {triggerType === 'status_changed' && (
                     <Select
-                      aria-label="Status property"
+                      aria-label={t('automations.statusProperty')}
                       value={triggerPropId || '__any__'}
                       onValueChange={(v) => setTriggerPropId(v === '__any__' ? '' : v)}
                       options={[
-                        { value: '__any__', label: 'Any status property' },
+                        { value: '__any__', label: t('automations.anyStatusProperty') },
                         ...statusProps.map((p) => ({ value: p.id, label: p.name })),
                       ]}
                       className="h-8 w-full text-xs"
@@ -490,18 +509,18 @@ export function AutomationsModal({
                 {triggerType === 'property_edited' && (
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <Select
-                      aria-label="Trigger condition"
+                      aria-label={t('automations.triggerCondition')}
                       value={triggerCondOp}
                       onValueChange={(v) => setTriggerCondOp(v as AutomationConditionOperator)}
                       options={[
-                        { value: 'any', label: 'Any change' },
-                        { value: 'equals', label: 'Equals' },
-                        { value: 'not_equals', label: 'Does not equal' },
-                        { value: 'contains', label: 'Contains' },
-                        { value: 'is_empty', label: 'Is empty' },
-                        { value: 'is_not_empty', label: 'Is not empty' },
-                        { value: 'gt', label: '> Greater than' },
-                        { value: 'lt', label: '< Less than' },
+                        { value: 'any', label: t('automations.anyChange') },
+                        { value: 'equals', label: t('automations.equals') },
+                        { value: 'not_equals', label: t('automations.doesNotEqual') },
+                        { value: 'contains', label: t('automations.contains') },
+                        { value: 'is_empty', label: t('automations.isEmpty') },
+                        { value: 'is_not_empty', label: t('automations.isNotEmpty') },
+                        { value: 'gt', label: t('automations.greaterThan') },
+                        { value: 'lt', label: t('automations.lessThan') },
                       ]}
                       className="h-8 w-full text-xs"
                     />
@@ -511,7 +530,7 @@ export function AutomationsModal({
                         <input
                           value={triggerCondVal}
                           onChange={(e) => setTriggerCondVal(e.target.value)}
-                          placeholder="Condition value"
+                          placeholder={t('automations.conditionValue')}
                           className="yesson-input-shell h-8 rounded-md border px-2 text-xs outline-none"
                           style={{
                             borderColor: 'var(--yesson-control-border)',
@@ -528,7 +547,7 @@ export function AutomationsModal({
                     <input
                       value={statusToValue}
                       onChange={(e) => setStatusToValue(e.target.value)}
-                      placeholder="To status name (optional, e.g. Done)"
+                      placeholder={t('automations.toStatusNameOptionalEG')}
                       className="yesson-input-shell h-8 rounded-md border px-2 text-xs outline-none"
                       style={{
                         borderColor: 'var(--yesson-control-border)',
@@ -537,7 +556,7 @@ export function AutomationsModal({
                       }}
                     />
                     <Select
-                      aria-label="Target status group"
+                      aria-label={t('automations.targetStatusGroup')}
                       value={statusToGroup || '__any__'}
                       onValueChange={(v) =>
                         setStatusToGroup(
@@ -545,10 +564,10 @@ export function AutomationsModal({
                         )
                       }
                       options={[
-                        { value: '__any__', label: 'Any status group' },
-                        { value: 'to_do', label: 'To-do' },
-                        { value: 'in_progress', label: 'In progress' },
-                        { value: 'complete', label: 'Complete' },
+                        { value: '__any__', label: t('automations.anyStatusGroup') },
+                        { value: 'to_do', label: t('common.toDo') },
+                        { value: 'in_progress', label: t('common.inProgress') },
+                        { value: 'complete', label: t('automations.complete') },
                       ]}
                       className="h-8 w-full text-xs"
                     />
@@ -569,24 +588,27 @@ export function AutomationsModal({
                     className="text-[11px] font-semibold uppercase tracking-wide"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Do (Ordered Actions)
+                    {t('automations.doOrderedActions')}
                   </span>
                   <Select
-                    aria-label="Add action"
+                    aria-label={t('automations.addAction')}
                     value=""
-                    placeholder="+ Add action..."
+                    placeholder={t('automations.addAction2')}
                     onValueChange={(v) => {
-                      const t = v as AutomationAction['type'];
-                      if (t) {
-                        setActions((prev) => [...prev, createDefaultAction(t, collection)]);
+                      const actionType = v as AutomationAction['type'];
+                      if (actionType) {
+                        setActions((prev) => [
+                          ...prev,
+                          createDefaultAction(actionType, collection, t),
+                        ]);
                       }
                     }}
                     options={[
-                      { value: 'edit_property', label: 'Edit property' },
-                      { value: 'add_page', label: 'Add page to database' },
-                      { value: 'edit_pages', label: 'Edit pages in database' },
-                      { value: 'send_notification', label: 'Send notification' },
-                      { value: 'send_webhook', label: 'Send webhook' },
+                      { value: 'edit_property', label: t('automations.editProperty') },
+                      { value: 'add_page', label: t('automations.addPageToDatabase') },
+                      { value: 'edit_pages', label: t('automations.editPagesInDatabase') },
+                      { value: 'send_notification', label: t('automations.sendNotification') },
+                      { value: 'send_webhook', label: t('automations.sendWebhook') },
                     ]}
                     className="h-7 min-w-[150px] text-[11px]"
                   />
@@ -603,15 +625,15 @@ export function AutomationsModal({
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-medium">
-                        {idx + 1}. {action.type.replace('_', ' ')}
+                        {idx + 1}. {t(`automations.actionType.${action.type}`)}
                       </span>
-                      <Tooltip content="Remove action" side="top">
+                      <Tooltip content={t('automations.removeAction')} side="top">
                         <button
                           type="button"
                           onClick={() => removeActionAt(idx)}
                           className="rounded p-1 yesson-hover cursor-pointer"
                           style={{ color: 'var(--yesson-danger)' }}
-                          aria-label="Remove action"
+                          aria-label={t('automations.removeAction')}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -638,14 +660,14 @@ export function AutomationsModal({
                               className="flex flex-wrap sm:flex-nowrap items-center gap-1.5"
                             >
                               <Select
-                                aria-label="Target property"
+                                aria-label={t('automations.targetProperty')}
                                 value={asgn.property}
                                 onValueChange={(v) => patchAssignment({ property: v })}
                                 options={editableProps.map((p) => ({ value: p.id, label: p.name }))}
                                 className="h-7 min-w-[110px] flex-1 text-xs"
                               />
                               <Select
-                                aria-label="Value mode"
+                                aria-label={t('automations.valueMode')}
                                 value={asgn.value.mode}
                                 onValueChange={(rawMode) => {
                                   const mode = rawMode as AutomationValueSpec['mode'];
@@ -658,15 +680,15 @@ export function AutomationsModal({
                                   patchAssignment({ value: nextSpec });
                                 }}
                                 options={[
-                                  { value: 'static', label: 'Static value' },
-                                  { value: 'dynamic', label: 'Dynamic token' },
-                                  { value: 'formula', label: 'Formula 2.0' },
+                                  { value: 'static', label: t('automations.staticValue') },
+                                  { value: 'dynamic', label: t('automations.dynamicToken') },
+                                  { value: 'formula', label: t('automations.formula20') },
                                 ]}
                                 className="h-7 min-w-[118px] text-xs"
                               />
                               {asgn.value.mode === 'dynamic' ? (
                                 <Select
-                                  aria-label="Dynamic token"
+                                  aria-label={t('automations.dynamicToken')}
                                   value={asgn.value.token}
                                   onValueChange={(v) =>
                                     patchAssignment({
@@ -694,7 +716,7 @@ export function AutomationsModal({
                                     })
                                   }
                                   placeholder='prop("Points") * 2'
-                                  className="yesson-input-shell h-7 flex-1 rounded-md border px-2 font-mono text-xs outline-none"
+                                  className="yesson-input-shell h-7 min-w-0 flex-1 rounded-md border px-2 font-mono text-xs outline-none"
                                   style={{
                                     borderColor: 'var(--yesson-control-border)',
                                     backgroundColor: 'var(--yesson-bg)',
@@ -709,8 +731,8 @@ export function AutomationsModal({
                                       value: { mode: 'static', value: e.target.value },
                                     })
                                   }
-                                  placeholder="Value"
-                                  className="yesson-input-shell h-7 flex-1 rounded-md border px-2 text-xs outline-none"
+                                  placeholder={t('automations.value')}
+                                  className="yesson-input-shell h-7 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none"
                                   style={{
                                     borderColor: 'var(--yesson-control-border)',
                                     backgroundColor: 'var(--yesson-bg)',
@@ -720,7 +742,7 @@ export function AutomationsModal({
                               )}
                               <button
                                 type="button"
-                                aria-label="Remove property assignment"
+                                aria-label={t('automations.removePropertyAssignment')}
                                 disabled={action.assignments.length <= 1}
                                 onClick={() =>
                                   updateActionAt(idx, {
@@ -758,7 +780,7 @@ export function AutomationsModal({
                           style={{ color: 'var(--yesson-accent)' }}
                         >
                           <Plus className="h-3 w-3" />
-                          Add property
+                          {t('automations.addProperty')}
                         </button>
                       </div>
                     )}
@@ -766,7 +788,7 @@ export function AutomationsModal({
                     {action.type === 'add_page' && (
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <Select
-                          aria-label="Target database"
+                          aria-label={t('automations.targetDatabase')}
                           value={action.target_collection_id ?? collection.id}
                           onValueChange={(v) =>
                             updateActionAt(idx, {
@@ -782,7 +804,7 @@ export function AutomationsModal({
                           onChange={(e) =>
                             updateActionAt(idx, { ...action, title: e.target.value })
                           }
-                          placeholder="Page title (supports @today / @now)"
+                          placeholder={t('automations.pageTitleSupportsTodayNow')}
                           className="yesson-input-shell h-7 rounded-md border px-2 text-xs outline-none"
                           style={{
                             borderColor: 'var(--yesson-control-border)',
@@ -820,7 +842,7 @@ export function AutomationsModal({
                           <div className="space-y-2">
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                               <Select
-                                aria-label="Target database"
+                                aria-label={t('automations.targetDatabase')}
                                 value={action.target_collection_id ?? collection.id}
                                 onValueChange={(nextColId) => {
                                   const nextCol =
@@ -853,7 +875,7 @@ export function AutomationsModal({
                               />
 
                               <Select
-                                aria-label="Filter target pages by property"
+                                aria-label={t('automations.filterTargetPagesByProperty')}
                                 data-testid={`automation-edit-pages-filter-prop-${idx}`}
                                 value={filterProp || '__all__'}
                                 onValueChange={(v) => {
@@ -866,10 +888,13 @@ export function AutomationsModal({
                                   });
                                 }}
                                 options={[
-                                  { value: '__all__', label: 'Filter: All pages in database' },
+                                  {
+                                    value: '__all__',
+                                    label: t('automations.filterAllPagesInDatabase'),
+                                  },
                                   ...targetCol.properties.map((p) => ({
                                     value: p.id,
-                                    label: `Filter by: ${p.name}`,
+                                    label: t('automations.filterByName', { name: p.name }),
                                   })),
                                 ]}
                                 className="h-7 w-full text-xs"
@@ -879,7 +904,7 @@ export function AutomationsModal({
                             {filterProp && (
                               <div className="grid grid-cols-2 gap-1.5">
                                 <Select
-                                  aria-label="Target filter operator"
+                                  aria-label={t('automations.targetFilterOperator')}
                                   data-testid={`automation-edit-pages-filter-op-${idx}`}
                                   value={filterOp}
                                   onValueChange={(v) =>
@@ -893,11 +918,11 @@ export function AutomationsModal({
                                     })
                                   }
                                   options={[
-                                    { value: 'equals', label: 'Equals' },
-                                    { value: 'not_equals', label: 'Does not equal' },
-                                    { value: 'contains', label: 'Contains' },
-                                    { value: 'is_empty', label: 'Is empty' },
-                                    { value: 'is_not_empty', label: 'Is not empty' },
+                                    { value: 'equals', label: t('automations.equals') },
+                                    { value: 'not_equals', label: t('automations.doesNotEqual') },
+                                    { value: 'contains', label: t('automations.contains') },
+                                    { value: 'is_empty', label: t('automations.isEmpty') },
+                                    { value: 'is_not_empty', label: t('automations.isNotEmpty') },
                                   ]}
                                   className="h-7 w-full text-xs"
                                 />
@@ -915,7 +940,7 @@ export function AutomationsModal({
                                         },
                                       })
                                     }
-                                    placeholder="Filter match value"
+                                    placeholder={t('automations.filterMatchValue')}
                                     className="yesson-input-shell h-7 rounded-md border px-2 text-xs outline-none"
                                     style={{
                                       borderColor: 'var(--yesson-control-border)',
@@ -930,7 +955,7 @@ export function AutomationsModal({
                             {action.assignments.map((asgn, aIdx) => (
                               <div key={aIdx} className="flex items-center gap-1.5">
                                 <Select
-                                  aria-label="Target page property"
+                                  aria-label={t('automations.targetPageProperty')}
                                   data-testid={`automation-edit-pages-prop-${idx}-${aIdx}`}
                                   value={asgn.property}
                                   onValueChange={(v) =>
@@ -964,8 +989,8 @@ export function AutomationsModal({
                                       ),
                                     })
                                   }
-                                  placeholder="New value for matched pages"
-                                  className="yesson-input-shell h-7 flex-1 rounded-md border px-2 text-xs outline-none"
+                                  placeholder={t('automations.newValueForMatchedPages')}
+                                  className="yesson-input-shell h-7 min-w-0 flex-1 rounded-md border px-2 text-xs outline-none"
                                   style={{
                                     borderColor: 'var(--yesson-control-border)',
                                     backgroundColor: 'var(--yesson-bg)',
@@ -974,7 +999,7 @@ export function AutomationsModal({
                                 />
                                 <button
                                   type="button"
-                                  aria-label="Remove target property assignment"
+                                  aria-label={t('automations.removeTargetPropertyAssignment')}
                                   disabled={action.assignments.length <= 1}
                                   onClick={() =>
                                     updateActionAt(idx, {
@@ -1011,7 +1036,7 @@ export function AutomationsModal({
                               style={{ color: 'var(--yesson-accent)' }}
                             >
                               <Plus className="h-3 w-3" />
-                              Add property
+                              {t('automations.addProperty')}
                             </button>
                           </div>
                         );
@@ -1024,7 +1049,7 @@ export function AutomationsModal({
                           onChange={(e) =>
                             updateActionAt(idx, { ...action, title: e.target.value })
                           }
-                          placeholder="Notification title"
+                          placeholder={t('automations.notificationTitle')}
                           className="yesson-input-shell h-7 rounded-md border px-2 text-xs outline-none"
                           style={{
                             borderColor: 'var(--yesson-control-border)',
@@ -1037,7 +1062,7 @@ export function AutomationsModal({
                           onChange={(e) =>
                             updateActionAt(idx, { ...action, message: e.target.value })
                           }
-                          placeholder="Message (supports {{prop:Name}})"
+                          placeholder={t('automations.messageSupportsPropName')}
                           className="yesson-input-shell h-7 rounded-md border px-2 text-xs outline-none"
                           style={{
                             borderColor: 'var(--yesson-control-border)',
@@ -1066,9 +1091,9 @@ export function AutomationsModal({
                             className="text-[11px]"
                             style={{ color: 'var(--yesson-color-green)' }}
                           >
-                            Encrypted secret stored
-                            {action.secret_prefix ? ` (${action.secret_prefix}…)` : ''}. Leave blank
-                            to keep existing secret.
+                            {t('automations.encryptedSecretStoredValueLeaveBlank', {
+                              value: action.secret_prefix ? ` (${action.secret_prefix}…)` : '',
+                            })}
                           </div>
                         )}
                         <input
@@ -1085,8 +1110,8 @@ export function AutomationsModal({
                           }
                           placeholder={
                             action.has_secret
-                              ? 'Enter new secret to rotate (leave blank to keep)'
-                              : 'HMAC-SHA256 signing secret (optional)'
+                              ? t('automations.enterNewSecretToRotateLeave')
+                              : t('automations.hmacSha256SigningSecretOptional')
                           }
                           className="yesson-input-shell h-7 w-full rounded-md border px-2 font-mono text-xs outline-none"
                           style={{
@@ -1108,7 +1133,7 @@ export function AutomationsModal({
                   size="sm"
                   onClick={() => setEditingRuleId(null)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="button"
@@ -1118,17 +1143,16 @@ export function AutomationsModal({
                   onClick={() => void handleSaveRule()}
                   disabled={actions.length === 0 || saving}
                 >
-                  {saving ? 'Saving…' : 'Save automation'}
+                  {saving ? t('automations.saving') : t('automations.saveAutomation')}
                 </Button>
               </div>
             </div>
           ) : rules.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 text-center">
               <Zap className="mb-2 h-8 w-8" style={{ color: 'var(--yesson-status-warn-fg)' }} />
-              <div className="text-sm font-medium">No automations yet</div>
+              <div className="text-sm font-medium">{t('automations.noAutomationsYet')}</div>
               <p className="mt-1 max-w-sm text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Automate property updates (with Formula 2.0), create pages, send notifications, or
-                send signed webhooks when pages are added or edited.
+                {t('automations.automatePropertyUpdatesWithFormula2')}
               </p>
               {!collection.isLocked && (
                 <Button
@@ -1139,7 +1163,7 @@ export function AutomationsModal({
                   className="mt-4"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Create first automation
+                  {t('automations.createFirstAutomation')}
                 </Button>
               )}
             </div>
@@ -1172,11 +1196,11 @@ export function AutomationsModal({
                               }
                         }
                       >
-                        {rule.enabled ? 'Active' : 'Paused'}
+                        {rule.enabled ? t('automations.active') : t('automations.paused')}
                       </span>
                     </div>
                     <div className="mt-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                      {summarizeTrigger(rule.trigger, collection)}
+                      {summarizeTrigger(rule.trigger, collection, t)}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {rule.actions.map((a, i) => (
@@ -1188,7 +1212,7 @@ export function AutomationsModal({
                             color: 'var(--yesson-text)',
                           }}
                         >
-                          {summarizeAction(a)}
+                          {summarizeAction(a, t)}
                         </span>
                       ))}
                     </div>
@@ -1203,7 +1227,9 @@ export function AutomationsModal({
                           onUpdateRule(rule.id, { enabled: !rule.enabled }),
                         ).catch((err) =>
                           setErrorMessage(
-                            err instanceof Error ? err.message : 'Failed to toggle automation',
+                            err instanceof Error
+                              ? err.message
+                              : t('automations.failedToToggleAutomation'),
                           ),
                         );
                       }}
@@ -1220,21 +1246,21 @@ export function AutomationsModal({
                             }
                       }
                     >
-                      {rule.enabled ? 'On' : 'Off'}
+                      {rule.enabled ? t('common.on') : t('common.off')}
                     </button>
-                    <Tooltip content="Edit rule" side="top">
+                    <Tooltip content={t('automations.editRule')} side="top">
                       <button
                         type="button"
                         disabled={collection.isLocked}
                         onClick={() => startEditRule(rule)}
                         className="rounded p-1 yesson-hover disabled:opacity-40 cursor-pointer"
                         style={{ color: 'var(--yesson-text-muted)' }}
-                        aria-label="Edit rule"
+                        aria-label={t('automations.editRule')}
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
                     </Tooltip>
-                    <Tooltip content="Delete rule" side="top">
+                    <Tooltip content={t('automations.deleteRule')} side="top">
                       <button
                         type="button"
                         disabled={collection.isLocked}
@@ -1242,13 +1268,15 @@ export function AutomationsModal({
                           setErrorMessage(null);
                           void Promise.resolve(onDeleteRule(rule.id)).catch((err) =>
                             setErrorMessage(
-                              err instanceof Error ? err.message : 'Failed to delete automation',
+                              err instanceof Error
+                                ? err.message
+                                : t('automations.failedToDeleteAutomation'),
                             ),
                           );
                         }}
                         className="rounded p-1 yesson-hover disabled:opacity-40 cursor-pointer"
                         style={{ color: 'var(--yesson-danger)' }}
-                        aria-label="Delete rule"
+                        aria-label={t('automations.deleteRule')}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1261,10 +1289,9 @@ export function AutomationsModal({
         ) : runLogs.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-10 text-center">
             <Clock className="mb-2 h-8 w-8 opacity-45" />
-            <div className="text-sm font-medium">No execution runs recorded yet</div>
+            <div className="text-sm font-medium">{t('automations.noExecutionRunsRecordedYet')}</div>
             <p className="mt-1 max-w-sm text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              When an automation rule or database button runs, step-by-step results, timings, and
-              any cycle warnings will appear here.
+              {t('automations.whenAnAutomationRuleOrDatabase')}
             </p>
           </div>
         ) : (
@@ -1311,10 +1338,10 @@ export function AutomationsModal({
                       <span className="truncate font-medium">
                         {matchedRule?.name ??
                           (log.source === 'button_property'
-                            ? 'Button property'
+                            ? t('automations.buttonProperty')
                             : log.source === 'button_block'
-                              ? 'Button block'
-                              : 'Automation run')}
+                              ? t('automations.buttonBlock')
+                              : t('automations.automationRun'))}
                       </span>
                       <span
                         className="rounded px-1.5 py-0.5 text-[10px]"
@@ -1323,7 +1350,7 @@ export function AutomationsModal({
                           color: 'var(--yesson-text-muted)',
                         }}
                       >
-                        depth {log.chain_depth}
+                        {t('automations.depthChainDepth', { chain_depth: log.chain_depth })}
                       </span>
                     </div>
                     <span
@@ -1351,7 +1378,9 @@ export function AutomationsModal({
                         </div>
                       )}
                       {log.steps.length === 0 ? (
-                        <div style={{ color: 'var(--yesson-text-muted)' }}>No steps executed.</div>
+                        <div style={{ color: 'var(--yesson-text-muted)' }}>
+                          {t('automations.noStepsExecuted')}
+                        </div>
                       ) : (
                         <div className="space-y-1">
                           {log.steps.map((step) => (

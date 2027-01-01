@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react';
 import { useUserPreferences } from '../../hooks/useUserPreferences';
 import { resolveLocale } from './locales';
-import { translate } from './translate';
+import { translate, translateSource } from './translate';
 import {
   DEFAULT_FORMAT_PREFERENCES,
   DEFAULT_START_OF_WEEK,
@@ -18,6 +18,8 @@ export interface I18nContextValue {
   /** Pass to any formatter in `./formatters`. Stable until language or time zone changes. */
   formatPrefs: FormatPreferences;
   t: Translate;
+  /** Localizes fixed English text received from shared contracts or the server. */
+  tSource: (source: string) => string;
 }
 
 function createI18nValue(
@@ -30,6 +32,7 @@ function createI18nValue(
     startOfWeek,
     formatPrefs,
     t: (key, params) => translate(formatPrefs.locale, key, params),
+    tSource: (source) => translateSource(formatPrefs.locale, source),
   };
 }
 

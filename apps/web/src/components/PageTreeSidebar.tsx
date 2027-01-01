@@ -65,6 +65,7 @@ import type {
   WorkspaceRecord,
 } from '../types/workspace';
 import { PageIconDisplay } from './PageIconDisplay';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export type PageDropPlacement = 'before' | 'inside' | 'after';
 
@@ -211,6 +212,7 @@ export function PageTreeSidebar({
   onMobileDrawerOpenChange,
   onSignOut,
 }: PageTreeSidebarProps) {
+  const { t } = useI18n();
   const { pushToast } = useToast();
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 'page-1': true });
@@ -639,8 +641,8 @@ export function PageTreeSidebar({
               data-testid={`tree-toggle-${page.id}`}
               aria-label={
                 isExpanded
-                  ? `Collapse ${page.title || 'New page'}`
-                  : `Expand ${page.title || 'New page'}`
+                  ? t('nav.collapseTitle', { title: page.title || t('common.newPage') })
+                  : t('nav.expandTitle', { title: page.title || t('common.newPage') })
               }
               aria-expanded={hasChildren ? isExpanded : undefined}
               aria-controls={hasChildren && isExpanded ? `tree-children-${page.id}` : undefined}
@@ -721,23 +723,23 @@ export function PageTreeSidebar({
                 <PageIconDisplay icon={page.icon} size="sm" />
               </span>
 
-              <span className="min-w-0 flex-1 truncate" title={page.title || 'New page'}>
-                {page.title || 'New page'}
+              <span className="min-w-0 flex-1 truncate" title={page.title || t('common.newPage')}>
+                {page.title || t('common.newPage')}
               </span>
             </button>
 
             {offlineAvailablePageIds?.has(page.id) && (
               <span
                 data-testid={`tree-offline-badge-${page.id}`}
-                title="Available offline"
+                title={t('common.availableOffline')}
                 className="shrink-0 opacity-65"
               >
-                <CloudDownload size={11} aria-label="Available offline" />
+                <CloudDownload size={11} aria-label={t('common.availableOffline')} />
               </span>
             )}
 
             {page.isLocked && (
-              <Lock size={11} className="shrink-0 opacity-55" aria-label="Locked" />
+              <Lock size={11} className="shrink-0 opacity-55" aria-label={t('common.locked')} />
             )}
 
             {/* Hover-only More (...) and Create Child (+) */}
@@ -745,11 +747,13 @@ export function PageTreeSidebar({
               className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
               onClick={(e) => e.stopPropagation()}
             >
-              <Tooltip content="Page actions" side="top">
+              <Tooltip content={t('common.pageActions')} side="top">
                 <button
                   type="button"
                   data-testid={`tree-more-${page.id}`}
-                  aria-label={`Page actions for ${page.title || 'New page'}`}
+                  aria-label={t('nav.pageActionsForTitle', {
+                    title: page.title || t('common.newPage'),
+                  })}
                   aria-haspopup="menu"
                   aria-expanded={menuPageId === page.id}
                   aria-controls={menuPageId === page.id ? pageMenuDomId : undefined}
@@ -762,11 +766,13 @@ export function PageTreeSidebar({
                   <MoreHorizontal size={13} />
                 </button>
               </Tooltip>
-              <Tooltip content="Add a page inside" side="top">
+              <Tooltip content={t('nav.addAPageInside')} side="top">
                 <button
                   type="button"
                   data-testid={`tree-add-child-${page.id}`}
-                  aria-label={`Add a page inside ${page.title || 'New page'}`}
+                  aria-label={t('nav.addAPageInsideTitle', {
+                    title: page.title || t('common.newPage'),
+                  })}
                   className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
                   onClick={() => {
                     setExpanded((prev) => ({ ...prev, [page.id]: true }));
@@ -817,7 +823,7 @@ export function PageTreeSidebar({
   const filteredTrash = useMemo(() => {
     const q = trashQuery.trim().toLowerCase();
     return trashedPages.filter((p) => {
-      if (q && !(p.title || 'New page').toLowerCase().includes(q)) return false;
+      if (q && !(p.title || t('common.newPage')).toLowerCase().includes(q)) return false;
       if (trashEditedBy && (p.createdBy ?? '') !== trashEditedBy) return false;
       if (trashInFilter === 'private' && (p.section ?? 'private') !== 'private') return false;
       if (trashInFilter === 'shared' && p.section !== 'shared') return false;
@@ -825,7 +831,7 @@ export function PageTreeSidebar({
       if (trashTeamspaceFilter && (p.teamspaceId ?? '') !== trashTeamspaceFilter) return false;
       return true;
     });
-  }, [trashedPages, trashQuery, trashEditedBy, trashInFilter, trashTeamspaceFilter]);
+  }, [trashedPages, trashQuery, trashEditedBy, trashInFilter, trashTeamspaceFilter, t]);
 
   useEffect(() => {
     if (!trashOpen) return;
@@ -888,11 +894,11 @@ export function PageTreeSidebar({
               >
                 Y
               </span>
-              <Tooltip content="Close sidebar" shortcut="Ctrl+\" asChild>
+              <Tooltip content={t('nav.closeSidebar')} shortcut="Ctrl+\" asChild>
                 <button
                   type="button"
                   data-testid="desktop-titlebar-sidebar-toggle"
-                  aria-label="Close sidebar"
+                  aria-label={t('nav.closeSidebar')}
                   onClick={onToggleCollapse}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
                 >
@@ -902,11 +908,11 @@ export function PageTreeSidebar({
             </div>
 
             <div className="flex items-center gap-0.5">
-              <Tooltip content="Inbox" asChild>
+              <Tooltip content={t('common.inbox')} asChild>
                 <button
                   type="button"
                   data-testid="desktop-titlebar-inbox-btn"
-                  aria-label="Open Inbox"
+                  aria-label={t('nav.openInbox')}
                   onClick={() => onSelectPrimaryView('inbox')}
                   className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
                 >
@@ -921,11 +927,11 @@ export function PageTreeSidebar({
                 </button>
               </Tooltip>
 
-              <Tooltip content="New page" shortcut="Ctrl+N" asChild>
+              <Tooltip content={t('common.newPage')} shortcut="Ctrl+N" asChild>
                 <button
                   type="button"
                   data-testid="desktop-titlebar-new-page-btn"
-                  aria-label="Create new page"
+                  aria-label={t('nav.createNewPage')}
                   onClick={() => onCreatePage(null, { section: 'private' })}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
                 >
@@ -942,20 +948,20 @@ export function PageTreeSidebar({
             {isMobile ? (
               <IconButton
                 data-testid="mobile-sidebar-close-btn"
-                aria-label="Close navigation menu"
+                aria-label={t('nav.closeNavigationMenu')}
                 onClick={() => onMobileDrawerOpenChange?.(false)}
               >
                 <X size={16} className="opacity-75" />
               </IconButton>
             ) : (
               <Tooltip
-                content={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
+                content={isFloatingPeek ? t('nav.pinSidebarOpen') : t('nav.collapseSidebar')}
                 shortcut="Ctrl+\"
                 asChild
               >
                 <IconButton
                   data-testid={isFloatingPeek ? 'sidebar-pin-btn' : 'sidebar-collapse-btn'}
-                  aria-label={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
+                  aria-label={isFloatingPeek ? t('nav.pinSidebarOpen') : t('nav.collapseSidebar')}
                   onClick={() => {
                     onToggleCollapse();
                     if (isFloatingPeek) {
@@ -972,11 +978,11 @@ export function PageTreeSidebar({
             )}
 
             <div className="flex items-center gap-0.5">
-              <Tooltip content="Inbox" asChild>
+              <Tooltip content={t('common.inbox')} asChild>
                 <IconButton
                   data-testid={isFloatingPeek ? undefined : 'sidebar-nav-inbox'}
                   active={activeView === 'inbox'}
-                  aria-label="Inbox"
+                  aria-label={t('common.inbox')}
                   onClick={() => {
                     onSelectPrimaryView('inbox');
                     closeMobileDrawerIfOpen();
@@ -1000,10 +1006,10 @@ export function PageTreeSidebar({
                 </IconButton>
               </Tooltip>
 
-              <Tooltip content="New page" asChild>
+              <Tooltip content={t('common.newPage')} asChild>
                 <IconButton
                   data-testid={isFloatingPeek ? undefined : 'sidebar-new-page-btn'}
-                  aria-label="New page"
+                  aria-label={t('common.newPage')}
                   onClick={() => {
                     onCreatePage(null, { section: 'private' });
                     closeMobileDrawerIfOpen();
@@ -1037,7 +1043,7 @@ export function PageTreeSidebar({
           >
             <span className="flex items-center gap-2">
               <Search size={14} className="shrink-0 opacity-70" />
-              <span>Search</span>
+              <span>{t('common.search')}</span>
             </span>
             {!isMobile && <Kbd>Ctrl+K</Kbd>}
           </button>
@@ -1059,7 +1065,7 @@ export function PageTreeSidebar({
               }}
             >
               <Home size={15} className="shrink-0 opacity-65" />
-              <span className="truncate">Home</span>
+              <span className="truncate">{t('nav.home')}</span>
             </button>
 
             <button
@@ -1073,7 +1079,7 @@ export function PageTreeSidebar({
               }}
             >
               <SquarePen size={14.5} className="shrink-0 opacity-65" />
-              <span className="truncate">New page</span>
+              <span className="truncate">{t('common.newPage')}</span>
             </button>
 
             <button
@@ -1089,7 +1095,7 @@ export function PageTreeSidebar({
               onClick={() => onSelectPrimaryView('graph')}
             >
               <Network size={15} className="shrink-0 opacity-65" />
-              <span className="truncate">Graph</span>
+              <span className="truncate">{t('common.graph')}</span>
             </button>
           </div>
         </div>
@@ -1097,7 +1103,7 @@ export function PageTreeSidebar({
         {/* Scrollable Sentence-Case Collapsible Sections: Recents, Favorites, Teamspaces, Shared, Private */}
         <nav
           ref={isFloatingPeek ? undefined : sidebarNavRef}
-          aria-label="Workspace pages"
+          aria-label={t('nav.workspacePages')}
           className="flex-1 overflow-y-auto px-2 py-1 space-y-3"
         >
           {/* Recents */}
@@ -1113,7 +1119,7 @@ export function PageTreeSidebar({
                   style={{ color: 'var(--yesson-text-muted)' }}
                   onClick={() => setRecentsOpen((v) => !v)}
                 >
-                  <span>Recents</span>
+                  <span>{t('nav.recents')}</span>
                 </button>
               </div>
               {recentsOpen && (
@@ -1140,7 +1146,9 @@ export function PageTreeSidebar({
                         <span className="flex h-4 w-4 shrink-0 items-center justify-center">
                           <PageIconDisplay icon={rec.icon} size="sm" />
                         </span>
-                        <span className="min-w-0 flex-1 truncate">{rec.title || 'New page'}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {rec.title || t('common.newPage')}
+                        </span>
                       </button>
                     );
                   })}
@@ -1161,7 +1169,7 @@ export function PageTreeSidebar({
                   style={{ color: 'var(--yesson-text-muted)' }}
                   onClick={() => setFavoritesOpen((v) => !v)}
                 >
-                  <span>Favorites</span>
+                  <span>{t('nav.favorites')}</span>
                 </button>
               </div>
               {favoritesOpen && (
@@ -1199,7 +1207,9 @@ export function PageTreeSidebar({
                         <span className="flex h-4 w-4 shrink-0 items-center justify-center">
                           <PageIconDisplay icon={fav.icon} size="sm" />
                         </span>
-                        <span className="min-w-0 flex-1 truncate">{fav.title || 'New page'}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {fav.title || t('common.newPage')}
+                        </span>
                       </button>
                     );
                   })}
@@ -1223,13 +1233,13 @@ export function PageTreeSidebar({
                 style={{ color: 'var(--yesson-text-muted)' }}
                 onClick={() => setTeamspacesOpen((v) => !v)}
               >
-                <span>Teamspaces</span>
+                <span>{t('common.teamspaces')}</span>
               </button>
-              <Tooltip content="New teamspace" side="top">
+              <Tooltip content={t('nav.newTeamspace')} side="top">
                 <button
                   type="button"
                   data-testid={isFloatingPeek ? undefined : 'create-teamspace-btn'}
-                  aria-label="New teamspace"
+                  aria-label={t('nav.newTeamspace')}
                   className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
                   style={{ color: 'var(--yesson-text-muted)' }}
                   onClick={openCreateTeamspaceModal}
@@ -1284,7 +1294,9 @@ export function PageTreeSidebar({
                         <span className="min-w-0 flex-1 truncate font-medium">{ts.name}</span>
                         {ts.visibility !== 'open' && (
                           <span
-                            title={`Visibility: ${ts.visibility}`}
+                            title={t('nav.visibilityVisibility', {
+                              visibility: t(`common.visibility.${ts.visibility}`),
+                            })}
                             className="shrink-0 opacity-45"
                             data-testid={
                               isFloatingPeek ? undefined : `teamspace-visibility-badge-${ts.id}`
@@ -1297,13 +1309,13 @@ export function PageTreeSidebar({
                           className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <Tooltip content={`Manage ${ts.name}`} side="top">
+                          <Tooltip content={t('nav.manageName', { name: ts.name })} side="top">
                             <button
                               type="button"
                               data-testid={
                                 isFloatingPeek ? undefined : `teamspace-menu-btn-${ts.id}`
                               }
-                              aria-label={`Manage ${ts.name}`}
+                              aria-label={t('nav.manageName', { name: ts.name })}
                               aria-haspopup="menu"
                               aria-expanded={teamspaceMenuId === ts.id}
                               aria-controls={
@@ -1318,13 +1330,13 @@ export function PageTreeSidebar({
                               <MoreHorizontal size={13} />
                             </button>
                           </Tooltip>
-                          <Tooltip content={`Add page to ${ts.name}`} side="top">
+                          <Tooltip content={t('nav.addPageToName', { name: ts.name })} side="top">
                             <button
                               type="button"
                               data-testid={
                                 isFloatingPeek ? undefined : `teamspace-add-page-${ts.id}`
                               }
-                              aria-label={`Add page to ${ts.name}`}
+                              aria-label={t('nav.addPageToName', { name: ts.name })}
                               className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
                               onClick={() =>
                                 onCreatePage(null, { section: 'teamspace', teamspaceId: ts.id })
@@ -1358,7 +1370,7 @@ export function PageTreeSidebar({
                       ) : (
                         <ChevronRight size={11} />
                       )}
-                      Archived ({archivedTeamspaces.length})
+                      {t('nav.archivedCount', { count: archivedTeamspaces.length })}
                     </button>
                     {showArchivedTeamspaces && (
                       <div className="mt-0.5 space-y-0.5 pl-2">
@@ -1378,7 +1390,7 @@ export function PageTreeSidebar({
                               style={{ borderColor: 'var(--yesson-border)' }}
                               onClick={() => onRestoreTeamspace(ts.id)}
                             >
-                              Restore
+                              {t('nav.restore')}
                             </button>
                           </div>
                         ))}
@@ -1406,7 +1418,7 @@ export function PageTreeSidebar({
                   style={{ color: 'var(--yesson-text-muted)' }}
                   onClick={() => setSharedOpen((v) => !v)}
                 >
-                  <span>Shared</span>
+                  <span>{t('nav.shared')}</span>
                 </button>
               </div>
               {sharedOpen && (
@@ -1447,13 +1459,13 @@ export function PageTreeSidebar({
                 style={{ color: 'var(--yesson-text-muted)' }}
                 onClick={() => setPrivateOpen((v) => !v)}
               >
-                <span>Private</span>
+                <span>{t('common.private')}</span>
               </button>
-              <Tooltip content="Add a private page" side="top">
+              <Tooltip content={t('nav.addAPrivatePage')} side="top">
                 <button
                   type="button"
                   data-testid={isFloatingPeek ? undefined : 'tree-new-root-page'}
-                  aria-label="Add a private page"
+                  aria-label={t('nav.addAPrivatePage')}
                   className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
                   style={{ color: 'var(--yesson-text-muted)' }}
                   onClick={() => onCreatePage(null, { section: 'private' })}
@@ -1508,21 +1520,21 @@ export function PageTreeSidebar({
           </button>
 
           <div className="flex shrink-0 items-center gap-0.5">
-            <Tooltip content="Help & shortcuts (?)" side="top">
+            <Tooltip content={t('nav.helpAndShortcuts')} side="top">
               <IconButton
                 data-testid={isFloatingPeek ? undefined : 'open-shortcuts-btn'}
-                aria-label="Help and keyboard shortcuts"
+                aria-label={t('nav.helpAndKeyboardShortcuts')}
                 onClick={onOpenShortcuts}
               >
                 <HelpCircle size={15} className="opacity-70" />
               </IconButton>
             </Tooltip>
 
-            <Tooltip content="Settings, Templates & Trash" side="top">
+            <Tooltip content={t('nav.settingsTemplatesAndTrash')} side="top">
               <IconButton
                 ref={isFloatingPeek ? peekMoreBtnRef : moreBtnRef}
                 data-testid={isFloatingPeek ? 'hover-peek-more-btn' : 'sidebar-more-btn'}
-                aria-label="Settings, Templates and Trash"
+                aria-label={t('nav.settingsTemplatesAndTrash2')}
                 aria-haspopup="menu"
                 aria-expanded={moreMenuOpen}
                 aria-controls={moreMenuOpen ? moreMenuId : undefined}
@@ -1597,7 +1609,7 @@ export function PageTreeSidebar({
             }}
           >
             <h2 id={mobileDrawerTitleId} className="sr-only">
-              Workspace navigation
+              {t('nav.workspaceNavigation')}
             </h2>
             {sidebarContent(false)}
           </aside>
@@ -1607,7 +1619,7 @@ export function PageTreeSidebar({
       {/* Docked Collapsible & Resizable Desktop Sidebar */}
       {!isMobile && (
         <aside
-          aria-label="Workspace sidebar"
+          aria-label={t('nav.workspaceSidebar')}
           data-testid="page-tree-sidebar"
           data-collapsed={sidebarCollapsed ? 'true' : 'false'}
           className={`relative shrink-0 ${sidebarCollapsed ? 'overflow-hidden' : ''}`}
@@ -1631,7 +1643,7 @@ export function PageTreeSidebar({
               role="separator"
               tabIndex={0}
               aria-orientation="vertical"
-              aria-label="Resize sidebar"
+              aria-label={t('nav.resizeSidebar')}
               aria-valuemin={220}
               aria-valuemax={420}
               aria-valuenow={Math.round(sidebarWidth)}
@@ -1699,14 +1711,14 @@ export function PageTreeSidebar({
           autoFocus={true}
           returnFocus={true}
           data-testid="workspace-switcher-popover"
-          ariaLabel="Workspaces"
+          ariaLabel={t('nav.workspaces')}
           className="w-64 p-2 space-y-2"
         >
           <div
             className="px-1.5 text-[11px] font-medium"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            Workspaces
+            {t('nav.workspaces')}
           </div>
           <div className="space-y-0.5">
             {workspaces.map((ws) => (
@@ -1747,7 +1759,7 @@ export function PageTreeSidebar({
                 data-testid="new-workspace-input"
                 value={newWorkspaceName}
                 onChange={(e) => setNewWorkspaceName(e.target.value)}
-                placeholder="Workspace name…"
+                placeholder={t('nav.workspaceName')}
                 autoFocus
                 className="w-full rounded-[6px] border bg-transparent px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
                 style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
@@ -1759,7 +1771,7 @@ export function PageTreeSidebar({
                   type="button"
                   onClick={() => setCreatingWorkspace(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   variant="primary"
@@ -1767,7 +1779,7 @@ export function PageTreeSidebar({
                   type="submit"
                   data-testid="new-workspace-submit"
                 >
-                  Create
+                  {t('nav.create')}
                 </Button>
               </div>
             </form>
@@ -1779,7 +1791,7 @@ export function PageTreeSidebar({
               onClick={() => setCreatingWorkspace(true)}
             >
               <Plus size={13} className="opacity-70" />
-              Create workspace
+              {t('nav.createWorkspace')}
             </button>
           )}
 
@@ -1798,7 +1810,7 @@ export function PageTreeSidebar({
               }}
             >
               <Settings size={13} className="opacity-70" />
-              Settings
+              {t('nav.settings')}
             </button>
             <button
               type="button"
@@ -1809,12 +1821,12 @@ export function PageTreeSidebar({
                 if (onSignOut) {
                   onSignOut();
                 } else {
-                  pushToast({ message: 'Signed out of local session.' });
+                  pushToast({ message: t('nav.signedOutOfLocalSession') });
                 }
               }}
             >
               <LogOut size={13} className="opacity-70" />
-              Log out
+              {t('nav.logOut')}
             </button>
           </div>
         </Popover>
@@ -1831,7 +1843,7 @@ export function PageTreeSidebar({
           align="end"
           sideOffset={8}
           data-testid="sidebar-more-menu"
-          ariaLabel="More workspace tools"
+          ariaLabel={t('nav.moreWorkspaceTools')}
           className="w-52"
         >
           <DropdownMenuItem
@@ -1843,7 +1855,7 @@ export function PageTreeSidebar({
               onOpenSettings();
             }}
           >
-            Settings
+            {t('nav.settings')}
           </DropdownMenuItem>
           <DropdownMenuItem
             data-testid="open-templates-btn"
@@ -1854,7 +1866,7 @@ export function PageTreeSidebar({
               onOpenTemplates();
             }}
           >
-            Templates
+            {t('nav.templates')}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -1880,7 +1892,7 @@ export function PageTreeSidebar({
               onTrashOpenChange(true);
             }}
           >
-            Trash
+            {t('nav.trash')}
           </DropdownMenuItem>
           {onOpenHostingPortal && (
             <>
@@ -1894,7 +1906,7 @@ export function PageTreeSidebar({
                   onOpenHostingPortal();
                 }}
               >
-                Hosting Portal
+                {t('nav.hostingPortal')}
               </DropdownMenuItem>
             </>
           )}
@@ -1914,7 +1926,7 @@ export function PageTreeSidebar({
           align="start"
           sideOffset={6}
           data-testid={menuPage ? `tree-menu-${menuPage.id}` : 'tree-menu'}
-          ariaLabel="Page actions"
+          ariaLabel={t('common.pageActions')}
           className="w-52"
         >
           {menuPage && (
@@ -1927,7 +1939,7 @@ export function PageTreeSidebar({
                   setMenuPageId(null);
                 }}
               >
-                Open in Side Peek
+                {t('common.openInSidePeek')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 data-testid={`tree-action-center-peek-${menuPage.id}`}
@@ -1937,7 +1949,7 @@ export function PageTreeSidebar({
                   setMenuPageId(null);
                 }}
               >
-                Open in Center Peek
+                {t('nav.openInCenterPeek')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -1948,7 +1960,9 @@ export function PageTreeSidebar({
                   setMenuPageId(null);
                 }}
               >
-                {menuPage.settings.isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+                {menuPage.settings.isFavorite
+                  ? t('nav.removeFromFavorites')
+                  : t('nav.addToFavorites')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 data-testid={`tree-action-duplicate-${menuPage.id}`}
@@ -1958,7 +1972,7 @@ export function PageTreeSidebar({
                   setMenuPageId(null);
                 }}
               >
-                Duplicate
+                {t('common.duplicate')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 data-testid={`tree-action-move-${menuPage.id}`}
@@ -1968,7 +1982,7 @@ export function PageTreeSidebar({
                   setMenuPageId(null);
                 }}
               >
-                Move to
+                {t('common.moveTo')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -1980,7 +1994,7 @@ export function PageTreeSidebar({
                   setMenuPageId(null);
                 }}
               >
-                Move to Trash
+                {t('common.moveToTrash')}
               </DropdownMenuItem>
             </>
           )}
@@ -2000,7 +2014,7 @@ export function PageTreeSidebar({
           align="start"
           sideOffset={6}
           data-testid={menuTeamspace ? `teamspace-menu-${menuTeamspace.id}` : 'teamspace-menu'}
-          ariaLabel="Teamspace actions"
+          ariaLabel={t('nav.teamspaceActions')}
           className="w-48"
         >
           {menuTeamspace && (
@@ -2010,7 +2024,7 @@ export function PageTreeSidebar({
                 icon={<Pencil size={13} />}
                 onClick={() => openEditTeamspaceModal(menuTeamspace)}
               >
-                Rename &amp; settings
+                {t('nav.renameAndSettings')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 data-testid={`teamspace-archive-${menuTeamspace.id}`}
@@ -2021,7 +2035,7 @@ export function PageTreeSidebar({
                   setTeamspaceMenuId(null);
                 }}
               >
-                Archive teamspace
+                {t('nav.archiveTeamspace')}
               </DropdownMenuItem>
             </>
           )}
@@ -2035,7 +2049,7 @@ export function PageTreeSidebar({
           onOpenChange={(open) => {
             if (!open) onOpenMoveModal(null);
           }}
-          title="Move page"
+          title={t('nav.movePage')}
           ariaLabelledBy={moveModalTitleId}
           data-testid="move-to-modal"
           className="p-4 space-y-3"
@@ -2044,9 +2058,13 @@ export function PageTreeSidebar({
             <>
               <div className="flex items-center justify-between">
                 <h3 id={moveModalTitleId} className="text-sm font-semibold">
-                  Move &ldquo;{moveSourcePage.title || 'New page'}&rdquo; to…
+                  {t('nav.moveTitleTo', { title: moveSourcePage.title || t('common.newPage') })}
                 </h3>
-                <IconButton size="sm" onClick={() => onOpenMoveModal(null)} aria-label="Close">
+                <IconButton
+                  size="sm"
+                  onClick={() => onOpenMoveModal(null)}
+                  aria-label={t('nav.close')}
+                >
                   <X size={15} />
                 </IconButton>
               </div>
@@ -2059,11 +2077,11 @@ export function PageTreeSidebar({
                 />
                 <input
                   type="text"
-                  aria-label="Search destination page"
+                  aria-label={t('nav.searchDestinationPage')}
                   data-testid="move-to-search"
                   value={moveQuery}
                   onChange={(e) => setMoveQuery(e.target.value)}
-                  placeholder="Search destination page…"
+                  placeholder={t('nav.searchDestinationPage2')}
                   autoFocus
                   className="w-full rounded-[6px] border bg-transparent py-1.5 pl-8 pr-3 text-xs outline-none focus:border-[#2383e2]"
                   style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
@@ -2085,7 +2103,7 @@ export function PageTreeSidebar({
                   }}
                 >
                   <Home size={13} className="opacity-65" />
-                  <span className="font-medium">Private (Workspace Root)</span>
+                  <span className="font-medium">{t('nav.privateWorkspaceRoot')}</span>
                 </button>
                 {workspaceTeamspaces.map((ts) => (
                   <button
@@ -2104,7 +2122,9 @@ export function PageTreeSidebar({
                     }}
                   >
                     <span>{ts.icon}</span>
-                    <span className="font-medium truncate">Teamspace: {ts.name}</span>
+                    <span className="font-medium truncate">
+                      {t('nav.teamspaceName', { name: ts.name })}
+                    </span>
                   </button>
                 ))}
                 {moveCandidates.map((cand) => (
@@ -2124,7 +2144,7 @@ export function PageTreeSidebar({
                     }}
                   >
                     <PageIconDisplay icon={cand.icon} size="sm" />
-                    <span className="truncate">{cand.title || 'New page'}</span>
+                    <span className="truncate">{cand.title || t('common.newPage')}</span>
                   </button>
                 ))}
               </div>
@@ -2155,7 +2175,7 @@ export function PageTreeSidebar({
               onClick={(e) => e.stopPropagation()}
             >
               <h2 id={trashTitleId} className="sr-only">
-                Trash
+                {t('nav.trash')}
               </h2>
               {/* Search Header */}
               <div
@@ -2176,11 +2196,11 @@ export function PageTreeSidebar({
                   />
                   <input
                     type="text"
-                    aria-label="Search pages in Trash"
+                    aria-label={t('nav.searchPagesInTrash')}
                     data-testid="trash-search-input"
                     value={trashQuery}
                     onChange={(e) => setTrashQuery(e.target.value)}
-                    placeholder="Search pages in Trash"
+                    placeholder={t('nav.searchPagesInTrash')}
                     autoFocus
                     className="w-full bg-transparent py-1 pl-7 pr-2.5 text-xs outline-none"
                   />
@@ -2189,7 +2209,7 @@ export function PageTreeSidebar({
                   size="sm"
                   data-testid="close-trash-modal"
                   onClick={() => onTrashOpenChange(false)}
-                  aria-label="Close Trash"
+                  aria-label={t('nav.closeTrash')}
                 >
                   <X size={14} />
                 </IconButton>
@@ -2205,13 +2225,13 @@ export function PageTreeSidebar({
                 }}
               >
                 <Select
-                  ariaLabel="Last edited by"
+                  ariaLabel={t('nav.lastEditedBy')}
                   data-testid="trash-filter-edited-by"
                   value={trashEditedBy}
                   onValueChange={setTrashEditedBy}
                   className="h-6 rounded-full px-2 text-[11px]"
                   options={[
-                    { value: '', label: 'Last edited by' },
+                    { value: '', label: t('nav.lastEditedBy') },
                     ...trashAuthors.map((author) => ({
                       value: author,
                       label: author,
@@ -2219,26 +2239,26 @@ export function PageTreeSidebar({
                   ]}
                 />
                 <Select
-                  ariaLabel="In location"
+                  ariaLabel={t('nav.inLocation')}
                   data-testid="trash-filter-in"
                   value={trashInFilter}
                   onValueChange={setTrashInFilter}
                   className="h-6 rounded-full px-2 text-[11px]"
                   options={[
-                    { value: '', label: 'In' },
-                    { value: 'private', label: 'Private' },
-                    { value: 'teamspace', label: 'Teamspaces' },
-                    { value: 'shared', label: 'Shared' },
+                    { value: '', label: t('nav.in') },
+                    { value: 'private', label: t('common.private') },
+                    { value: 'teamspace', label: t('common.teamspaces') },
+                    { value: 'shared', label: t('nav.shared') },
                   ]}
                 />
                 <Select
-                  ariaLabel="Teamspaces"
+                  ariaLabel={t('common.teamspaces')}
                   data-testid="trash-filter-teamspace"
                   value={trashTeamspaceFilter}
                   onValueChange={setTrashTeamspaceFilter}
                   className="h-6 rounded-full px-2 text-[11px]"
                   options={[
-                    { value: '', label: 'Teamspaces' },
+                    { value: '', label: t('common.teamspaces') },
                     ...workspaceTeamspaces.map((ts) => ({
                       value: ts.id,
                       label: `${ts.icon} ${ts.name}`,
@@ -2254,7 +2274,9 @@ export function PageTreeSidebar({
                     className="py-10 text-center text-xs"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    {trashedPages.length === 0 ? 'Trash is empty.' : 'No matching pages in Trash.'}
+                    {trashedPages.length === 0
+                      ? t('nav.trashIsEmpty')
+                      : t('nav.noMatchingPagesInTrash')}
                   </p>
                 ) : (
                   filteredTrash.map((item) => (
@@ -2266,33 +2288,35 @@ export function PageTreeSidebar({
                       <div className="flex items-center gap-2 min-w-0 flex-1">
                         <PageIconDisplay icon={item.icon} size="sm" />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate font-medium">{item.title || 'New page'}</div>
+                          <div className="truncate font-medium">
+                            {item.title || t('common.newPage')}
+                          </div>
                           {item.teamspaceId && (
                             <div
                               className="truncate text-[10px]"
                               style={{ color: 'var(--yesson-text-muted)' }}
                             >
                               {workspaceTeamspaces.find((t) => t.id === item.teamspaceId)?.name ??
-                                'Teamspace'}
+                                t('common.teamspace')}
                             </div>
                           )}
                         </div>
                       </div>
                       <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                        <Tooltip content="Restore" side="top">
+                        <Tooltip content={t('nav.restore')} side="top">
                           <IconButton
                             size="sm"
-                            aria-label="Restore"
+                            aria-label={t('nav.restore')}
                             data-testid={`trash-restore-${item.id}`}
                             onClick={() => onRestorePage(item.id)}
                           >
                             <RotateCcw size={13} />
                           </IconButton>
                         </Tooltip>
-                        <Tooltip content="Delete permanently" side="top">
+                        <Tooltip content={t('nav.deletePermanently')} side="top">
                           <IconButton
                             size="sm"
-                            aria-label="Delete permanently"
+                            aria-label={t('nav.deletePermanently')}
                             data-testid={`trash-delete-permanent-${item.id}`}
                             style={{ color: 'var(--yesson-danger)' }}
                             onClick={() => onPermanentDeletePage(item.id)}
@@ -2316,7 +2340,7 @@ export function PageTreeSidebar({
                   color: 'var(--yesson-text-muted)',
                 }}
               >
-                Pages in Trash for over 30 days will be automatically deleted.
+                {t('nav.pagesInTrashForOver30')}
               </div>
             </div>
           </PortalParentContext.Provider>,
@@ -2328,7 +2352,7 @@ export function PageTreeSidebar({
         <Dialog
           open={true}
           onOpenChange={onTeamspaceModalOpenChange}
-          title={editingTeamspaceId ? 'Edit teamspace' : 'Create teamspace'}
+          title={editingTeamspaceId ? t('nav.editTeamspace') : t('nav.createTeamspace')}
           ariaLabelledBy={teamspaceModalTitleId}
           data-testid="teamspace-modal"
           className="p-4"
@@ -2336,13 +2360,13 @@ export function PageTreeSidebar({
           <form onSubmit={handleSubmitTeamspace} className="space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <h3 id={teamspaceModalTitleId} className="text-sm font-semibold">
-                {editingTeamspaceId ? 'Teamspace Settings' : 'Create a Teamspace'}
+                {editingTeamspaceId ? t('nav.teamspaceSettings') : t('nav.createATeamspace')}
               </h3>
               <IconButton
                 size="sm"
                 data-testid="close-teamspace-modal"
                 onClick={() => onTeamspaceModalOpenChange(false)}
-                aria-label="Close"
+                aria-label={t('nav.close')}
               >
                 <X size={15} />
               </IconButton>
@@ -2354,12 +2378,12 @@ export function PageTreeSidebar({
                 className="block text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Icon &amp; Name
+                {t('nav.iconAndName')}
               </label>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
-                  aria-label="Teamspace icon"
+                  aria-label={t('nav.teamspaceIcon')}
                   data-testid="teamspace-icon-input"
                   value={tsIcon}
                   onChange={(e) => setTsIcon(e.target.value)}
@@ -2373,7 +2397,7 @@ export function PageTreeSidebar({
                   data-testid="teamspace-name-input"
                   value={tsName}
                   onChange={(e) => setTsName(e.target.value)}
-                  placeholder="e.g. Engineering, Design, Operations…"
+                  placeholder={t('nav.eGEngineeringDesignOperations')}
                   autoFocus
                   required
                   className="flex-1 rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[var(--yesson-accent)]"
@@ -2385,7 +2409,7 @@ export function PageTreeSidebar({
                   <button
                     key={emoji}
                     type="button"
-                    aria-label={`Choose icon ${emoji}`}
+                    aria-label={t('nav.chooseIconEmoji', { emoji })}
                     className={`rounded px-1.5 py-0.5 text-xs yesson-hover cursor-pointer ${
                       tsIcon === emoji
                         ? 'ring-1 ring-[var(--yesson-accent)] bg-[var(--yesson-accent-subtle)]'
@@ -2405,7 +2429,7 @@ export function PageTreeSidebar({
                 className="block text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Description
+                {t('nav.description')}
               </label>
               <input
                 id={`${sidebarId}-ts-desc`}
@@ -2413,7 +2437,7 @@ export function PageTreeSidebar({
                 data-testid="teamspace-description-input"
                 value={tsDescription}
                 onChange={(e) => setTsDescription(e.target.value)}
-                placeholder="What is this teamspace for?"
+                placeholder={t('nav.whatIsThisTeamspaceFor')}
                 className="w-full rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
                 style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
               />
@@ -2424,7 +2448,7 @@ export function PageTreeSidebar({
                 className="block text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Visibility
+                {t('nav.visibility')}
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['open', 'closed', 'private'] as const).map((vis) => (
@@ -2432,7 +2456,7 @@ export function PageTreeSidebar({
                     key={vis}
                     type="button"
                     data-testid={`teamspace-visibility-${vis}`}
-                    className={`rounded-[6px] border px-2 py-1.5 text-left capitalize cursor-pointer ${
+                    className={`rounded-[6px] border px-2 py-1.5 text-left cursor-pointer ${
                       tsVisibility === vis
                         ? 'border-[#2383e2] bg-[#2383e2]/12 font-semibold'
                         : 'yesson-hover'
@@ -2442,16 +2466,16 @@ export function PageTreeSidebar({
                     }}
                     onClick={() => setTsVisibility(vis)}
                   >
-                    <div>{vis}</div>
+                    <div className="first-letter:uppercase">{t(`common.visibility.${vis}`)}</div>
                     <div
                       className="text-[10px] font-normal"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
                       {vis === 'open'
-                        ? 'Anyone can join'
+                        ? t('nav.anyoneCanJoin')
                         : vis === 'closed'
-                          ? 'Visible, invite only'
-                          : 'Hidden, invite only'}
+                          ? t('nav.visibleInviteOnly')
+                          : t('nav.hiddenInviteOnly')}
                     </div>
                   </button>
                 ))}
@@ -2465,13 +2489,13 @@ export function PageTreeSidebar({
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
                 <div>
-                  <div className="font-medium text-[11.5px]">Default for new members</div>
+                  <div className="font-medium text-[11.5px]">{t('nav.defaultForNewMembers')}</div>
                   <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Auto-join new workspace members into this teamspace.
+                    {t('nav.autoJoinNewWorkspaceMembersInto')}
                   </div>
                 </div>
                 <Checkbox
-                  ariaLabel="Default for new members"
+                  ariaLabel={t('nav.defaultForNewMembers')}
                   data-testid="teamspace-default-checkbox"
                   checked={tsIsDefault}
                   onCheckedChange={setTsIsDefault}
@@ -2486,10 +2510,10 @@ export function PageTreeSidebar({
                 type="button"
                 onClick={() => onTeamspaceModalOpenChange(false)}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button variant="primary" size="sm" type="submit" data-testid="teamspace-submit-btn">
-                {editingTeamspaceId ? 'Save changes' : 'Create teamspace'}
+                {editingTeamspaceId ? t('nav.saveChanges') : t('nav.createTeamspace')}
               </Button>
             </div>
           </form>

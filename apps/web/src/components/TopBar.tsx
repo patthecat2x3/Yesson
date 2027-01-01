@@ -155,14 +155,14 @@ export function TopBar({
 
   const viewTitle =
     activeView === 'new_tab'
-      ? 'New tab'
+      ? t('common.newTab')
       : activeView === 'home'
-        ? 'Home'
+        ? t('nav.home')
         : activeView === 'inbox'
-          ? 'Inbox'
+          ? t('common.inbox')
           : activeView === 'graph'
-            ? 'Graph'
-            : activePageTitle || 'New page';
+            ? t('common.graph')
+            : activePageTitle || t('common.newPage');
 
   return (
     <header
@@ -184,10 +184,10 @@ export function TopBar({
         }`}
       >
         {isMobile ? (
-          <Tooltip content="Open menu" side="bottom" asChild>
+          <Tooltip content={t('topbar.openMenu')} side="bottom" asChild>
             <IconButton
               data-testid="mobile-sidebar-open-btn"
-              aria-label="Open navigation menu"
+              aria-label={t('topbar.openNavigationMenu')}
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenMobileSidebar?.();
@@ -199,10 +199,10 @@ export function TopBar({
         ) : (
           sidebarCollapsed &&
           !isDesktopShell && (
-            <Tooltip content="Open sidebar" shortcut="Ctrl+\" asChild>
+            <Tooltip content={t('topbar.openSidebar')} shortcut="Ctrl+\" asChild>
               <IconButton
                 data-testid="sidebar-open-btn"
-                aria-label="Open sidebar"
+                aria-label={t('topbar.openSidebar')}
                 onMouseEnter={() => onHoverSidebarTrigger(true)}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -217,20 +217,25 @@ export function TopBar({
 
         {!isDesktopShell && (
           <div className="mr-0.5 hidden sm:flex shrink-0 items-center gap-0.5">
-            <Tooltip content="Back" shortcut="Ctrl+[" disabled={!canGoBack} asChild>
+            <Tooltip content={t('topbar.back')} shortcut="Ctrl+[" disabled={!canGoBack} asChild>
               <IconButton
                 data-testid="nav-back-btn"
-                aria-label="Go back"
+                aria-label={t('topbar.goBack')}
                 disabled={!canGoBack}
                 onClick={onGoBack}
               >
                 <ArrowLeft size={14} />
               </IconButton>
             </Tooltip>
-            <Tooltip content="Forward" shortcut="Ctrl+]" disabled={!canGoForward} asChild>
+            <Tooltip
+              content={t('topbar.forward')}
+              shortcut="Ctrl+]"
+              disabled={!canGoForward}
+              asChild
+            >
               <IconButton
                 data-testid="nav-forward-btn"
-                aria-label="Go forward"
+                aria-label={t('topbar.goForward')}
                 disabled={!canGoForward}
                 onClick={onGoForward}
               >
@@ -243,7 +248,7 @@ export function TopBar({
         {activeView === 'page' ? (
           <div className="flex min-w-0 items-center gap-1 overflow-hidden">
             <nav
-              aria-label="Breadcrumb"
+              aria-label={t('topbar.breadcrumb')}
               data-testid="topbar-breadcrumbs"
               className="flex min-w-0 items-center gap-0.5 text-[13.5px] overflow-hidden"
             >
@@ -271,7 +276,7 @@ export function TopBar({
                       onClick={() => onNavigateBreadcrumb(item.id)}
                     >
                       {item.icon && <span className="shrink-0 text-xs">{item.icon}</span>}
-                      <span className="truncate">{item.title || 'New page'}</span>
+                      <span className="truncate">{item.title || t('common.newPage')}</span>
                     </button>
                   </div>
                 );
@@ -280,12 +285,12 @@ export function TopBar({
               {overflow.length > 0 && (
                 <div className="flex shrink-0 items-center gap-0.5">
                   <span className="px-0.5 opacity-35">/</span>
-                  <Tooltip content="Show hidden ancestor pages" side="bottom" asChild>
+                  <Tooltip content={t('topbar.showHiddenAncestorPages')} side="bottom" asChild>
                     <button
                       ref={overflowTriggerRef}
                       type="button"
                       data-testid="breadcrumb-overflow-trigger"
-                      aria-label="Show hidden ancestor pages"
+                      aria-label={t('topbar.showHiddenAncestorPages')}
                       aria-haspopup="dialog"
                       aria-expanded={overflowOpen}
                       aria-controls={overflowOpen ? overflowMenuId : undefined}
@@ -307,7 +312,7 @@ export function TopBar({
                       autoFocus={true}
                       returnFocus={true}
                       data-testid="breadcrumb-overflow-menu"
-                      ariaLabel="Parent pages"
+                      ariaLabel={t('topbar.parentPages')}
                       className="w-56 p-1"
                     >
                       {overflow.map((seg) => (
@@ -322,7 +327,7 @@ export function TopBar({
                           }}
                         >
                           {seg.icon && <span className="shrink-0 text-xs">{seg.icon}</span>}
-                          <span className="truncate">{seg.title || 'New page'}</span>
+                          <span className="truncate">{seg.title || t('common.newPage')}</span>
                         </button>
                       ))}
                     </Popover>
@@ -353,7 +358,7 @@ export function TopBar({
                       onClick={() => onNavigateBreadcrumb(item.id)}
                     >
                       {item.icon && <span className="shrink-0 text-xs">{item.icon}</span>}
-                      <span className="truncate">{item.title || 'New page'}</span>
+                      <span className="truncate">{item.title || t('common.newPage')}</span>
                     </button>
                   </div>
                 );
@@ -361,7 +366,7 @@ export function TopBar({
             </nav>
 
             {isLocked && (
-              <Tooltip content="Page is locked. Click to unlock" side="bottom" asChild>
+              <Tooltip content={t('topbar.pageIsLockedClickToUnlock')} side="bottom" asChild>
                 <button
                   type="button"
                   data-testid="page-locked-badge"
@@ -373,7 +378,7 @@ export function TopBar({
                   }}
                 >
                   <Lock size={11.5} />
-                  <span>Locked</span>
+                  <span>{t('common.locked')}</span>
                 </button>
               </Tooltip>
             )}
@@ -401,8 +406,8 @@ export function TopBar({
               }}
             >
               <HardDrive size={12} className="shrink-0 opacity-75" aria-hidden="true" />
-              <span className="hidden md:inline">Local-Only (Not Syncing)</span>
-              <span className="md:hidden">Local</span>
+              <span className="hidden md:inline">{t('topbar.localOnlyNotSyncing')}</span>
+              <span className="md:hidden">{t('common.local')}</span>
               {onConnectServer && (
                 <button
                   type="button"
@@ -411,7 +416,7 @@ export function TopBar({
                   className="ml-0.5 inline-flex h-5 items-center rounded-[5px] px-1.5 text-[11.5px] font-medium yesson-hover cursor-pointer transition-colors"
                   style={{ color: 'var(--yesson-accent)' }}
                 >
-                  Connect
+                  {t('common.connect')}
                 </button>
               )}
             </div>
@@ -422,8 +427,8 @@ export function TopBar({
               <Tooltip
                 content={
                   offlineSyncState === 'offline'
-                    ? 'Offline — page edits are saved locally and will sync on reconnect'
-                    : 'Syncing offline changes…'
+                    ? t('topbar.offlinePageEditsAreSavedLocally')
+                    : t('topbar.syncingOfflineChanges')
                 }
                 side="bottom"
                 asChild
@@ -454,12 +459,12 @@ export function TopBar({
                   {offlineSyncState === 'offline' ? (
                     <>
                       <WifiOff size={12} className="shrink-0" />
-                      <span>Offline</span>
+                      <span>{t('topbar.offline')}</span>
                     </>
                   ) : (
                     <>
                       <RefreshCw size={12} className="shrink-0 animate-spin" />
-                      <span>Syncing…</span>
+                      <span>{t('topbar.syncing')}</span>
                     </>
                   )}
                 </button>
@@ -474,7 +479,7 @@ export function TopBar({
                   align="end"
                   sideOffset={6}
                   data-testid="topbar-offline-popover"
-                  ariaLabel="Offline sync status"
+                  ariaLabel={t('topbar.offlineSyncStatus')}
                   className="w-[272px] p-3 text-xs"
                 >
                   <div className="flex items-center gap-2 font-medium">
@@ -492,7 +497,9 @@ export function TopBar({
                       />
                     )}
                     <span>
-                      {offlineSyncState === 'offline' ? 'Working offline' : 'Syncing local changes'}
+                      {offlineSyncState === 'offline'
+                        ? t('topbar.workingOffline')
+                        : t('topbar.syncingLocalChanges')}
                     </span>
                   </div>
                   <p
@@ -500,8 +507,8 @@ export function TopBar({
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
                     {offlineSyncState === 'offline'
-                      ? 'Page edits are saved locally in IndexedDB and merge conflict-free when you reconnect.'
-                      : 'Reconnecting and merging queued local edits automatically.'}
+                      ? t('topbar.pageEditsAreSavedLocallyIn')
+                      : t('topbar.reconnectingAndMergingQueuedLocalEdits')}
                   </p>
                   <div
                     className="mt-2.5 flex items-center justify-between border-t pt-2 text-[11px]"
@@ -512,15 +519,14 @@ export function TopBar({
                   >
                     <span className="inline-flex items-center gap-1">
                       <CloudDownload size={12} />
-                      {pinnedOfflineCount} pinned offline
+                      {t('topbar.pinnedOfflineCountPinnedOffline', { pinnedOfflineCount })}
                     </span>
                     {pendingOfflineEdits > 0 && (
                       <span
                         className="font-medium"
                         style={{ color: 'var(--yesson-status-warn-fg)' }}
                       >
-                        {pendingOfflineEdits} local {pendingOfflineEdits === 1 ? 'edit' : 'edits'}{' '}
-                        queued
+                        {t('topbar.countLocalCount', { count: pendingOfflineEdits })}
                       </span>
                     )}
                   </div>
@@ -541,7 +547,7 @@ export function TopBar({
               )}
 
               {suggestingMode && onToggleSuggestingMode && (
-                <Tooltip content="Exit Suggesting mode" side="bottom" asChild>
+                <Tooltip content={t('topbar.exitSuggestingMode')} side="bottom" asChild>
                   <button
                     type="button"
                     data-testid="topbar-suggesting-toggle"
@@ -554,7 +560,7 @@ export function TopBar({
                     }}
                   >
                     <FileDiff size={12.5} />
-                    <span>Suggesting</span>
+                    <span>{t('topbar.suggesting')}</span>
                   </button>
                 </Tooltip>
               )}

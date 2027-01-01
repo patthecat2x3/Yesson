@@ -21,7 +21,7 @@ export function PublicPagesSettingsPanel({
   onOpenPublicSlug,
   onUnpublishPage,
 }: PublicPagesSettingsPanelProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const wsPublished = publishedPages.filter(
     (p) => p.workspace_id === workspaceId && p.is_published,
@@ -38,7 +38,7 @@ export function PublicPagesSettingsPanel({
   return (
     <section data-testid="settings-public-pages-panel" className="space-y-3">
       <p style={{ color: 'var(--yesson-text-muted)' }}>
-        Review and manage every page published to the public web from this workspace.
+        {t('settings.reviewAndManageEveryPagePublished')}
       </p>
 
       {sharingDisabled && (
@@ -53,8 +53,8 @@ export function PublicPagesSettingsPanel({
         >
           <ShieldAlert size={15} className="mt-0.5 shrink-0" />
           <div>
-            <strong>Disable public page sharing</strong> is active. Existing public links are
-            immediately inaccessible until an owner disables this security toggle.
+            <strong>{t('settings.disablePublicPageSharing')}</strong>{' '}
+            {t('settings.isActiveExistingPublicLinksAre')}
           </div>
         </div>
       )}
@@ -68,8 +68,8 @@ export function PublicPagesSettingsPanel({
             color: 'var(--yesson-text-muted)',
           }}
         >
-          No pages are currently published. Open <strong>Share → Publish</strong> on any page to
-          publish it to the web.
+          {t('settings.noPagesAreCurrentlyPublishedOpen')}{' '}
+          <strong>{t('settings.sharePublish')}</strong> {t('settings.onAnyPageToPublishIt')}
         </div>
       ) : (
         <div
@@ -85,7 +85,7 @@ export function PublicPagesSettingsPanel({
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-1.5 font-medium text-[13px] truncate">
                   <Globe size={13} className="shrink-0 opacity-70" />
-                  <span className="truncate">{item.page_title || 'Untitled'}</span>
+                  <span className="truncate">{item.page_title || t('common.untitled')}</span>
                 </div>
                 <div
                   className="flex flex-wrap items-center gap-2 text-[11px]"
@@ -93,17 +93,23 @@ export function PublicPagesSettingsPanel({
                 >
                   <span className="font-mono">/public/{item.slug}</span>
                   <span>·</span>
-                  <span>{item.allow_search_indexing ? 'Indexed' : 'No-index'}</span>
+                  <span>
+                    {item.allow_search_indexing ? t('settings.indexed') : t('settings.noIndex')}
+                  </span>
                   {item.allow_duplicate_as_template && (
                     <>
                       <span>·</span>
-                      <span>Template copy enabled</span>
+                      <span>{t('settings.templateCopyEnabled')}</span>
                     </>
                   )}
                   {item.expires_at && (
                     <>
                       <span>·</span>
-                      <span>Expires {formatMediumDate(item.expires_at, formatPrefs)}</span>
+                      <span>
+                        {t('settings.expiresExpiresAt', {
+                          expires_at: formatMediumDate(item.expires_at, formatPrefs),
+                        })}
+                      </span>
                     </>
                   )}
                 </div>
@@ -116,7 +122,7 @@ export function PublicPagesSettingsPanel({
                   disabled={sharingDisabled}
                 >
                   <Copy size={12} className="mr-1" />
-                  {copiedSlug === item.slug ? 'Copied' : 'Copy'}
+                  {copiedSlug === item.slug ? t('common.copied') : t('common.copy')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -124,7 +130,7 @@ export function PublicPagesSettingsPanel({
                   disabled={sharingDisabled}
                 >
                   <ExternalLink size={12} className="mr-1" />
-                  Open
+                  {t('settings.open')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -132,7 +138,7 @@ export function PublicPagesSettingsPanel({
                   onClick={() => onUnpublishPage(item.block_id)}
                 >
                   <Trash2 size={12} className="mr-1" />
-                  Unpublish
+                  {t('common.unpublish')}
                 </Button>
               </div>
             </div>

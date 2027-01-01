@@ -56,7 +56,6 @@ import {
   type ClientCollection,
   type ClientCollectionView,
   type ClientPropertyDef,
-  FILTER_OPERATOR_LABELS,
   getOperatorsForPropertyType,
   getSelectOptions,
   isAndFilter,
@@ -64,6 +63,8 @@ import {
   isOrFilter,
 } from './types';
 import { ViewSettingsPopover, type ViewSettingsPane } from './ViewSettingsPopover';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../lib/i18n/types';
 
 function countFilterRules(filter: DatabaseFilter | null): number {
   if (!filter) return 0;
@@ -137,19 +138,19 @@ function getViewIcon(type: CollectionViewType) {
   }
 }
 
-const ADD_VIEW_GRID: Array<{ type: CollectionViewType; label: string }> = [
-  { type: 'table', label: 'Table' },
-  { type: 'board', label: 'Board' },
-  { type: 'gallery', label: 'Gallery' },
-  { type: 'list', label: 'List' },
-  { type: 'chart', label: 'Chart' },
-  { type: 'dashboard', label: 'Dashboard' },
-  { type: 'timeline', label: 'Timeline' },
-  { type: 'feed', label: 'Feed' },
-  { type: 'map', label: 'Map' },
-  { type: 'calendar', label: 'Calendar' },
-  { type: 'form', label: 'Form' },
-  { type: 'custom', label: 'Custom' },
+const ADD_VIEW_GRID: Array<{ type: CollectionViewType; label: MessageKey }> = [
+  { type: 'table', label: 'databases.table' },
+  { type: 'board', label: 'databases.board' },
+  { type: 'gallery', label: 'databases.gallery' },
+  { type: 'list', label: 'databases.list' },
+  { type: 'chart', label: 'databases.chart' },
+  { type: 'dashboard', label: 'databases.dashboard' },
+  { type: 'timeline', label: 'databases.timeline' },
+  { type: 'feed', label: 'databases.feed' },
+  { type: 'map', label: 'databases.map' },
+  { type: 'calendar', label: 'databases.calendar' },
+  { type: 'form', label: 'databases.form' },
+  { type: 'custom', label: 'common.custom' },
 ];
 
 export interface DatabaseToolbarProps {
@@ -256,6 +257,7 @@ export function DatabaseToolbar({
   exportDisabled = false,
   isOffline = false,
 }: DatabaseToolbarProps) {
+  const { t } = useI18n();
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const viewTabsScrollRef = useRef<HTMLDivElement | null>(null);
   const overflowBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -411,7 +413,7 @@ export function DatabaseToolbar({
 
   const formatConditionSummary = (cond: FilterCondition): string => {
     const prop = collection.properties.find((p) => p.id === cond.property_id);
-    const opLabel = FILTER_OPERATOR_LABELS[cond.operator] ?? cond.operator;
+    const opLabel = t(`databases.operator.${cond.operator}`);
     if (
       cond.operator === 'is_empty' ||
       cond.operator === 'is_not_empty' ||
@@ -422,7 +424,7 @@ export function DatabaseToolbar({
       cond.operator === 'next_week' ||
       cond.operator === 'this_month'
     ) {
-      return `${prop?.name ?? 'Property'}: ${opLabel}`;
+      return `${prop?.name ?? t('common.property')}: ${opLabel}`;
     }
     let valLabel = '';
     if (
@@ -432,13 +434,13 @@ export function DatabaseToolbar({
       const opt = getSelectOptions(prop).find((o) => o.id === cond.value || o.name === cond.value);
       valLabel = opt?.name ?? String(cond.value ?? '');
     } else if (typeof cond.value === 'boolean') {
-      valLabel = cond.value ? 'Checked' : 'Unchecked';
+      valLabel = cond.value ? t('databases.checked') : t('databases.unchecked');
     } else {
       valLabel = String(cond.value ?? '');
     }
     return valLabel
-      ? `${prop?.name ?? 'Property'}: ${valLabel}`
-      : `${prop?.name ?? 'Property'} ${opLabel}`;
+      ? `${prop?.name ?? t('common.property')}: ${valLabel}`
+      : `${prop?.name ?? t('common.property')} ${opLabel}`;
   };
 
   const menuTargetView = viewMenuTargetId
@@ -452,12 +454,12 @@ export function DatabaseToolbar({
         {collection.icon && <span className="text-base">{collection.icon}</span>}
         {onRenameCollection ? (
           <input
-            aria-label="Database title"
+            aria-label={t('databases.databaseTitle')}
             data-testid="database-title-input"
             value={collection.title}
             disabled={collection.isLocked}
             onChange={(e) => onRenameCollection(e.target.value)}
-            placeholder="Untitled Database"
+            placeholder={t('databases.untitledDatabase')}
             className={`min-w-0 flex-1 bg-transparent font-semibold focus:outline-none ${
               mode === 'full-page' ? 'text-2xl tracking-tight' : 'text-[16px]'
             }`}
@@ -476,7 +478,7 @@ export function DatabaseToolbar({
                 }}
               >
                 <Link2 className="h-2.5 w-2.5" />
-                Linked
+                {t('databases.linked')}
               </span>
             )}
           </div>
@@ -491,7 +493,7 @@ export function DatabaseToolbar({
             }}
           >
             <Lock className="h-3 w-3" />
-            Locked
+            {t('common.locked')}
           </span>
         )}
       </div>
@@ -564,7 +566,7 @@ export function DatabaseToolbar({
                     style={{ color: 'var(--yesson-accent)' }}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Add view
+                    {t('databases.addView')}
                   </button>
                 </div>
               </Popover>
@@ -608,7 +610,7 @@ export function DatabaseToolbar({
                       {isRenaming ? (
                         <input
                           autoFocus
-                          aria-label="Rename view"
+                          aria-label={t('databases.renameView')}
                           value={renameDraft}
                           onChange={(e) => setRenameDraft(e.target.value)}
                           onBlur={() => {
@@ -655,7 +657,7 @@ export function DatabaseToolbar({
                         <button
                           type="button"
                           data-testid="db-view-tab-menu-btn"
-                          aria-label="View options"
+                          aria-label={t('databases.viewOptions')}
                           onClick={(e) => {
                             e.stopPropagation();
                             setViewMenuTargetId((prev) => (prev === v.id ? null : v.id));
@@ -673,17 +675,17 @@ export function DatabaseToolbar({
 
               {tabsOverflowing && (
                 <>
-                  <Tooltip content="All views" side="bottom">
+                  <Tooltip content={t('databases.allViews')} side="bottom">
                     <button
                       ref={overflowBtnRef}
                       type="button"
                       data-testid="db-view-tabs-overflow-btn"
-                      aria-label={`${overflowViews.length} more views`}
+                      aria-label={t('databases.countMoreViews', { count: overflowViews.length })}
                       onClick={() => setOverflowPopoverOpen((v) => !v)}
                       className="mb-0.5 flex h-6 items-center gap-1 rounded-[5px] px-1.5 text-[11px] font-medium yesson-hover cursor-pointer shrink-0 whitespace-nowrap"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      <span>{overflowViews.length} more</span>
+                      <span>{t('databases.countMore', { count: overflowViews.length })}</span>
                       <ChevronDown className="h-3 w-3" />
                     </button>
                   </Tooltip>
@@ -694,7 +696,7 @@ export function DatabaseToolbar({
                     side="bottom"
                     align="end"
                     data-testid="db-view-overflow-popover"
-                    ariaLabel="All database views"
+                    ariaLabel={t('databases.allDatabaseViews')}
                     className="w-[210px] p-1"
                   >
                     <div className="space-y-0.5">
@@ -725,7 +727,11 @@ export function DatabaseToolbar({
 
               {/* Hover-revealed + Add View button pinned outside tab strip so it never clips/overlaps */}
               <Tooltip
-                content={isOffline ? 'Adding views requires an online connection' : 'Add a view'}
+                content={
+                  isOffline
+                    ? t('databases.addingViewsRequiresAnOnlineConnection')
+                    : t('databases.addAView')
+                }
                 side="bottom"
               >
                 <button
@@ -733,7 +739,7 @@ export function DatabaseToolbar({
                   type="button"
                   data-testid="db-add-view-btn"
                   disabled={collection.isLocked || isOffline}
-                  aria-label="Add view"
+                  aria-label={t('databases.addView')}
                   onClick={() => setAddViewOpen((v) => !v)}
                   className={`mb-0.5 ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-opacity yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-35 ${
                     addViewOpen
@@ -766,7 +772,7 @@ export function DatabaseToolbar({
                   setViewMenuTargetId(null);
                 }}
               >
-                Rename
+                {t('databases.rename')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 icon={<Settings2 className="h-3.5 w-3.5" />}
@@ -776,7 +782,7 @@ export function DatabaseToolbar({
                   setSettingsOpen(true);
                 }}
               >
-                Edit view
+                {t('databases.editView')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 data-testid="db-view-duplicate-btn"
@@ -786,7 +792,7 @@ export function DatabaseToolbar({
                   setViewMenuTargetId(null);
                 }}
               >
-                Duplicate
+                {t('common.duplicate')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 icon={<Link2 className="h-3.5 w-3.5" />}
@@ -795,7 +801,7 @@ export function DatabaseToolbar({
                   setViewMenuTargetId(null);
                 }}
               >
-                Copy link to view
+                {t('databases.copyLinkToView')}
               </DropdownMenuItem>
               {views.length > 1 && (
                 <>
@@ -809,7 +815,7 @@ export function DatabaseToolbar({
                       setViewMenuTargetId(null);
                     }}
                   >
-                    Delete
+                    {t('databases.delete')}
                   </DropdownMenuItem>
                 </>
               )}
@@ -824,14 +830,14 @@ export function DatabaseToolbar({
             side="bottom"
             align="start"
             data-testid="db-add-view-popover"
-            ariaLabel="Add view"
+            ariaLabel={t('databases.addView')}
             className="w-[min(348px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-2.5"
           >
             <div
               className="mb-2 text-[11px] font-semibold"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Add view
+              {t('databases.addView')}
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
               {ADD_VIEW_GRID.map((item) => (
@@ -840,7 +846,7 @@ export function DatabaseToolbar({
                   type="button"
                   data-testid={`db-create-view-${item.type}`}
                   onClick={() => {
-                    onCreateView(item.type, item.label);
+                    onCreateView(item.type, t(item.label));
                     setAddViewOpen(false);
                   }}
                   className="flex flex-col items-center justify-center gap-1 rounded-[8px] border px-2 py-2.5 text-[11px] font-medium transition-colors yesson-hover cursor-pointer"
@@ -850,7 +856,7 @@ export function DatabaseToolbar({
                   }}
                 >
                   {getViewIcon(item.type)}
-                  <span className="truncate">{item.label}</span>
+                  <span className="truncate">{t(item.label)}</span>
                 </button>
               ))}
             </div>
@@ -867,7 +873,7 @@ export function DatabaseToolbar({
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
                   <Database className="h-3.5 w-3.5" />
-                  New data source
+                  {t('databases.newDataSource')}
                 </button>
               </div>
             )}
@@ -877,11 +883,11 @@ export function DatabaseToolbar({
         {/* Right Action Cluster: Filter, Sort, ⚡ Automations, 🔍 Search, ⤢ Expand, ⚙ View settings, Blue New | ⌄ */}
         <div className="mb-1 flex flex-wrap shrink-0 items-center gap-0.5 max-w-full">
           {/* Filter */}
-          <Tooltip content="Filter" side="bottom">
+          <Tooltip content={t('databases.filter')} side="bottom">
             <button
               type="button"
               data-testid="db-filter-btn"
-              aria-label="Filter database"
+              aria-label={t('databases.filterDatabase')}
               aria-expanded={filterBarOpen}
               onClick={() => setFilterBarOpen((v) => !v)}
               className="inline-flex h-7 items-center gap-1 rounded-[5px] px-2 text-xs transition-colors yesson-hover cursor-pointer"
@@ -898,12 +904,12 @@ export function DatabaseToolbar({
           </Tooltip>
 
           {/* Sort */}
-          <Tooltip content="Sort" side="bottom">
+          <Tooltip content={t('databases.sort')} side="bottom">
             <button
               ref={sortBtnRef}
               type="button"
               data-testid="db-sort-btn"
-              aria-label="Sort database"
+              aria-label={t('databases.sortDatabase')}
               aria-haspopup="dialog"
               aria-expanded={sortOpen}
               onClick={() => setSortOpen((v) => !v)}
@@ -925,11 +931,11 @@ export function DatabaseToolbar({
             side="bottom"
             align="end"
             data-testid="db-sort-popover"
-            ariaLabel="Sort"
+            ariaLabel={t('databases.sort')}
             className="w-[min(300px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-2.5 space-y-2"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold">Sorts</span>
+              <span className="text-xs font-semibold">{t('databases.sorts')}</span>
               {sortCount > 0 && (
                 <button
                   type="button"
@@ -937,20 +943,20 @@ export function DatabaseToolbar({
                   className="text-[11px] hover:underline cursor-pointer"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Clear all
+                  {t('databases.clearAll')}
                 </button>
               )}
             </div>
             {activeView.sorts.length === 0 ? (
               <div className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                No sorts applied.
+                {t('databases.noSortsApplied')}
               </div>
             ) : (
               <div className="space-y-1.5">
                 {activeView.sorts.map((s, idx) => (
                   <div key={`${s.property_id}-${idx}`} className="flex items-center gap-1.5">
                     <Select
-                      ariaLabel="Sort property"
+                      ariaLabel={t('databases.sortProperty')}
                       value={s.property_id}
                       onValueChange={(pid) =>
                         onUpdateView((prev) => ({
@@ -964,7 +970,7 @@ export function DatabaseToolbar({
                       className="flex-1"
                     />
                     <Select
-                      ariaLabel="Sort direction"
+                      ariaLabel={t('databases.sortDirection')}
                       value={s.direction}
                       onValueChange={(dir) =>
                         onUpdateView((prev) => ({
@@ -977,14 +983,14 @@ export function DatabaseToolbar({
                         }))
                       }
                       options={[
-                        { value: 'ascending', label: 'Ascending' },
-                        { value: 'descending', label: 'Descending' },
+                        { value: 'ascending', label: t('databases.ascending') },
+                        { value: 'descending', label: t('databases.descending') },
                       ]}
                       className="w-[108px]"
                     />
                     <button
                       type="button"
-                      aria-label="Remove sort"
+                      aria-label={t('databases.removeSort')}
                       onClick={() =>
                         onUpdateView((prev) => ({
                           ...prev,
@@ -1015,20 +1021,24 @@ export function DatabaseToolbar({
               style={{ color: 'var(--yesson-accent)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              Add sort
+              {t('databases.addSort')}
             </button>
           </Popover>
 
           {/* ⚡ Automations */}
           {onOpenAutomations && (
             <Tooltip
-              content={isOffline ? 'Automations require an online connection' : 'Automations'}
+              content={
+                isOffline
+                  ? t('databases.automationsRequireAnOnlineConnection')
+                  : t('databases.automations')
+              }
               side="bottom"
             >
               <button
                 type="button"
                 data-testid="db-automations-btn"
-                aria-label="Database automations"
+                aria-label={t('databases.databaseAutomations')}
                 disabled={isOffline}
                 onClick={onOpenAutomations}
                 className="inline-flex h-7 items-center gap-0.5 rounded-[5px] px-1.5 text-xs transition-colors yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-40"
@@ -1061,7 +1071,7 @@ export function DatabaseToolbar({
               <input
                 ref={searchInputRef}
                 autoFocus
-                aria-label="Search database rows"
+                aria-label={t('databases.searchDatabaseRows')}
                 data-testid="db-search-input"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
@@ -1072,13 +1082,13 @@ export function DatabaseToolbar({
                     setSearchOpen(false);
                   }
                 }}
-                placeholder="Type to search…"
+                placeholder={t('databases.typeToSearch')}
                 className="w-24 sm:w-36 max-w-[38vw] bg-transparent text-xs focus:outline-none"
                 style={{ color: 'var(--yesson-text)' }}
               />
               <button
                 type="button"
-                aria-label="Close search"
+                aria-label={t('common.closeSearch')}
                 onClick={() => {
                   onSearchChange('');
                   setSearchOpen(false);
@@ -1090,11 +1100,11 @@ export function DatabaseToolbar({
               </button>
             </div>
           ) : (
-            <Tooltip content="Search" side="bottom">
+            <Tooltip content={t('common.search')} side="bottom">
               <button
                 type="button"
                 data-testid="db-search-btn"
-                aria-label="Search database"
+                aria-label={t('databases.searchDatabase')}
                 onClick={() => setSearchOpen(true)}
                 className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
@@ -1106,11 +1116,11 @@ export function DatabaseToolbar({
 
           {/* ⤢ Expand Full-Page (inline/linked only) */}
           {mode !== 'full-page' && onExpandFullPage && (
-            <Tooltip content="Open as full page" side="bottom">
+            <Tooltip content={t('databases.openAsFullPage')} side="bottom">
               <button
                 type="button"
                 data-testid="db-expand-fullpage-btn"
-                aria-label="Open database as full page"
+                aria-label={t('databases.openDatabaseAsFullPage')}
                 onClick={onExpandFullPage}
                 className="flex h-7 w-7 items-center justify-center rounded-[5px] transition-colors yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
@@ -1121,12 +1131,12 @@ export function DatabaseToolbar({
           )}
 
           {/* ⚙ View settings (290px drill-down popover) */}
-          <Tooltip content="View settings" side="bottom">
+          <Tooltip content={t('databases.viewSettings')} side="bottom">
             <button
               ref={settingsBtnRef}
               type="button"
               data-testid="db-settings-btn"
-              aria-label="View settings"
+              aria-label={t('databases.viewSettings')}
               aria-haspopup="dialog"
               aria-expanded={settingsOpen}
               onClick={() => {
@@ -1182,7 +1192,7 @@ export function DatabaseToolbar({
 
           {/* Read-only offline badge */}
           {isOffline && (
-            <Tooltip content="Database views are read-only while offline" side="bottom">
+            <Tooltip content={t('databases.databaseViewsAreReadOnlyWhile')} side="bottom">
               <span
                 data-testid="db-toolbar-offline-pill"
                 className="mr-1 inline-flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11px] font-medium"
@@ -1192,7 +1202,7 @@ export function DatabaseToolbar({
                 }}
               >
                 <WifiOff className="h-3 w-3 shrink-0" />
-                <span>Read-only</span>
+                <span>{t('common.readOnly')}</span>
               </span>
             </Tooltip>
           )}
@@ -1200,7 +1210,11 @@ export function DatabaseToolbar({
           {/* Accent Split New | ⌄ Button (WCAG AA contrast) */}
           <div className="ml-1 inline-flex h-7 items-stretch overflow-hidden rounded-[6px]">
             <Tooltip
-              content={isOffline ? 'Creating rows is disabled while offline' : 'New row'}
+              content={
+                isOffline
+                  ? t('databases.creatingRowsIsDisabledWhileOffline')
+                  : t('databases.newRow')
+              }
               side="bottom"
             >
               <button
@@ -1217,12 +1231,14 @@ export function DatabaseToolbar({
                   color: 'var(--yesson-accent-fg)',
                 }}
               >
-                New
+                {t('databases.new')}
               </button>
             </Tooltip>
             <Tooltip
               content={
-                isOffline ? 'Database templates require an online connection' : 'New from template'
+                isOffline
+                  ? t('databases.databaseTemplatesRequireAnOnlineConnection')
+                  : t('databases.newFromTemplate')
               }
               side="bottom"
             >
@@ -1231,7 +1247,7 @@ export function DatabaseToolbar({
                 type="button"
                 data-testid="db-new-template-dropdown-btn"
                 disabled={isOffline}
-                aria-label="New from template"
+                aria-label={t('databases.newFromTemplate')}
                 aria-haspopup="dialog"
                 aria-expanded={templatesOpen}
                 onClick={() => setTemplatesOpen((v) => !v)}
@@ -1257,14 +1273,14 @@ export function DatabaseToolbar({
             side="bottom"
             align="end"
             data-testid="db-templates-dropdown"
-            ariaLabel="Database templates"
+            ariaLabel={t('databases.databaseTemplates')}
             className="w-[min(264px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-1.5"
           >
             <div
               className="mb-1 px-2 py-0.5 text-[11px] font-medium"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Templates for {collection.title}
+              {t('databases.templatesForTitle', { title: collection.title })}
             </div>
             <div className="max-h-56 space-y-0.5 overflow-y-auto">
               {collection.templates.map((tpl) => {
@@ -1294,7 +1310,7 @@ export function DatabaseToolbar({
                             color: 'var(--yesson-accent)',
                           }}
                         >
-                          Default
+                          {t('common.default')}
                         </span>
                       )}
                       {tpl.recurrence?.enabled && (
@@ -1313,7 +1329,7 @@ export function DatabaseToolbar({
                     </button>
                     <button
                       type="button"
-                      aria-label={`Template actions for ${tpl.name}`}
+                      aria-label={t('databases.templateActionsForName', { name: tpl.name })}
                       onClick={(e) => {
                         e.stopPropagation();
                         setTemplateActionsId((prev) => (prev === tpl.id ? null : tpl.id));
@@ -1340,7 +1356,7 @@ export function DatabaseToolbar({
                           className="flex w-full items-center gap-2 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
                         >
                           <Pencil className="h-3 w-3" />
-                          Edit
+                          {t('databases.edit')}
                         </button>
                         <button
                           type="button"
@@ -1351,7 +1367,7 @@ export function DatabaseToolbar({
                           className="flex w-full items-center gap-2 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
                         >
                           <Star className="h-3 w-3" />
-                          {isDefaultAll ? 'Unset default' : 'Set as default'}
+                          {isDefaultAll ? t('databases.unsetDefault') : t('databases.setAsDefault')}
                         </button>
                         <button
                           type="button"
@@ -1362,7 +1378,7 @@ export function DatabaseToolbar({
                           className="flex w-full items-center gap-2 rounded-[5px] px-2 py-1 text-xs yesson-hover cursor-pointer"
                         >
                           <Copy className="h-3 w-3" />
-                          Duplicate
+                          {t('common.duplicate')}
                         </button>
                         <button
                           type="button"
@@ -1374,7 +1390,7 @@ export function DatabaseToolbar({
                           style={{ color: 'var(--yesson-danger)' }}
                         >
                           <Trash2 className="h-3 w-3" />
-                          Delete
+                          {t('databases.delete')}
                         </button>
                       </div>
                     )}
@@ -1394,7 +1410,7 @@ export function DatabaseToolbar({
                 style={{ color: 'var(--yesson-accent)' }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                New template
+                {t('databases.newTemplate')}
               </button>
             </div>
           </Popover>
@@ -1432,11 +1448,11 @@ export function DatabaseToolbar({
                   ) : (
                     <ArrowDown className="h-3 w-3" />
                   )}
-                  <span>{prop?.name ?? 'Property'}</span>
+                  <span>{prop?.name ?? t('common.property')}</span>
                   <ChevronDown className="h-3 w-3 opacity-70" />
                   <span
                     role="button"
-                    aria-label="Remove sort"
+                    aria-label={t('databases.removeSort')}
                     onClick={(e) => {
                       e.stopPropagation();
                       onUpdateView((prev) => ({
@@ -1460,7 +1476,7 @@ export function DatabaseToolbar({
                   className="w-[240px] p-2 space-y-2"
                 >
                   <Select
-                    ariaLabel="Sort property"
+                    ariaLabel={t('databases.sortProperty')}
                     value={sort.property_id}
                     onValueChange={(pid) =>
                       onUpdateView((prev) => ({
@@ -1474,7 +1490,7 @@ export function DatabaseToolbar({
                     className="w-full"
                   />
                   <Select
-                    ariaLabel="Sort direction"
+                    ariaLabel={t('databases.sortDirection')}
                     value={sort.direction}
                     onValueChange={(dir) =>
                       onUpdateView((prev) => ({
@@ -1485,8 +1501,8 @@ export function DatabaseToolbar({
                       }))
                     }
                     options={[
-                      { value: 'ascending', label: 'Ascending' },
-                      { value: 'descending', label: 'Descending' },
+                      { value: 'ascending', label: t('databases.ascending') },
+                      { value: 'descending', label: t('databases.descending') },
                     ]}
                     className="w-full"
                   />
@@ -1538,7 +1554,7 @@ export function DatabaseToolbar({
                   <span
                     role="button"
                     data-testid={`db-filter-pill-remove-${idx}`}
-                    aria-label="Remove filter"
+                    aria-label={t('databases.removeFilter')}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (isComplexFilter) {
@@ -1566,14 +1582,19 @@ export function DatabaseToolbar({
                     className="w-[min(260px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-2.5 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium">{prop?.name ?? 'Filter'}</span>
+                      <span className="text-xs font-medium">
+                        {prop?.name ?? t('databases.filter')}
+                      </span>
                       <Select
-                        ariaLabel="Filter operator"
+                        ariaLabel={t('databases.filterOperator')}
                         value={cond.operator}
                         onValueChange={(op) =>
                           handleUpdateCondition(idx, { operator: op as FilterOperator })
                         }
-                        options={ops.map((o) => ({ value: o, label: FILTER_OPERATOR_LABELS[o] }))}
+                        options={ops.map((o) => ({
+                          value: o,
+                          label: t(`databases.operator.${o}`),
+                        }))}
                         className="h-6 text-[11px]"
                       />
                     </div>
@@ -1606,14 +1627,14 @@ export function DatabaseToolbar({
                           </div>
                         ) : prop?.type === 'checkbox' ? (
                           <Select
-                            ariaLabel="Checkbox filter value"
+                            ariaLabel={t('databases.checkboxFilterValue')}
                             value={cond.value ? 'true' : 'false'}
                             onValueChange={(v) =>
                               handleUpdateCondition(idx, { value: v === 'true' })
                             }
                             options={[
-                              { value: 'true', label: 'Checked' },
-                              { value: 'false', label: 'Unchecked' },
+                              { value: 'true', label: t('databases.checked') },
+                              { value: 'false', label: t('databases.unchecked') },
                             ]}
                             className="w-full"
                           />
@@ -1637,7 +1658,7 @@ export function DatabaseToolbar({
                                     : e.target.value,
                               })
                             }
-                            placeholder="Type a value…"
+                            placeholder={t('databases.typeAValue')}
                             className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
                             style={{
                               backgroundColor: 'var(--yesson-bg)',
@@ -1658,7 +1679,7 @@ export function DatabaseToolbar({
                         className="text-[11px] hover:underline cursor-pointer"
                         style={{ color: 'var(--yesson-danger)' }}
                       >
-                        Delete filter
+                        {t('databases.deleteFilter')}
                       </button>
                       <button
                         type="button"
@@ -1669,7 +1690,7 @@ export function DatabaseToolbar({
                         className="text-[11px] hover:underline cursor-pointer"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        Advanced filter…
+                        {t('databases.advancedFilter')}
                       </button>
                     </div>
                   </Popover>
@@ -1688,7 +1709,7 @@ export function DatabaseToolbar({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <Plus className="h-3 w-3" />
-            Filter
+            {t('databases.filter')}
           </button>
 
           <Popover
@@ -1725,7 +1746,7 @@ export function DatabaseToolbar({
                 style={{ color: 'var(--yesson-accent)' }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add advanced filter (AND/OR)
+                {t('databases.addAdvancedFilterAndOr')}
               </button>
             </div>
           </Popover>
@@ -1737,7 +1758,7 @@ export function DatabaseToolbar({
             className="ml-auto rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            Advanced filter
+            {t('databases.advancedFilter2')}
           </button>
 
           {(filterCount > 0 || sortCount > 0) && (
@@ -1747,7 +1768,7 @@ export function DatabaseToolbar({
               className="rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Reset
+              {t('common.reset')}
             </button>
           )}
         </div>

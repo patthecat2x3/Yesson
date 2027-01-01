@@ -38,9 +38,9 @@ export function WikiVerificationPopover({
   onVerify,
   onUnverify,
 }: WikiVerificationPopoverProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const formatDateOrIndefinite = (iso: string | null): string =>
-    iso ? formatMediumDate(iso, formatPrefs) : 'Indefinite';
+    iso ? formatMediumDate(iso, formatPrefs) : t('wiki.indefinite');
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const setOpen = (next: boolean) => {
@@ -71,7 +71,7 @@ export function WikiVerificationPopover({
   const isExpired = verification?.status === 'expired';
   const ownerPerson = people.find((p) => p.id === (verification?.owner_id ?? ownerId));
   const ownerDisplay =
-    verification?.owner_name ?? ownerPerson?.name ?? currentUser?.name ?? 'Workspace Member';
+    verification?.owner_name ?? ownerPerson?.name ?? currentUser?.name ?? t('wiki.workspaceMember');
 
   const handleSave = () => {
     const chosenOwner = people.find((p) => p.id === ownerId);
@@ -86,7 +86,7 @@ export function WikiVerificationPopover({
     }
     onVerify({
       ownerId,
-      ownerName: chosenOwner?.name ?? currentUser?.name ?? 'Owner',
+      ownerName: chosenOwner?.name ?? currentUser?.name ?? t('common.owner'),
       preset,
       expiresAt,
     });
@@ -126,13 +126,19 @@ export function WikiVerificationPopover({
       >
         {isExpired ? <ShieldAlert size={13} /> : <BadgeCheck size={13} />}
         <span>
-          {!verification ? 'Verify page' : isExpired ? 'Verification expired' : 'Verified'}
+          {!verification
+            ? t('common.verifyPage')
+            : isExpired
+              ? t('wiki.verificationExpired')
+              : t('wiki.verified')}
         </span>
         {verification && (
           <span className="opacity-75 font-normal">
             · {ownerDisplay}
             {verification.expires_at
-              ? ` · until ${formatDateOrIndefinite(verification.expires_at)}`
+              ? t('wiki.untilExpiresAt', {
+                  expires_at: formatDateOrIndefinite(verification.expires_at),
+                })
               : ''}
           </span>
         )}
@@ -146,7 +152,7 @@ export function WikiVerificationPopover({
         align="start"
         sideOffset={6}
         data-testid="wiki-verification-popover"
-        ariaLabel="Wiki verification"
+        ariaLabel={t('wiki.wikiVerification')}
         className="w-[310px] p-3.5 space-y-3 text-xs"
       >
         <div className="flex items-start justify-between gap-2">
@@ -157,10 +163,10 @@ export function WikiVerificationPopover({
               ) : (
                 <BadgeCheck size={14} style={{ color: 'var(--yesson-status-ok-fg)' }} />
               )}
-              <span>{verification ? 'Wiki Verification' : 'Verify this page'}</span>
+              <span>{verification ? t('common.wikiVerification') : t('wiki.verifyThisPage')}</span>
             </div>
             <p className="mt-0.5 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Mark trusted documentation with an owner and automatic Inbox expiry reminder.
+              {t('wiki.markTrustedDocumentationWithAnOwner')}
             </p>
           </div>
         </div>
@@ -174,13 +180,13 @@ export function WikiVerificationPopover({
             }}
           >
             <div className="flex items-center justify-between">
-              <span style={{ color: 'var(--yesson-text-muted)' }}>Verified on</span>
+              <span style={{ color: 'var(--yesson-text-muted)' }}>{t('wiki.verifiedOn')}</span>
               <span className="font-medium">
                 {formatDateOrIndefinite(verification.verified_at)}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span style={{ color: 'var(--yesson-text-muted)' }}>Expires</span>
+              <span style={{ color: 'var(--yesson-text-muted)' }}>{t('wiki.expires')}</span>
               <span className="font-medium">{formatDateOrIndefinite(verification.expires_at)}</span>
             </div>
           </div>
@@ -191,11 +197,11 @@ export function WikiVerificationPopover({
             className="block text-[11px] font-medium"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            Verification owner
+            {t('wiki.verificationOwner')}
           </label>
           <Select
             data-testid="wiki-verify-owner-select"
-            ariaLabel="Verification owner"
+            ariaLabel={t('wiki.verificationOwner')}
             disabled={!canEdit}
             value={ownerId}
             onValueChange={setOwnerId}
@@ -211,14 +217,14 @@ export function WikiVerificationPopover({
             className="block text-[11px] font-medium"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            Expiration
+            {t('wiki.expiration')}
           </label>
           <div className="grid grid-cols-3 gap-1">
             {(
               [
-                { id: '90_days', label: '90 days' },
-                { id: 'custom', label: 'Custom' },
-                { id: 'indefinite', label: 'Indefinite' },
+                { id: '90_days', label: t('retention.dDays', { d: 90 }) },
+                { id: 'custom', label: t('common.custom') },
+                { id: 'indefinite', label: t('wiki.indefinite') },
               ] as const
             ).map((opt) => (
               <button
@@ -249,7 +255,7 @@ export function WikiVerificationPopover({
               style={{ color: 'var(--yesson-text-muted)' }}
             >
               <CalendarClock size={12} />
-              <span>Expiry date</span>
+              <span>{t('wiki.expiryDate')}</span>
             </label>
             <input
               type="date"
@@ -277,7 +283,7 @@ export function WikiVerificationPopover({
                 }}
               >
                 <Trash2 size={12} className="mr-1" />
-                Remove
+                {t('common.remove')}
               </Button>
             ) : (
               <span />
@@ -289,7 +295,7 @@ export function WikiVerificationPopover({
               data-testid="wiki-verify-save-btn"
               onClick={handleSave}
             >
-              {verification ? 'Re-verify' : 'Verify page'}
+              {verification ? t('wiki.reVerify') : t('common.verifyPage')}
             </Button>
           </div>
         )}

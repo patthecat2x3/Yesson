@@ -1,4 +1,5 @@
 import { Home, Inbox, Search, SquarePen } from 'lucide-react';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import type { ShellPrimaryView } from '../types/workspace';
 
 export interface MobileBottomNavProps {
@@ -23,6 +24,7 @@ export function MobileBottomNav({
   onSelectInbox,
   onCreatePage,
 }: MobileBottomNavProps) {
+  const { t } = useI18n();
   const itemClass = (active: boolean) =>
     `flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[8px] px-2 py-1 text-[11px] font-medium transition-colors active:scale-95 cursor-pointer ${
       active ? '' : 'opacity-70 hover:opacity-100'
@@ -31,7 +33,7 @@ export function MobileBottomNav({
   return (
     <nav
       data-testid="mobile-bottom-nav"
-      aria-label="Mobile quick navigation"
+      aria-label={t('nav.mobileQuickNavigation')}
       className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t px-2 pt-1 select-none"
       style={{
         minHeight: '56px',
@@ -52,7 +54,7 @@ export function MobileBottomNav({
         onClick={onSelectHome}
       >
         <Home size={19} strokeWidth={activeView === 'home' ? 2.2 : 1.8} />
-        <span>Home</span>
+        <span>{t('nav.home')}</span>
       </button>
 
       <button
@@ -63,7 +65,7 @@ export function MobileBottomNav({
         onClick={onOpenSearch}
       >
         <Search size={19} strokeWidth={1.8} />
-        <span>Search</span>
+        <span>{t('common.search')}</span>
       </button>
 
       <button
@@ -91,7 +93,7 @@ export function MobileBottomNav({
             </span>
           )}
         </span>
-        <span>Inbox</span>
+        <span>{t('common.inbox')}</span>
       </button>
 
       <button
@@ -102,7 +104,7 @@ export function MobileBottomNav({
         onClick={onCreatePage}
       >
         <SquarePen size={19} strokeWidth={1.8} />
-        <span>New Page</span>
+        <span>{t('nav.newPage')}</span>
       </button>
     </nav>
   );

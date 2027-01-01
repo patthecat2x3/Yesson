@@ -290,10 +290,10 @@ export function HomeView({
           collectionId: col.id,
           collectionTitle: col.title,
           collectionIcon: col.icon,
-          title: row.title || 'Untitled',
+          title: row.title || t('common.untitled'),
           statusPropertyId: cfg.status_property_id,
           statusOptionId: matchedOpt?.id ?? statusOptionId,
-          statusName: matchedOpt?.name ?? 'Not started',
+          statusName: matchedOpt?.name ?? t('home.notStarted'),
           statusGroup,
           statusColor: matchedOpt?.color ?? 'default',
           statusOptions: statusOptions.map((o) => ({
@@ -324,7 +324,15 @@ export function HomeView({
     });
 
     return { connectedTaskDbs: connected, rolledUpTasks: tasks };
-  }, [currentUserId, currentUserName, dbStore.collectionList, statusFilter, taskScope, timezone]);
+  }, [
+    currentUserId,
+    currentUserName,
+    dbStore.collectionList,
+    statusFilter,
+    taskScope,
+    timezone,
+    t,
+  ]);
 
   const effectiveTaskDbId = useMemo(() => {
     if (connectedTaskDbs.some((d) => d.id === selectedTaskDbId)) {
@@ -388,7 +396,7 @@ export function HomeView({
             onClick={onOpenSearch}
           >
             <Search size={13} />
-            Quick Search
+            {t('common.quickSearch')}
           </button>
           <button
             type="button"
@@ -401,20 +409,20 @@ export function HomeView({
             onClick={onCreatePage}
           >
             <Plus size={14} />
-            New page
+            {t('common.newPage')}
           </button>
           <button
             ref={customizeBtnRef}
             type="button"
             data-testid="home-customize-trigger"
-            aria-label="Customize Home"
+            aria-label={t('home.customizeHome')}
             aria-expanded={customizeOpen}
             className="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
             style={{ borderColor: 'var(--yesson-border)' }}
             onClick={() => setCustomizeOpen((v) => !v)}
           >
             <SlidersHorizontal size={13} />
-            Customize
+            {t('home.customize')}
           </button>
           <Popover
             open={customizeOpen}
@@ -423,38 +431,38 @@ export function HomeView({
             side="bottom"
             align="end"
             data-testid="home-customize-popover"
-            ariaLabel="Customize Home widgets"
+            ariaLabel={t('home.customizeHomeWidgets')}
             className="w-60 p-3 space-y-2.5"
           >
             <div className="text-[11px] font-semibold uppercase tracking-wider opacity-60">
-              Show on Home
+              {t('home.showOnHome')}
             </div>
             <div className="space-y-2 text-xs">
               <label className="flex items-center justify-between gap-2 cursor-pointer">
-                <span>Recently visited</span>
+                <span>{t('home.recentlyVisited')}</span>
                 <Switch
                   checked={effectiveWidgets.recent}
                   onCheckedChange={(v) => toggleWidget('recent', v)}
                   data-testid="home-widget-toggle-recent"
-                  ariaLabel="Toggle Recently visited"
+                  ariaLabel={t('home.toggleRecentlyVisited')}
                 />
               </label>
               <label className="flex items-center justify-between gap-2 cursor-pointer">
-                <span>Upcoming reminders</span>
+                <span>{t('home.upcomingReminders')}</span>
                 <Switch
                   checked={effectiveWidgets.reminders}
                   onCheckedChange={(v) => toggleWidget('reminders', v)}
                   data-testid="home-widget-toggle-reminders"
-                  ariaLabel="Toggle Upcoming reminders"
+                  ariaLabel={t('home.toggleUpcomingReminders')}
                 />
               </label>
               <label className="flex items-center justify-between gap-2 cursor-pointer">
-                <span>My Tasks</span>
+                <span>{t('home.myTasks')}</span>
                 <Switch
                   checked={effectiveWidgets.myTasks}
                   onCheckedChange={(v) => toggleWidget('myTasks', v)}
                   data-testid="home-widget-toggle-my-tasks"
-                  ariaLabel="Toggle My Tasks"
+                  ariaLabel={t('home.toggleMyTasks')}
                 />
               </label>
             </div>
@@ -467,13 +475,13 @@ export function HomeView({
         <section data-testid="home-recent-carousel" className="space-y-3">
           <div className="flex items-center gap-1.5 text-xs font-medium opacity-65">
             <Clock size={13} />
-            <h2>Recently visited</h2>
+            <h2>{t('home.recentlyVisited')}</h2>
           </div>
           <div className="relative group/rail">
             {canScrollLeft && (
               <button
                 type="button"
-                aria-label="Scroll recently visited left"
+                aria-label={t('home.scrollRecentlyVisitedLeft')}
                 data-testid="home-recent-scroll-left"
                 onClick={() => scrollRail(-280)}
                 className="absolute left-1.5 top-1/2 z-10 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full border shadow-md transition-opacity cursor-pointer"
@@ -527,7 +535,7 @@ export function HomeView({
                         <PageIconDisplay icon={page.icon} size="sm" />
                       </span>
                       <span className="line-clamp-2 text-[13px] font-medium leading-snug">
-                        {page.title || 'Untitled'}
+                        {page.title || t('common.untitled')}
                       </span>
                     </button>
 
@@ -536,12 +544,14 @@ export function HomeView({
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
                       <span className="truncate">
-                        {visitedAt ? formatRelativeTime(visitedAt, formatPrefs) : 'Workspace'}
+                        {visitedAt
+                          ? formatRelativeTime(visitedAt, formatPrefs)
+                          : t('common.workspace')}
                       </span>
-                      <Tooltip content="Open in Side Peek" side="bottom">
+                      <Tooltip content={t('common.openInSidePeek')} side="bottom">
                         <button
                           type="button"
-                          aria-label="Open in Side Peek"
+                          aria-label={t('common.openInSidePeek')}
                           className="flex items-center gap-0.5 rounded p-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 yesson-hover transition-opacity cursor-pointer"
                           onClick={() => onOpenPeek(page.id, 'side')}
                         >
@@ -557,7 +567,7 @@ export function HomeView({
             {canScrollRight && (
               <button
                 type="button"
-                aria-label="Scroll recently visited right"
+                aria-label={t('home.scrollRecentlyVisitedRight')}
                 data-testid="home-recent-scroll-right"
                 onClick={() => scrollRail(280)}
                 className="absolute right-1.5 top-1/2 z-10 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full border shadow-md transition-opacity cursor-pointer"
@@ -594,7 +604,7 @@ export function HomeView({
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-1.5 text-xs font-medium opacity-70">
                   <Bell size={13} />
-                  Upcoming reminders
+                  {t('home.upcomingReminders')}
                 </h2>
                 {upcomingReminders.length > 0 && (
                   <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -608,14 +618,14 @@ export function HomeView({
                   className="py-6 text-center text-xs"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  No upcoming reminders. Type{' '}
+                  {t('home.noUpcomingRemindersType')}{' '}
                   <code
                     className="rounded px-1 py-0.5"
                     style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
                   >
                     @remind
                   </code>{' '}
-                  in any page to schedule one.
+                  {t('home.inAnyPageToScheduleOne')}
                 </div>
               ) : (
                 <ul className="space-y-1.5">
@@ -649,10 +659,10 @@ export function HomeView({
                             <span className="truncate">{rem.pageTitle}</span>
                           </div>
                         </button>
-                        <Tooltip content="Dismiss reminder" side="bottom">
+                        <Tooltip content={t('home.dismissReminder')} side="bottom">
                           <button
                             type="button"
-                            aria-label="Dismiss reminder"
+                            aria-label={t('home.dismissReminder')}
                             className="rounded p-1 opacity-50 yesson-hover hover:opacity-100 cursor-pointer"
                             onClick={() => onDismissReminder(rem.id)}
                           >
@@ -680,7 +690,7 @@ export function HomeView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-1.5 text-xs font-medium opacity-70">
                   <ListTodo size={13} />
-                  My Tasks
+                  {t('home.myTasks')}
                 </h2>
                 {connectedTaskDbs.length > 0 && (
                   <span
@@ -691,7 +701,10 @@ export function HomeView({
                       color: 'var(--yesson-text-muted)',
                     }}
                   >
-                    {`${connectedTaskDbs.length} Task DB${connectedTaskDbs.length === 1 ? '' : 's'} · ${rolledUpTasks.length}`}
+                    {t('home.count', {
+                      count: connectedTaskDbs.length,
+                      count2: rolledUpTasks.length,
+                    })}
                   </span>
                 )}
               </div>
@@ -699,10 +712,12 @@ export function HomeView({
               {connectedTaskDbs.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-6 text-center space-y-2">
                   <CheckCircle2 size={20} className="opacity-35" />
-                  <p className="text-xs font-medium opacity-80">No Task databases connected yet</p>
+                  <p className="text-xs font-medium opacity-80">
+                    {t('home.noTaskDatabasesConnectedYet')}
+                  </p>
                   <p className="max-w-xs text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Install Projects &amp; Tasks or Issue Tracker — or mark any database via{' '}
-                    <strong>··· → Turn into Tasks database</strong>.
+                    {t('home.installProjectsAndTasksOrIssue')}{' '}
+                    <strong>{t('home.turnIntoTasksDatabase')}</strong>.
                   </p>
                   <button
                     type="button"
@@ -712,7 +727,7 @@ export function HomeView({
                     style={{ borderColor: 'var(--yesson-border)' }}
                   >
                     <LayoutTemplate size={12} />
-                    Browse templates
+                    {t('common.browseTemplates')}
                   </button>
                 </div>
               ) : (
@@ -728,7 +743,7 @@ export function HomeView({
                       data-testid="home-my-tasks-quick-add-input"
                       value={quickTaskTitle}
                       onChange={(e) => setQuickTaskTitle(e.target.value)}
-                      placeholder="Add a task…"
+                      placeholder={t('home.addATask')}
                       className="flex-1 min-w-0 rounded-md border bg-transparent px-2.5 py-1 text-xs outline-none focus:border-[#2383e2]"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     />
@@ -736,7 +751,7 @@ export function HomeView({
                       <Select
                         value={effectiveTaskDbId}
                         onValueChange={setSelectedTaskDbId}
-                        ariaLabel="Target task database"
+                        ariaLabel={t('home.targetTaskDatabase')}
                         data-testid="home-my-tasks-quick-add-db"
                         className="h-7 max-w-[130px] text-[11px]"
                         options={connectedTaskDbs.map((db) => ({
@@ -756,7 +771,7 @@ export function HomeView({
                       }}
                     >
                       <Plus size={12} />
-                      Add
+                      {t('home.add')}
                     </button>
                   </form>
 
@@ -779,7 +794,7 @@ export function HomeView({
                             : undefined
                         }
                       >
-                        Assigned to me
+                        {t('home.assignedToMe')}
                       </button>
                       <button
                         type="button"
@@ -797,17 +812,17 @@ export function HomeView({
                             : undefined
                         }
                       >
-                        All tasks
+                        {t('home.allTasks')}
                       </button>
                     </div>
                     <div className="flex items-center gap-1">
                       {(
                         [
-                          ['active', 'Active'],
-                          ['to_do', 'To-do'],
-                          ['in_progress', 'In progress'],
-                          ['complete', 'Done'],
-                          ['all', 'All'],
+                          ['active', t('home.active')],
+                          ['to_do', t('common.toDo')],
+                          ['in_progress', t('common.inProgress')],
+                          ['complete', t('home.done')],
+                          ['all', t('common.all')],
                         ] as const
                       ).map(([key, label]) => (
                         <button
@@ -834,7 +849,8 @@ export function HomeView({
                       className="py-5 text-center text-xs"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      No matching tasks in {connectedTaskDbs.map((d) => d.title).join(', ')}.
+                      {t('home.noMatchingTasksIn')}{' '}
+                      {connectedTaskDbs.map((d) => d.title).join(', ')}.
                     </div>
                   ) : (
                     <ul
@@ -890,7 +906,7 @@ export function HomeView({
                                     >
                                       <Calendar size={10} />
                                       {formatShortDate(task.dueDate.slice(0, 10), formatPrefs)}
-                                      {task.isOverdue ? ' (Overdue)' : ''}
+                                      {task.isOverdue ? t('home.overdue') : ''}
                                     </span>
                                   </>
                                 )}
@@ -898,7 +914,7 @@ export function HomeView({
                             </button>
                             {task.statusOptions.length > 0 && (
                               <Select
-                                ariaLabel={`Status for ${task.title}`}
+                                ariaLabel={t('home.statusForTitle', { title: task.title })}
                                 data-testid={`my-task-status-select-${task.rowId}`}
                                 value={task.statusOptionId ?? ''}
                                 onValueChange={(nextVal) => {

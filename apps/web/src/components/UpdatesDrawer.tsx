@@ -32,6 +32,7 @@ function ActivityAvatar({ name, avatar }: { name: string; avatar?: string | null
 }
 
 function InlineTitleDiffBlock({ before, after }: { before: string; after: string }) {
+  const { t } = useI18n();
   const tokens = computeInlineTokenDiff(before, after);
   return (
     <div className="mt-2 space-y-1 text-[12.5px]">
@@ -40,7 +41,7 @@ function InlineTitleDiffBlock({ before, after }: { before: string; after: string
         style={{ color: 'var(--yesson-text-muted)' }}
       >
         <Type size={12} className="opacity-75" />
-        <span>Title</span>
+        <span>{t('updates.title')}</span>
       </div>
       <div className="leading-snug" style={{ color: 'var(--yesson-text)' }}>
         {tokens.map((tok, i) => {
@@ -197,7 +198,7 @@ export function UpdatesDrawer({
   lastEditedByName,
   lastEditedByAvatar,
 }: UpdatesDrawerProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const escapeId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -226,7 +227,7 @@ export function UpdatesDrawer({
       >
         <div
           role="tablist"
-          aria-label="Page updates and analytics"
+          aria-label={t('updates.pageUpdatesAndAnalytics')}
           className="flex items-center gap-4"
         >
           <button
@@ -242,7 +243,7 @@ export function UpdatesDrawer({
               fontWeight: activeTab === 'updates' ? 600 : 500,
             }}
           >
-            Updates
+            {t('common.updates')}
           </button>
 
           <button
@@ -258,17 +259,24 @@ export function UpdatesDrawer({
               fontWeight: activeTab === 'analytics' ? 600 : 500,
             }}
           >
-            Analytics
+            {t('common.analytics')}
           </button>
         </div>
 
         <div className="mb-1.5 flex items-center gap-1 shrink-0">
-          <Tooltip content={isFollowing ? 'Unfollow page updates' : 'Follow page updates'} asChild>
+          <Tooltip
+            content={
+              isFollowing ? t('updates.unfollowPageUpdates') : t('updates.followPageUpdates')
+            }
+            asChild
+          >
             <button
               type="button"
               data-testid="page-follow-toggle"
               aria-pressed={isFollowing}
-              aria-label={isFollowing ? 'Following page updates' : 'Follow page updates'}
+              aria-label={
+                isFollowing ? t('updates.followingPageUpdates') : t('updates.followPageUpdates')
+              }
               onClick={onToggleFollow}
               className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
               style={{
@@ -280,11 +288,11 @@ export function UpdatesDrawer({
           </Tooltip>
 
           {!embedded && (
-            <Tooltip content="Close updates" asChild>
+            <Tooltip content={t('updates.closeUpdates')} asChild>
               <button
                 type="button"
                 data-testid="updates-drawer-close"
-                aria-label="Close Updates"
+                aria-label={t('updates.closeUpdates2')}
                 onClick={onClose}
                 className="flex h-6 w-6 items-center justify-center rounded-[5px] opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
               >
@@ -320,7 +328,7 @@ export function UpdatesDrawer({
               className="py-10 text-center text-xs"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              No activity recorded for this page yet.
+              {t('updates.noActivityRecordedForThisPage')}
             </div>
           ) : (
             <ul
@@ -329,16 +337,18 @@ export function UpdatesDrawer({
             >
               {activities.map((item) => {
                 const actorDisplay =
-                  item.actorId === currentUser.id ? 'You' : item.actorName || 'You';
+                  item.actorId === currentUser.id
+                    ? t('common.you')
+                    : item.actorName || t('common.you');
                 const actionVerb =
                   item.category === 'comment'
-                    ? 'commented on'
+                    ? t('updates.commentedOn')
                     : item.category === 'permission'
-                      ? 'updated access on'
+                      ? t('updates.updatedAccessOn')
                       : item.category === 'suggestion'
-                        ? 'suggested changes on'
-                        : 'edited';
-                const resolvedTitle = item.pageTitle || pageTitle || 'Untitled';
+                        ? t('updates.suggestedChangesOn')
+                        : t('updates.edited');
+                const resolvedTitle = item.pageTitle || pageTitle || t('common.untitled');
                 const resolvedIcon = item.pageIcon ?? pageIcon;
                 const resolvedPath = item.breadcrumbPath ?? breadcrumbPath;
 
@@ -377,11 +387,11 @@ export function UpdatesDrawer({
                         </div>
 
                         {onSwitchToHistory && (
-                          <Tooltip content="View in version history" side="left" asChild>
+                          <Tooltip content={t('updates.viewInVersionHistory')} side="left" asChild>
                             <button
                               type="button"
                               data-testid="update-item-history-btn"
-                              aria-label="View version history"
+                              aria-label={t('updates.viewVersionHistory')}
                               onClick={() => onSwitchToHistory(item.snapshotId ?? null)}
                               className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
                             >
@@ -448,7 +458,9 @@ export function UpdatesDrawer({
 
   return (
     <aside
-      aria-label={`Updates for ${pageTitle || 'Untitled'}`}
+      aria-label={t('updates.updatesForPageTitle', {
+        pageTitle: pageTitle || t('common.untitled'),
+      })}
       className="yesson-animate-drawer-right-in fixed right-0 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height))] bottom-0 z-[var(--yesson-z-drawer,40)] flex w-[min(360px,100vw)] max-w-full flex-col border-l shadow-xl"
       style={{
         borderColor: 'var(--yesson-border)',

@@ -58,11 +58,11 @@ import {
   type ConditionalColorRule,
   type DatabaseLoadLimit,
   type DatabasePeekPreference,
-  FILTER_OPERATOR_LABELS,
   getOperatorsForPropertyType,
   OPTION_COLOR_CLASSES,
-  PROPERTY_TYPE_LABELS,
 } from './types';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../lib/i18n/types';
 
 export type ViewSettingsPane =
   | 'root'
@@ -119,19 +119,19 @@ export interface ViewSettingsPopoverProps {
   onCopyViewLink: () => void;
 }
 
-const VIEW_LAYOUTS: Array<{ type: CollectionViewType; label: string; icon: typeof Table2 }> = [
-  { type: 'table', label: 'Table', icon: Table2 },
-  { type: 'board', label: 'Board', icon: Kanban },
-  { type: 'timeline', label: 'Timeline', icon: GanttChart },
-  { type: 'calendar', label: 'Calendar', icon: Calendar },
-  { type: 'list', label: 'List', icon: List },
-  { type: 'gallery', label: 'Gallery', icon: LayoutGrid },
-  { type: 'chart', label: 'Chart', icon: BarChart3 },
-  { type: 'feed', label: 'Feed', icon: Newspaper },
-  { type: 'map', label: 'Map', icon: MapPin },
-  { type: 'form', label: 'Form', icon: ClipboardList },
-  { type: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { type: 'custom', label: 'Custom', icon: Code2 },
+const VIEW_LAYOUTS: Array<{ type: CollectionViewType; label: MessageKey; icon: typeof Table2 }> = [
+  { type: 'table', label: 'databases.table', icon: Table2 },
+  { type: 'board', label: 'databases.board', icon: Kanban },
+  { type: 'timeline', label: 'databases.timeline', icon: GanttChart },
+  { type: 'calendar', label: 'databases.calendar', icon: Calendar },
+  { type: 'list', label: 'databases.list', icon: List },
+  { type: 'gallery', label: 'databases.gallery', icon: LayoutGrid },
+  { type: 'chart', label: 'databases.chart', icon: BarChart3 },
+  { type: 'feed', label: 'databases.feed', icon: Newspaper },
+  { type: 'map', label: 'databases.map', icon: MapPin },
+  { type: 'form', label: 'databases.form', icon: ClipboardList },
+  { type: 'dashboard', label: 'databases.dashboard', icon: LayoutDashboard },
+  { type: 'custom', label: 'common.custom', icon: Code2 },
 ];
 
 const CONDITIONAL_COLORS: PropertyOptionColor[] = [
@@ -182,6 +182,7 @@ export function ViewSettingsPopover({
   exportDisabled = false,
   onCopyViewLink,
 }: ViewSettingsPopoverProps) {
+  const { t } = useI18n();
   const [pane, setPane] = useState<ViewSettingsPane>(initialPane);
   const [viewNameDraft, setViewNameDraft] = useState(activeView.name);
   const [propSearch, setPropSearch] = useState('');
@@ -212,8 +213,9 @@ export function ViewSettingsPopover({
     (p) => p.type === 'date' || p.type === 'created_time' || p.type === 'last_edited_time',
   );
   const groupedPropName = activeView.groupBy
-    ? (collection.properties.find((p) => p.id === activeView.groupBy?.property_id)?.name ?? 'Set')
-    : 'None';
+    ? (collection.properties.find((p) => p.id === activeView.groupBy?.property_id)?.name ??
+      t('databases.set'))
+    : t('databases.none');
   const conditionalRules = activeView.settings.conditionalColors ?? [];
   const editingProp = editingPropId
     ? (collection.properties.find((p) => p.id === editingPropId) ?? null)
@@ -237,7 +239,7 @@ export function ViewSettingsPopover({
         onClick={() => setPane('root')}
         className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
         style={{ color: 'var(--yesson-text-muted)' }}
-        aria-label="Back to view settings"
+        aria-label={t('databases.backToViewSettings')}
       >
         <ArrowLeft className="h-3.5 w-3.5" />
       </button>
@@ -253,7 +255,7 @@ export function ViewSettingsPopover({
       side="bottom"
       align="end"
       data-testid="db-settings-popover"
-      ariaLabel="View settings"
+      ariaLabel={t('databases.viewSettings')}
       className="w-[min(290px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-2 overflow-y-auto"
     >
       {pane === 'root' && (
@@ -263,7 +265,7 @@ export function ViewSettingsPopover({
               className="mb-1 text-[11px] font-semibold"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              View settings
+              {t('databases.viewSettings')}
             </div>
             <input
               data-testid="db-settings-view-name"
@@ -273,7 +275,7 @@ export function ViewSettingsPopover({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') commitViewName();
               }}
-              placeholder="View name"
+              placeholder={t('databases.viewName')}
               className="h-7 w-full rounded-[6px] border px-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
@@ -291,13 +293,13 @@ export function ViewSettingsPopover({
           >
             <span className="flex items-center gap-2">
               <LayoutPanelTop className="h-3.5 w-3.5 opacity-70" />
-              Layout
+              {t('common.layout')}
             </span>
             <span
-              className="flex items-center gap-1 text-[11px] capitalize"
+              className="flex items-center gap-1 text-[11px]"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {activeView.type}
+              {t(VIEW_LAYOUTS.find((l) => l.type === activeView.type)?.label ?? 'databases.table')}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
           </button>
@@ -310,13 +312,13 @@ export function ViewSettingsPopover({
           >
             <span className="flex items-center gap-2">
               <Eye className="h-3.5 w-3.5 opacity-70" />
-              Property visibility
+              {t('databases.propertyVisibility')}
             </span>
             <span
               className="flex items-center gap-1 text-[11px]"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {shownCount} shown
+              {t('databases.shownCountShown', { shownCount })}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
           </button>
@@ -332,13 +334,15 @@ export function ViewSettingsPopover({
           >
             <span className="flex items-center gap-2">
               <Filter className="h-3.5 w-3.5 opacity-70" />
-              Filter
+              {t('databases.filter')}
             </span>
             <span
               className="flex items-center gap-1 text-[11px]"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {filterCount > 0 ? `${filterCount} active` : 'None'}
+              {filterCount > 0
+                ? t('databases.filterCountActive', { filterCount })
+                : t('databases.none')}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
           </button>
@@ -354,13 +358,13 @@ export function ViewSettingsPopover({
           >
             <span className="flex items-center gap-2">
               <ArrowUpDown className="h-3.5 w-3.5 opacity-70" />
-              Sort
+              {t('databases.sort')}
             </span>
             <span
               className="flex items-center gap-1 text-[11px]"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {sortCount > 0 ? `${sortCount} active` : 'None'}
+              {sortCount > 0 ? t('databases.sortCountActive', { sortCount }) : t('databases.none')}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
           </button>
@@ -373,7 +377,7 @@ export function ViewSettingsPopover({
           >
             <span className="flex items-center gap-2">
               <Layers className="h-3.5 w-3.5 opacity-70" />
-              Group
+              {t('common.group')}
             </span>
             <span
               className="flex items-center gap-1 text-[11px]"
@@ -392,13 +396,13 @@ export function ViewSettingsPopover({
           >
             <span className="flex items-center gap-2">
               <Palette className="h-3.5 w-3.5 opacity-70" />
-              Conditional color
+              {t('databases.conditionalColor')}
             </span>
             <span
               className="flex items-center gap-1 text-[11px]"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {conditionalRules.length > 0 ? `${conditionalRules.length}` : 'Off'}
+              {conditionalRules.length > 0 ? `${conditionalRules.length}` : t('common.off')}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
           </button>
@@ -421,7 +425,7 @@ export function ViewSettingsPopover({
               ) : (
                 <Link2 className="h-3.5 w-3.5 opacity-70" />
               )}
-              {copiedLink ? 'Link copied' : 'Copy link to view'}
+              {copiedLink ? t('common.linkCopied') : t('databases.copyLinkToView')}
             </span>
           </button>
 
@@ -433,13 +437,13 @@ export function ViewSettingsPopover({
           >
             <span className="flex items-center gap-2">
               <Database className="h-3.5 w-3.5 opacity-70" />
-              Data source settings
+              {t('databases.dataSourceSettings')}
             </span>
             <span
               className="flex items-center gap-1 text-[11px] truncate max-w-[100px]"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {collection.title || 'Database'}
+              {collection.title || t('common.database')}
               <ChevronRight className="h-3.5 w-3.5 shrink-0" />
             </span>
           </button>
@@ -452,7 +456,7 @@ export function ViewSettingsPopover({
           >
             <span className="flex items-center gap-2">
               <SlidersHorizontal className="h-3.5 w-3.5 opacity-70" />
-              Edit properties
+              {t('databases.editProperties')}
             </span>
             <span
               className="flex items-center gap-1 text-[11px]"
@@ -475,7 +479,7 @@ export function ViewSettingsPopover({
             >
               <span className="flex items-center gap-2">
                 <Zap className="h-3.5 w-3.5 opacity-70" />
-                Automations
+                {t('databases.automations')}
               </span>
               <span
                 className="flex items-center gap-1 text-[11px]"
@@ -495,7 +499,7 @@ export function ViewSettingsPopover({
           >
             <span className="flex items-center gap-2">
               <MoreHorizontal className="h-3.5 w-3.5 opacity-70" />
-              More settings
+              {t('databases.moreSettings')}
             </span>
             <ChevronRight className="h-3.5 w-3.5 opacity-60" />
           </button>
@@ -510,11 +514,11 @@ export function ViewSettingsPopover({
               ) : (
                 <Unlock className="h-3.5 w-3.5 opacity-70" />
               )}
-              Lock database
+              {t('databases.lockDatabase')}
             </span>
             <Switch
               data-testid="db-toggle-lock-btn"
-              ariaLabel="Lock database"
+              ariaLabel={t('databases.lockDatabase')}
               checked={collection.isLocked}
               onCheckedChange={() => onToggleLock()}
             />
@@ -528,7 +532,7 @@ export function ViewSettingsPopover({
                 className="px-2 py-0.5 text-[10px] font-semibold uppercase"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                CSV Import / Export
+                {t('databases.csvImportExport')}
               </div>
               {onOpenCsvImport && (
                 <button
@@ -541,7 +545,7 @@ export function ViewSettingsPopover({
                   className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5 opacity-70" />
-                  Import CSV
+                  {t('databases.importCsv')}
                 </button>
               )}
               {onOpenCsvMerge && !isLinked && (
@@ -555,14 +559,16 @@ export function ViewSettingsPopover({
                   className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5 opacity-70" />
-                  Merge with CSV
+                  {t('databases.mergeWithCsv')}
                 </button>
               )}
               {onExportCsv && (
                 <div className="grid grid-cols-2 gap-1 px-1 pt-0.5">
                   <Tooltip
                     className="w-full"
-                    content={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                    content={
+                      exportDisabled ? t('common.exportIsDisabledBySecurityPolicy') : undefined
+                    }
                     side="top"
                   >
                     <button
@@ -578,12 +584,14 @@ export function ViewSettingsPopover({
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
                       <Download className="h-3 w-3" />
-                      Export view
+                      {t('databases.exportView')}
                     </button>
                   </Tooltip>
                   <Tooltip
                     className="w-full"
-                    content={exportDisabled ? 'Export is disabled by security policy' : undefined}
+                    content={
+                      exportDisabled ? t('common.exportIsDisabledBySecurityPolicy') : undefined
+                    }
                     side="top"
                   >
                     <button
@@ -599,7 +607,7 @@ export function ViewSettingsPopover({
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
                       <Download className="h-3 w-3" />
-                      Export full
+                      {t('databases.exportFull')}
                     </button>
                   </Tooltip>
                 </div>
@@ -611,7 +619,7 @@ export function ViewSettingsPopover({
 
       {pane === 'layout' && (
         <div className="space-y-2.5">
-          {renderBackHeader('Layout')}
+          {renderBackHeader(t('common.layout'))}
 
           <div className="grid grid-cols-2 gap-1">
             {VIEW_LAYOUTS.map((l) => {
@@ -636,7 +644,7 @@ export function ViewSettingsPopover({
                   }}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{l.label}</span>
+                  <span>{t(l.label)}</span>
                 </button>
               );
             })}
@@ -645,10 +653,10 @@ export function ViewSettingsPopover({
           <div className="h-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
 
           <div className="flex items-center justify-between px-1 text-xs">
-            <span>Wrap all columns</span>
+            <span>{t('databases.wrapAllColumns')}</span>
             <Switch
               data-testid="db-wrap-cells-toggle"
-              ariaLabel="Wrap all columns"
+              ariaLabel={t('databases.wrapAllColumns')}
               checked={activeView.settings.wrapCells}
               onCheckedChange={(checked) =>
                 onUpdateView((prev) => ({
@@ -660,9 +668,9 @@ export function ViewSettingsPopover({
           </div>
 
           <div className="flex items-center justify-between px-1 text-xs">
-            <span>Show vertical lines</span>
+            <span>{t('databases.showVerticalLines')}</span>
             <Switch
-              ariaLabel="Show vertical lines"
+              ariaLabel={t('databases.showVerticalLines')}
               checked={activeView.settings.showVerticalLines !== false}
               onCheckedChange={(checked) =>
                 onUpdateView((prev) => ({
@@ -674,9 +682,9 @@ export function ViewSettingsPopover({
           </div>
 
           <div className="flex items-center justify-between px-1 text-xs">
-            <span>Show page icon</span>
+            <span>{t('databases.showPageIcon')}</span>
             <Switch
-              ariaLabel="Show page icon"
+              ariaLabel={t('databases.showPageIcon')}
               checked={activeView.settings.showPageIcon !== false}
               onCheckedChange={(checked) =>
                 onUpdateView((prev) => ({
@@ -688,10 +696,10 @@ export function ViewSettingsPopover({
           </div>
 
           <div className="flex items-center justify-between gap-2 px-1 text-xs">
-            <span>Open pages in</span>
+            <span>{t('databases.openPagesIn')}</span>
             <Select
               data-testid="db-open-pages-in-select"
-              ariaLabel="Open pages in"
+              ariaLabel={t('databases.openPagesIn')}
               value={activeView.settings.openPagesIn}
               onValueChange={(val) =>
                 onUpdateView((prev) => ({
@@ -700,9 +708,9 @@ export function ViewSettingsPopover({
                 }))
               }
               options={[
-                { value: 'side', label: 'Side peek' },
-                { value: 'center', label: 'Center peek' },
-                { value: 'full', label: 'Full page' },
+                { value: 'side', label: t('databases.sidePeek') },
+                { value: 'center', label: t('databases.centerPeek') },
+                { value: 'full', label: t('databases.fullPage') },
               ]}
               className="h-7"
             />
@@ -714,10 +722,10 @@ export function ViewSettingsPopover({
               style={{ borderColor: 'var(--yesson-border)' }}
             >
               <div className="flex items-center justify-between gap-2 px-1 text-xs">
-                <span>Card preview</span>
+                <span>{t('databases.cardPreview')}</span>
                 <Select
                   data-testid="db-card-preview-select"
-                  ariaLabel="Card preview"
+                  ariaLabel={t('databases.cardPreview')}
                   value={activeView.settings.cardPreview}
                   onValueChange={(val) =>
                     onUpdateView((prev) => ({
@@ -726,19 +734,19 @@ export function ViewSettingsPopover({
                     }))
                   }
                   options={[
-                    { value: 'none', label: 'None' },
-                    { value: 'page_cover', label: 'Page cover' },
-                    { value: 'page_content', label: 'Page content' },
-                    { value: 'files', label: 'Files & media' },
+                    { value: 'none', label: t('databases.none') },
+                    { value: 'page_cover', label: t('databases.pageCover') },
+                    { value: 'page_content', label: t('databases.pageContent') },
+                    { value: 'files', label: t('databases.filesAndMedia') },
                   ]}
                   className="h-7"
                 />
               </div>
               <div className="flex items-center justify-between gap-2 px-1 text-xs">
-                <span>Card size</span>
+                <span>{t('databases.cardSize')}</span>
                 <Select
                   data-testid="db-card-size-select"
-                  ariaLabel="Card size"
+                  ariaLabel={t('databases.cardSize')}
                   value={activeView.settings.cardSize}
                   onValueChange={(val) =>
                     onUpdateView((prev) => ({
@@ -747,18 +755,18 @@ export function ViewSettingsPopover({
                     }))
                   }
                   options={[
-                    { value: 'small', label: 'Small' },
-                    { value: 'medium', label: 'Medium' },
-                    { value: 'large', label: 'Large' },
+                    { value: 'small', label: t('databases.small') },
+                    { value: 'medium', label: t('databases.medium') },
+                    { value: 'large', label: t('databases.large') },
                   ]}
                   className="h-7"
                 />
               </div>
               <div className="flex items-center justify-between px-1 text-xs">
-                <span>Fit image</span>
+                <span>{t('databases.fitImage')}</span>
                 <Switch
                   data-testid="db-fit-image-toggle"
-                  ariaLabel="Fit image"
+                  ariaLabel={t('databases.fitImage')}
                   checked={activeView.settings.fitImage}
                   onCheckedChange={(checked) =>
                     onUpdateView((prev) => ({
@@ -778,9 +786,9 @@ export function ViewSettingsPopover({
             >
               {dateProps.length > 0 && (
                 <div className="flex items-center justify-between gap-2 px-1 text-xs">
-                  <span>Show calendar by</span>
+                  <span>{t('databases.showCalendarBy')}</span>
                   <Select
-                    ariaLabel="Show calendar by"
+                    ariaLabel={t('databases.showCalendarBy')}
                     value={activeView.settings.calendarDatePropertyId ?? dateProps[0]!.id}
                     onValueChange={(val) =>
                       onUpdateView((prev) => ({
@@ -794,9 +802,9 @@ export function ViewSettingsPopover({
                 </div>
               )}
               <div className="flex items-center justify-between px-1 text-xs">
-                <span>Show weekends</span>
+                <span>{t('databases.showWeekends')}</span>
                 <Switch
-                  ariaLabel="Show weekends"
+                  ariaLabel={t('databases.showWeekends')}
                   checked={activeView.settings.calendarShowWeekends !== false}
                   onCheckedChange={(checked) =>
                     onUpdateView((prev) => ({
@@ -815,9 +823,9 @@ export function ViewSettingsPopover({
               style={{ borderColor: 'var(--yesson-border)' }}
             >
               <div className="flex items-center justify-between px-1 text-xs">
-                <span>Show table</span>
+                <span>{t('databases.showTable')}</span>
                 <Switch
-                  ariaLabel="Show table"
+                  ariaLabel={t('databases.showTable')}
                   checked={activeView.settings.timelineShowTable}
                   onCheckedChange={(checked) =>
                     onUpdateView((prev) => ({
@@ -836,10 +844,10 @@ export function ViewSettingsPopover({
               style={{ borderColor: 'var(--yesson-border)' }}
             >
               <div className="flex items-center justify-between px-1 text-xs">
-                <span>Show author</span>
+                <span>{t('databases.showAuthor')}</span>
                 <Switch
                   data-testid="feed-setting-author"
-                  ariaLabel="Show author"
+                  ariaLabel={t('databases.showAuthor')}
                   checked={activeView.settings.feed.showAuthor}
                   onCheckedChange={(checked) =>
                     onUpdateView((prev) => ({
@@ -853,10 +861,10 @@ export function ViewSettingsPopover({
                 />
               </div>
               <div className="flex items-center justify-between px-1 text-xs">
-                <span>Show timestamps</span>
+                <span>{t('databases.showTimestamps')}</span>
                 <Switch
                   data-testid="feed-setting-timestamps"
-                  ariaLabel="Show timestamps"
+                  ariaLabel={t('databases.showTimestamps')}
                   checked={activeView.settings.feed.showTimestamps}
                   onCheckedChange={(checked) =>
                     onUpdateView((prev) => ({
@@ -870,10 +878,10 @@ export function ViewSettingsPopover({
                 />
               </div>
               <div className="flex items-center justify-between px-1 text-xs">
-                <span>Show content preview</span>
+                <span>{t('databases.showContentPreview')}</span>
                 <Switch
                   data-testid="feed-setting-snippet"
-                  ariaLabel="Show content preview"
+                  ariaLabel={t('databases.showContentPreview')}
                   checked={activeView.settings.feed.showSnippet}
                   onCheckedChange={(checked) =>
                     onUpdateView((prev) => ({
@@ -893,11 +901,11 @@ export function ViewSettingsPopover({
 
       {pane === 'properties' && (
         <div className="space-y-2">
-          {renderBackHeader('Property visibility')}
+          {renderBackHeader(t('databases.propertyVisibility'))}
           <input
             value={propSearch}
             onChange={(e) => setPropSearch(e.target.value)}
-            placeholder="Search properties…"
+            placeholder={t('databases.searchProperties')}
             className="yesson-input-shell h-7 w-full rounded-[6px] border px-2 text-xs outline-none"
             style={{
               backgroundColor: 'var(--yesson-bg)',
@@ -917,7 +925,7 @@ export function ViewSettingsPopover({
               className="hover:underline cursor-pointer"
               style={{ color: 'var(--yesson-accent)' }}
             >
-              Show all
+              {t('databases.showAll')}
             </button>
             <button
               type="button"
@@ -935,7 +943,7 @@ export function ViewSettingsPopover({
               className="hover:underline cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Hide all
+              {t('databases.hideAll')}
             </button>
           </div>
           <div className="max-h-60 space-y-0.5 overflow-y-auto">
@@ -971,7 +979,11 @@ export function ViewSettingsPopover({
                         style={{
                           color: isHidden ? 'var(--yesson-text-faint)' : 'var(--yesson-text)',
                         }}
-                        aria-label={isHidden ? `Show ${p.name}` : `Hide ${p.name}`}
+                        aria-label={
+                          isHidden
+                            ? t('databases.showName', { name: p.name })
+                            : t('databases.hideName', { name: p.name })
+                        }
                       >
                         {isHidden ? (
                           <EyeOff className="h-3.5 w-3.5" />
@@ -981,7 +993,7 @@ export function ViewSettingsPopover({
                       </button>
                     ) : (
                       <span className="text-[10px]" style={{ color: 'var(--yesson-text-faint)' }}>
-                        Primary
+                        {t('databases.primary')}
                       </span>
                     )}
                   </div>
@@ -999,7 +1011,7 @@ export function ViewSettingsPopover({
                 style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-accent)' }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add a property
+                {t('databases.addAProperty')}
               </button>
               <AddPropertyPopover
                 open={addPropOpen}
@@ -1014,15 +1026,15 @@ export function ViewSettingsPopover({
 
       {pane === 'group' && (
         <div className="space-y-2.5">
-          {renderBackHeader('Group')}
+          {renderBackHeader(t('common.group'))}
 
           <div className="space-y-1 px-1">
             <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-              Group by
+              {t('databases.groupBy')}
             </div>
             <Select
               data-testid="db-group-by-select"
-              ariaLabel="Group by"
+              ariaLabel={t('databases.groupBy')}
               value={activeView.groupBy?.property_id ?? '__none__'}
               onValueChange={(val) => {
                 if (val === '__none__') {
@@ -1039,7 +1051,7 @@ export function ViewSettingsPopover({
                 }
               }}
               options={[
-                { value: '__none__', label: 'None' },
+                { value: '__none__', label: t('databases.none') },
                 ...groupableProps.map((p) => ({ value: p.id, label: p.name })),
               ]}
               className="w-full"
@@ -1048,11 +1060,11 @@ export function ViewSettingsPopover({
 
           <div className="space-y-1 px-1">
             <div className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-              Sub-group by
+              {t('databases.subGroupBy')}
             </div>
             <Select
               data-testid="db-sub-group-by-select"
-              ariaLabel="Sub-group by"
+              ariaLabel={t('databases.subGroupBy')}
               value={activeView.subGroupBy?.property_id ?? '__none__'}
               onValueChange={(val) => {
                 if (val === '__none__') {
@@ -1069,7 +1081,7 @@ export function ViewSettingsPopover({
                 }
               }}
               options={[
-                { value: '__none__', label: 'None' },
+                { value: '__none__', label: t('databases.none') },
                 ...groupableProps
                   .filter((p) => p.id !== activeView.groupBy?.property_id)
                   .map((p) => ({ value: p.id, label: p.name })),
@@ -1080,9 +1092,9 @@ export function ViewSettingsPopover({
 
           {activeView.groupBy && (
             <div className="flex items-center justify-between px-1 text-xs">
-              <span>Hide empty groups</span>
+              <span>{t('databases.hideEmptyGroups')}</span>
               <Switch
-                ariaLabel="Hide empty groups"
+                ariaLabel={t('databases.hideEmptyGroups')}
                 checked={activeView.groupBy.hide_empty}
                 onCheckedChange={(checked) =>
                   onUpdateView((prev) => ({
@@ -1096,10 +1108,10 @@ export function ViewSettingsPopover({
 
           {activeView.type === 'board' && (
             <div className="flex items-center justify-between px-1 text-xs">
-              <span>Color columns</span>
+              <span>{t('databases.colorColumns')}</span>
               <Switch
                 data-testid="db-color-columns-toggle"
-                ariaLabel="Color columns"
+                ariaLabel={t('databases.colorColumns')}
                 checked={Boolean(activeView.settings.colorColumns)}
                 onCheckedChange={(checked) =>
                   onUpdateView((prev) => ({
@@ -1115,10 +1127,10 @@ export function ViewSettingsPopover({
 
       {pane === 'conditional_color' && (
         <div className="space-y-2">
-          {renderBackHeader('Conditional color')}
+          {renderBackHeader(t('databases.conditionalColor'))}
           {conditionalRules.length === 0 ? (
             <p className="px-1 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              Tint rows automatically when a property matches a rule.
+              {t('databases.tintRowsAutomaticallyWhenAProperty')}
             </p>
           ) : (
             <div className="space-y-2 max-h-60 overflow-y-auto">
@@ -1133,7 +1145,7 @@ export function ViewSettingsPopover({
                   >
                     <div className="flex items-center justify-between gap-1">
                       <Select
-                        ariaLabel="Rule property"
+                        ariaLabel={t('databases.ruleProperty')}
                         value={rule.propertyId}
                         onValueChange={(pid) =>
                           onUpdateView((prev) => ({
@@ -1151,7 +1163,7 @@ export function ViewSettingsPopover({
                       />
                       <button
                         type="button"
-                        aria-label="Remove color rule"
+                        aria-label={t('databases.removeColorRule')}
                         onClick={() =>
                           onUpdateView((prev) => ({
                             ...prev,
@@ -1171,7 +1183,7 @@ export function ViewSettingsPopover({
                     </div>
                     <div className="flex items-center gap-1">
                       <Select
-                        ariaLabel="Rule operator"
+                        ariaLabel={t('databases.ruleOperator')}
                         value={rule.operator}
                         onValueChange={(op) =>
                           onUpdateView((prev) => ({
@@ -1186,7 +1198,10 @@ export function ViewSettingsPopover({
                             },
                           }))
                         }
-                        options={ops.map((o) => ({ value: o, label: FILTER_OPERATOR_LABELS[o] }))}
+                        options={ops.map((o) => ({
+                          value: o,
+                          label: t(`databases.operator.${o}`),
+                        }))}
                         className="h-6 text-[11px]"
                       />
                       {rule.operator !== 'is_empty' && rule.operator !== 'is_not_empty' && (
@@ -1203,7 +1218,7 @@ export function ViewSettingsPopover({
                               },
                             }))
                           }
-                          placeholder="Value…"
+                          placeholder={t('databases.value')}
                           className="h-6 flex-1 rounded border px-1.5 text-[11px]"
                           style={{
                             backgroundColor: 'var(--yesson-bg)',
@@ -1218,7 +1233,7 @@ export function ViewSettingsPopover({
                         <button
                           key={c}
                           type="button"
-                          aria-label={`Color ${c}`}
+                          aria-label={t('databases.colorC', { c })}
                           onClick={() =>
                             onUpdateView((prev) => ({
                               ...prev,
@@ -1267,14 +1282,14 @@ export function ViewSettingsPopover({
             style={{ color: 'var(--yesson-accent)' }}
           >
             <Plus className="h-3.5 w-3.5" />
-            Add color rule
+            {t('databases.addColorRule')}
           </button>
         </div>
       )}
 
       {pane === 'edit_properties' && (
         <div className="space-y-1.5">
-          {renderBackHeader('Edit properties')}
+          {renderBackHeader(t('databases.editProperties'))}
           <div className="max-h-64 space-y-0.5 overflow-y-auto">
             {collection.properties.map((p) => (
               <button
@@ -1292,7 +1307,7 @@ export function ViewSettingsPopover({
                   className="flex items-center gap-1 text-[11px]"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  {PROPERTY_TYPE_LABELS[p.type]}
+                  {t(`databases.propertyType.${p.type}`)}
                   <ChevronRight className="h-3 w-3" />
                 </span>
               </button>
@@ -1334,7 +1349,7 @@ export function ViewSettingsPopover({
                 style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-accent)' }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add a property
+                {t('databases.addAProperty')}
               </button>
               <AddPropertyPopover
                 open={addPropOpen}
@@ -1349,7 +1364,7 @@ export function ViewSettingsPopover({
 
       {pane === 'data_source' && (
         <div className="space-y-2.5">
-          {renderBackHeader('Data source settings')}
+          {renderBackHeader(t('databases.dataSourceSettings'))}
           <div
             className="rounded-[8px] border p-2.5 space-y-1"
             style={{
@@ -1359,21 +1374,26 @@ export function ViewSettingsPopover({
           >
             <div className="flex items-center gap-1.5 text-xs font-semibold">
               <span>{collection.icon || '▦'}</span>
-              <span className="truncate">{collection.title || 'Untitled Database'}</span>
+              <span className="truncate">
+                {collection.title || t('databases.untitledDatabase')}
+              </span>
             </div>
             <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              {collection.rows.length} rows · {collection.properties.length} properties
+              {t('databases.countRowsCount2Properties', {
+                count: collection.rows.length,
+                count2: collection.properties.length,
+              })}
             </div>
           </div>
           {onToggleTasksDatabase && (
             <div className="flex items-center justify-between px-1 text-xs">
               <span className="flex items-center gap-1.5">
                 <ListTodo className="h-3.5 w-3.5 opacity-70" />
-                Turn into Tasks database
+                {t('databases.turnIntoTasksDatabase')}
               </span>
               <Switch
                 data-testid="db-toggle-tasks-db-btn"
-                ariaLabel="Tasks database"
+                ariaLabel={t('databases.tasksDatabase')}
                 disabled={collection.isLocked}
                 checked={Boolean(collection.tasksConfig?.enabled)}
                 onCheckedChange={() => onToggleTasksDatabase()}
@@ -1385,17 +1405,17 @@ export function ViewSettingsPopover({
 
       {pane === 'more_settings' && (
         <div className="space-y-2">
-          {renderBackHeader('More settings')}
+          {renderBackHeader(t('databases.moreSettings'))}
 
           {onToggleSubItems && (
             <div className="flex items-center justify-between px-1 text-xs">
               <span className="flex items-center gap-2">
                 <ListTree className="h-3.5 w-3.5 opacity-70" />
-                Sub-items
+                {t('databases.subItems')}
               </span>
               <Switch
                 data-testid="db-toggle-subitems-btn"
-                ariaLabel="Sub-items"
+                ariaLabel={t('databases.subItems')}
                 disabled={collection.isLocked}
                 checked={Boolean(collection.subItemsConfig?.enabled)}
                 onCheckedChange={() => onToggleSubItems()}
@@ -1408,11 +1428,11 @@ export function ViewSettingsPopover({
               <div className="flex items-center justify-between px-1 text-xs">
                 <span className="flex items-center gap-2">
                   <GitBranch className="h-3.5 w-3.5 opacity-70" />
-                  Dependencies
+                  {t('databases.dependencies')}
                 </span>
                 <Switch
                   data-testid="db-toggle-dependencies-btn"
-                  ariaLabel="Dependencies"
+                  ariaLabel={t('databases.dependencies')}
                   disabled={collection.isLocked}
                   checked={Boolean(collection.dependenciesConfig?.enabled)}
                   onCheckedChange={() => onToggleDependencies()}
@@ -1420,15 +1440,23 @@ export function ViewSettingsPopover({
               </div>
               {collection.dependenciesConfig?.enabled && onChangeDependencyShiftMode && (
                 <div className="flex items-center justify-between gap-2 px-1 text-xs">
-                  <span style={{ color: 'var(--yesson-text-muted)' }}>Date shift</span>
+                  <span style={{ color: 'var(--yesson-text-muted)' }}>
+                    {t('databases.dateShift')}
+                  </span>
                   <Select
-                    ariaLabel="Dependency date shift mode"
+                    ariaLabel={t('databases.dependencyDateShiftMode')}
                     value={collection.dependenciesConfig.shift_mode}
                     onValueChange={(m) => onChangeDependencyShiftMode(m as DependencyShiftMode)}
                     options={[
-                      { value: 'shift_only_when_overlapping', label: 'Shift overlapping' },
-                      { value: 'shift_and_maintain_time_between', label: 'Maintain time' },
-                      { value: 'do_not_auto_shift', label: 'No auto-shift' },
+                      {
+                        value: 'shift_only_when_overlapping',
+                        label: t('databases.shiftOverlapping'),
+                      },
+                      {
+                        value: 'shift_and_maintain_time_between',
+                        label: t('databases.maintainTime'),
+                      },
+                      { value: 'do_not_auto_shift', label: t('databases.noAutoShift') },
                     ]}
                     className="h-7"
                   />
@@ -1449,7 +1477,7 @@ export function ViewSettingsPopover({
               className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-xs yesson-hover cursor-pointer disabled:pointer-events-none disabled:opacity-40"
             >
               <LayoutPanelTop className="h-3.5 w-3.5 opacity-70" />
-              Customize row page layout
+              {t('databases.customizeRowPageLayout')}
             </button>
           )}
 
@@ -1457,10 +1485,10 @@ export function ViewSettingsPopover({
             className="flex items-center justify-between gap-2 px-1 pt-1 border-t text-xs"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
-            <span>Load limit</span>
+            <span>{t('databases.loadLimit')}</span>
             <Select
               data-testid="db-load-limit-select"
-              ariaLabel="Load limit"
+              ariaLabel={t('databases.loadLimit')}
               value={String(activeView.settings.loadLimit)}
               onValueChange={(val) =>
                 onUpdateView((prev) => ({
@@ -1472,11 +1500,11 @@ export function ViewSettingsPopover({
                 }))
               }
               options={[
-                { value: '10', label: '10 pages' },
-                { value: '25', label: '25 pages' },
-                { value: '50', label: '50 pages' },
-                { value: '100', label: '100 pages' },
-                { value: 'all', label: 'All pages' },
+                { value: '10', label: t('nav.countPages', { count: 10 }) },
+                { value: '25', label: t('nav.countPages', { count: 25 }) },
+                { value: '50', label: t('nav.countPages', { count: 50 }) },
+                { value: '100', label: t('nav.countPages', { count: 100 }) },
+                { value: 'all', label: t('databases.allPages') },
               ]}
               className="h-7"
             />
@@ -1491,7 +1519,7 @@ export function ViewSettingsPopover({
             className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-xs yesson-hover cursor-pointer"
           >
             <Copy className="h-3.5 w-3.5 opacity-70" />
-            Copy link to view
+            {t('databases.copyLinkToView')}
           </button>
         </div>
       )}

@@ -14,12 +14,14 @@ import { useGlobalShortcuts, useOverlayManager } from './hooks/useOverlayManager
 import { usePagesController } from './hooks/usePagesController';
 import { useUserPreferences } from './hooks/useUserPreferences';
 import { computeInitialWorkspaceBootstrap, useWorkspaceStore } from './hooks/useWorkspaceStore';
+import { useI18n } from './lib/i18n/I18nProvider';
 import { recordLocalPageView } from './lib/local-analytics';
 import { readLocalUserProfile, subscribeLocalUserProfile } from './lib/local-profile';
 import { resolveClientEffectiveSecurityPolicy } from './lib/security';
 import type { WorkspacePerson } from './types/inbox';
 
 export function App() {
+  const { t } = useI18n();
   const networkStatus = useNetworkStatus();
   const isOffline = !networkStatus.isOnline;
   const { prefs, resolvedTheme, updatePreferences, toggleThemeQuick, toggleSidebarCollapsed } =
@@ -335,7 +337,7 @@ export function App() {
       }}
     >
       <a href="#yesson-main-content" className="yesson-skip-link">
-        Skip to main content
+        {t('nav.skipToMainContent')}
       </a>
 
       <DesktopWorkspaceShell

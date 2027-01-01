@@ -18,6 +18,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { formatDateTime } from '../lib/i18n/formatters';
 import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 import type { LocalInboxFilter, LocalInboxNotification } from '../types/inbox';
 import type { WorkspacePageRecord } from '../types/page';
 import { PageIconDisplay } from './PageIconDisplay';
@@ -34,12 +35,12 @@ export interface InboxViewProps {
   onOpenPeek?: (pageId: string, mode: Exclude<PeekMode, 'full'>) => void;
 }
 
-const INBOX_TABS: ReadonlyArray<{ id: LocalInboxFilter; label: string }> = [
-  { id: 'unread', label: 'Unread' },
-  { id: 'all', label: 'All' },
-  { id: 'mentions', label: 'Mentions' },
-  { id: 'comments', label: 'Comments' },
-  { id: 'archived', label: 'Archived' },
+const INBOX_TABS: ReadonlyArray<{ id: LocalInboxFilter; label: MessageKey }> = [
+  { id: 'unread', label: 'inbox.unread' },
+  { id: 'all', label: 'common.all' },
+  { id: 'mentions', label: 'inbox.mentions' },
+  { id: 'comments', label: 'common.comments' },
+  { id: 'archived', label: 'inbox.archived' },
 ];
 
 export function InboxView({
@@ -53,7 +54,7 @@ export function InboxView({
   onJumpToBlock,
   onOpenPeek,
 }: InboxViewProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const [filter, setFilter] = useState<LocalInboxFilter>('unread');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -130,7 +131,7 @@ export function InboxView({
     >
       {/* Left Pane: Master Notification List */}
       <section
-        aria-label="Inbox notifications"
+        aria-label={t('inbox.inboxNotifications')}
         className="flex w-full md:w-[360px] md:max-w-[44vw] shrink-0 flex-col md:border-r"
         style={{
           borderColor: 'var(--yesson-border)',
@@ -144,7 +145,7 @@ export function InboxView({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Inbox size={17} className="shrink-0 opacity-75" />
-              <h1 className="text-[15px] font-semibold tracking-tight">Inbox</h1>
+              <h1 className="text-[15px] font-semibold tracking-tight">{t('common.inbox')}</h1>
               {unreadCount > 0 && (
                 <span
                   data-testid="inbox-unread-badge"
@@ -161,7 +162,7 @@ export function InboxView({
 
             <div className="flex items-center gap-1">
               {unreadCount > 0 && (
-                <Tooltip content="Mark all as read" side="bottom">
+                <Tooltip content={t('inbox.markAllAsRead')} side="bottom">
                   <button
                     type="button"
                     data-testid="inbox-mark-all-read"
@@ -170,12 +171,12 @@ export function InboxView({
                     onClick={onMarkAllRead}
                   >
                     <CheckCheck size={12} />
-                    <span>Read all</span>
+                    <span>{t('inbox.readAll')}</span>
                   </button>
                 </Tooltip>
               )}
               {activeNonArchivedCount > 0 && filter !== 'archived' && (
-                <Tooltip content="Archive all notifications" side="bottom">
+                <Tooltip content={t('inbox.archiveAllNotifications')} side="bottom">
                   <button
                     type="button"
                     data-testid="inbox-archive-all"
@@ -184,7 +185,7 @@ export function InboxView({
                     onClick={handleArchiveAll}
                   >
                     <Archive size={12} />
-                    <span>Archive all</span>
+                    <span>{t('inbox.archiveAll')}</span>
                   </button>
                 </Tooltip>
               )}
@@ -212,7 +213,7 @@ export function InboxView({
                 }
                 onClick={() => setFilter(tab.id)}
               >
-                {tab.label}
+                {t(tab.label)}
               </button>
             ))}
           </div>
@@ -230,16 +231,16 @@ export function InboxView({
             >
               <p className="font-medium" style={{ color: 'var(--yesson-text)' }}>
                 {filter === 'unread'
-                  ? 'All caught up!'
+                  ? t('inbox.allCaughtUp')
                   : filter === 'archived'
-                    ? 'No archived notifications.'
+                    ? t('inbox.noArchivedNotifications')
                     : filter === 'mentions'
-                      ? 'No mentions yet.'
+                      ? t('inbox.noMentionsYet')
                       : filter === 'comments'
-                        ? 'No comment updates yet.'
-                        : 'Your Inbox is empty.'}
+                        ? t('inbox.noCommentUpdatesYet')
+                        : t('inbox.yourInboxIsEmpty')}
               </p>
-              <p>Mentions, comment replies, suggestions, and due reminders appear here.</p>
+              <p>{t('inbox.mentionsCommentRepliesSuggestionsAndDue')}</p>
             </div>
           ) : (
             <ul data-testid="inbox-list" className="space-y-1">
@@ -293,7 +294,7 @@ export function InboxView({
                             <span
                               className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
                               style={{ backgroundColor: 'var(--yesson-accent)' }}
-                              title="Unread"
+                              title={t('inbox.unread')}
                             />
                           )}
                           <span
@@ -339,7 +340,7 @@ export function InboxView({
                             }}
                           >
                             <ExternalLink size={11} />
-                            Open {notif.blockUuid ? 'block' : 'page'}
+                            {t(notif.blockUuid ? 'inbox.openBlock' : 'inbox.openPage')}
                           </button>
                         )}
                       </div>
@@ -347,13 +348,15 @@ export function InboxView({
 
                     <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                       <Tooltip
-                        content={notif.isRead ? 'Mark as unread' : 'Mark as read'}
+                        content={notif.isRead ? t('inbox.markAsUnread') : t('inbox.markAsRead')}
                         side="bottom"
                       >
                         <button
                           type="button"
                           data-testid={`inbox-toggle-read-${notif.id}`}
-                          aria-label={notif.isRead ? 'Mark as unread' : 'Mark as read'}
+                          aria-label={
+                            notif.isRead ? t('inbox.markAsUnread') : t('inbox.markAsRead')
+                          }
                           className="rounded p-1 yesson-hover cursor-pointer"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -363,12 +366,17 @@ export function InboxView({
                           {notif.isRead ? <Mail size={13} /> : <MailOpen size={13} />}
                         </button>
                       </Tooltip>
-                      <Tooltip content={notif.isArchived ? 'Unarchive' : 'Archive'} side="bottom">
+                      <Tooltip
+                        content={notif.isArchived ? t('inbox.unarchive') : t('inbox.archive')}
+                        side="bottom"
+                      >
                         <button
                           type="button"
                           data-testid={`inbox-toggle-archive-${notif.id}`}
                           aria-label={
-                            notif.isArchived ? 'Unarchive notification' : 'Archive notification'
+                            notif.isArchived
+                              ? t('inbox.unarchiveNotification')
+                              : t('inbox.archiveNotification')
                           }
                           className="rounded p-1 yesson-hover cursor-pointer"
                           onClick={(e) => {
@@ -391,7 +399,7 @@ export function InboxView({
       {/* Right Pane: Live Page & Notification Detail Preview */}
       <section
         data-testid="inbox-detail-pane"
-        aria-label="Notification page preview"
+        aria-label={t('inbox.notificationPagePreview')}
         className="flex flex-1 min-w-0 flex-col"
         style={{ backgroundColor: 'var(--yesson-bg)' }}
       >
@@ -402,12 +410,9 @@ export function InboxView({
           >
             <Inbox size={28} className="opacity-35" />
             <p className="text-sm font-medium" style={{ color: 'var(--yesson-text)' }}>
-              Select a notification to preview
+              {t('inbox.selectANotificationToPreview')}
             </p>
-            <p className="max-w-xs text-xs">
-              Click any item in your Inbox to read its context and inspect the linked page side by
-              side.
-            </p>
+            <p className="max-w-xs text-xs">{t('inbox.clickAnyItemInYourInbox')}</p>
           </div>
         ) : (
           <>
@@ -445,7 +450,7 @@ export function InboxView({
                       }}
                     >
                       <ExternalLink size={12} />
-                      Open full page
+                      {t('inbox.openFullPage')}
                     </button>
                     {onOpenPeek && (
                       <button
@@ -456,7 +461,7 @@ export function InboxView({
                         onClick={() => onOpenPeek(selectedNotification.pageId!, 'side')}
                       >
                         <PanelRight size={12} />
-                        Side Peek
+                        {t('inbox.sidePeek')}
                       </button>
                     )}
                   </>
@@ -469,7 +474,7 @@ export function InboxView({
                     onToggleRead(selectedNotification.id, !selectedNotification.isRead)
                   }
                 >
-                  {selectedNotification.isRead ? 'Mark unread' : 'Mark read'}
+                  {selectedNotification.isRead ? t('inbox.markUnread') : t('inbox.markRead')}
                 </button>
                 <button
                   type="button"
@@ -479,7 +484,7 @@ export function InboxView({
                     onToggleArchive(selectedNotification.id, !selectedNotification.isArchived)
                   }
                 >
-                  {selectedNotification.isArchived ? 'Unarchive' : 'Archive'}
+                  {selectedNotification.isArchived ? t('inbox.unarchive') : t('inbox.archive')}
                 </button>
               </div>
             </div>
@@ -509,7 +514,7 @@ export function InboxView({
                   )}
                   {selectedNotification.actorName && (
                     <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                      From {selectedNotification.actorName}
+                      {t('inbox.fromActorName', { actorName: selectedNotification.actorName })}
                     </p>
                   )}
                 </div>
@@ -520,7 +525,7 @@ export function InboxView({
                     <div className="flex items-center gap-3">
                       <PageIconDisplay icon={previewPage.icon} size="lg" />
                       <h2 className="text-2xl font-bold tracking-tight">
-                        {previewPage.title || 'Untitled'}
+                        {previewPage.title || t('common.untitled')}
                       </h2>
                     </div>
 
@@ -536,13 +541,13 @@ export function InboxView({
                       </div>
                     ) : (
                       <p className="text-xs italic" style={{ color: 'var(--yesson-text-muted)' }}>
-                        This page has no text content yet. Open the full page to start writing.
+                        {t('inbox.thisPageHasNoTextContent')}
                       </p>
                     )}
                   </article>
                 ) : (
                   <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                    No linked workspace page is attached to this notification.
+                    {t('inbox.noLinkedWorkspacePageIsAttached')}
                   </p>
                 )}
               </div>
