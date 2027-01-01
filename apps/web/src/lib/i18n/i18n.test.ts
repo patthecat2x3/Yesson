@@ -1,21 +1,33 @@
 // @vitest-environment happy-dom
+import {
+  filterSlashCommands,
+  NOTION_COLOR_PALETTE,
+  SLASH_MENU_COMMANDS,
+  setEditorLocalization,
+} from '@yesson/editor';
+import { CLIENT_SYSTEM_TEMPLATES } from '../../features/databases/system-templates';
+import { DOCKER_VPS_PROVIDER_META, PAAS_PLATFORM_META } from '../hosting-presets';
 import { SECURITY_CONTROL_DEFINITIONS, SECURITY_PRESET_METADATA } from '@yesson/contracts';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InboxView } from '../../components/InboxView';
 import { MobileBottomNav } from '../../components/MobileBottomNav';
-import { FILTER_OPERATOR_LABELS, PROPERTY_TYPE_LABELS } from '../../features/databases/types';
+import {
+  CALCULATION_LABELS,
+  FILTER_OPERATOR_LABELS,
+  PROPERTY_TYPE_LABELS,
+} from '../../features/databases/types';
 import { useUserPreferences } from '../../hooks/useUserPreferences';
 import { PERMISSION_LEVEL_LABELS } from '../../types/collaboration';
 import type { UserPreferences } from '../../types/workspace';
 import { LOCAL_ONLY_UPDATE_DISABLED_REASON } from '../desktop-bridge';
 import { SECURITY_PRESET_MEASURES, SECURITY_UI_CATEGORIES } from '../security';
-import { I18nProvider } from './I18nProvider';
+import { I18nProvider, useI18n } from './I18nProvider';
 import { enUS } from './locales/en-US';
 import { viVN } from './locales/vi-VN';
 import { formatMessage, translateSource } from './translate';
-import type { MessageKey, SupportedLocale } from './types';
+import type { MessageKey, SupportedLocale, Translate } from './types';
 
 const KEYS = Object.keys(enUS) as MessageKey[];
 
@@ -78,6 +90,7 @@ describe('text defined outside the catalog', () => {
   it('matches the shared label maps it replaces', () => {
     const mirrors: ReadonlyArray<[string, Readonly<Record<string, string>>]> = [
       ['share.level', PERMISSION_LEVEL_LABELS],
+      ['databases.calculation', CALCULATION_LABELS],
       ['databases.operator', FILTER_OPERATOR_LABELS],
       ['databases.propertyType', PROPERTY_TYPE_LABELS],
     ];
@@ -85,6 +98,33 @@ describe('text defined outside the catalog', () => {
       for (const [id, label] of Object.entries(labels)) {
         expect(enUS[`${prefix}.${id}` as MessageKey]).toBe(label);
       }
+    }
+  });
+
+  it('has catalog text for every slash command, template and deployment target', () => {
+    const catalogText = new Set<string>(Object.values(enUS));
+    const sources = [
+      ...SLASH_MENU_COMMANDS.filter((c) => c.category !== 'Colors').flatMap((c) => [
+        c.label,
+        c.description,
+      ]),
+      ...SLASH_MENU_COMMANDS.map((c) => c.category),
+      ...NOTION_COLOR_PALETTE.map((c) => c.label),
+      ...CLIENT_SYSTEM_TEMPLATES.flatMap((tpl) => [tpl.name, tpl.description, ...tpl.highlights]),
+      ...Object.values(DOCKER_VPS_PROVIDER_META).map((p) => p.recommendedPlan),
+      ...Object.values(PAAS_PLATFORM_META).map((p) => p.summary),
+    ];
+    expect(sources.filter((text) => !catalogText.has(text))).toEqual([]);
+  });
+
+  it('finds slash commands by their Vietnamese label, with or without accents', () => {
+    setEditorLocalization({ commandLabels: new Map([['quote', viVN['editor.quote']]]) });
+    try {
+      expect(filterSlashCommands('trích dẫn')[0]?.id).toBe('quote');
+      expect(filterSlashCommands('trich')[0]?.id).toBe('quote');
+      expect(filterSlashCommands('quote')[0]?.id).toBe('quote');
+    } finally {
+      setEditorLocalization();
     }
   });
 
@@ -120,9 +160,11 @@ describe('switching prefs.language', () => {
   let container: HTMLDivElement;
   let root: Root;
   let updatePreferences: (patch: Partial<UserPreferences>) => void;
+  let currentT: Translate;
 
   function PreferencesControl() {
     updatePreferences = useUserPreferences().updatePreferences;
+    currentT = useI18n().t;
     return null;
   }
 
@@ -162,6 +204,16 @@ describe('switching prefs.language', () => {
     await setLanguage('en-US');
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it('keeps `t` stable when only date preferences change, so effects do not rerun', async () => {
+    await setLanguage('en-US');
+    const before = currentT;
+    await act(async () => updatePreferences({ startOfWeek: 'monday', timezone: 'Asia/Tokyo' }));
+    expect(currentT).toBe(before);
+    await act(async () => updatePreferences({ startOfWeek: 'sunday', timezone: 'UTC' }));
+    await setLanguage('vi-VN');
+    expect(currentT).not.toBe(before);
   });
 
   it('updates <html lang> and the rendered labels, both ways', async () => {

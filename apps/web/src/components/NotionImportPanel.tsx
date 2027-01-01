@@ -24,6 +24,8 @@ import {
   startNotionZipImport,
   triggerReportDownload,
 } from '../lib/portability';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey, Translate } from '../lib/i18n/types';
 
 export interface NotionImportPanelProps {
   workspaceId: string;
@@ -34,19 +36,24 @@ export interface NotionImportPanelProps {
 
 type ImportMode = 'api' | 'zip' | 'obsidian' | 'html';
 
-const PHASE_LABELS: Record<string, string> = {
-  discover: 'Discovering workspace pages & databases…',
-  pass1_pages: 'Importing pages & hierarchy…',
-  pass1_databases: 'Creating databases & property schemas…',
-  pass1_rows: 'Importing database rows & files…',
-  pass1_blocks: 'Importing page blocks & media…',
-  pass2_links: 'Resolving internal links, @ mentions & synced blocks…',
-  pass2_relations: 'Wiring 1-way & 2-way relations…',
-  pass2_formulas: 'Verifying rollups & formulas…',
-  pass2_comments: 'Importing page comments…',
-  verify_parity: 'Generating import report…',
-  done: 'Import complete',
+const PHASE_LABELS: Partial<Record<string, MessageKey>> = {
+  discover: 'import.discoveringWorkspacePagesAndDatabases',
+  pass1_pages: 'import.importingPagesAndHierarchy',
+  pass1_databases: 'import.creatingDatabasesAndPropertySchemas',
+  pass1_rows: 'import.importingDatabaseRowsAndFiles',
+  pass1_blocks: 'import.importingPageBlocksAndMedia',
+  pass2_links: 'import.resolvingInternalLinksMentionsAndSynced',
+  pass2_relations: 'import.wiring1WayAnd2Way',
+  pass2_formulas: 'import.verifyingRollupsAndFormulas',
+  pass2_comments: 'import.importingPageComments',
+  verify_parity: 'import.generatingImportReport',
+  done: 'import.importComplete',
 };
+
+function translatePhase(phase: string, t: Translate): string {
+  const key = PHASE_LABELS[phase];
+  return key ? t(key) : phase;
+}
 
 function ImportDropzone({
   accept,
@@ -67,6 +74,7 @@ function ImportDropzone({
   onSelectFile: (file: File | null) => void;
   onInvalidFile: (msg: string) => void;
 }) {
+  const { t } = useI18n();
   const [dragging, setDragging] = useState(false);
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
@@ -78,7 +86,11 @@ function ImportDropzone({
     const lower = file.name.toLowerCase();
     const ok = acceptExtensions.some((ext) => lower.endsWith(ext));
     if (!ok) {
-      onInvalidFile(`Please drop a ${acceptExtensions.join(' or ')} file.`);
+      onInvalidFile(
+        t('import.pleaseDropAAcceptExtensionsFile', {
+          acceptExtensions: acceptExtensions.join(' or '),
+        }),
+      );
       return;
     }
     onSelectFile(file);
@@ -119,9 +131,7 @@ function ImportDropzone({
             {selectedFile ? selectedFile.name : placeholder}
           </div>
           <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            {dragging
-              ? 'Drop file to attach'
-              : 'Drag & drop a file here, or choose from your computer'}
+            {dragging ? t('import.dropFileToAttach') : t('import.dragAndDropAFileHere')}
           </div>
         </div>
       </div>
@@ -142,6 +152,7 @@ export function NotionImportPanel({
   isConnectedToServer,
   onConnectServer,
 }: NotionImportPanelProps) {
+  const { t } = useI18n();
   const isOfflineLocal = isConnectedToServer === false || isLocalOnlyMode;
   const [mode, setMode] = useState<ImportMode>('api');
   const [notionToken, setNotionToken] = useState('');
@@ -201,11 +212,11 @@ export function NotionImportPanel({
 
   const handleStartApiImport = async () => {
     if (isOfflineLocal) {
-      setError('Connect a Yesson server to run Notion API imports.');
+      setError(t('import.connectAYessonServerToRun'));
       return;
     }
     if (!notionToken.trim()) {
-      setError('Please enter your Notion Integration Token.');
+      setError(t('import.pleaseEnterYourNotionIntegrationToken'));
       return;
     }
     setSubmitting(true);
@@ -219,7 +230,7 @@ export function NotionImportPanel({
       });
       setActiveJob(job);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start Notion API import');
+      setError(err instanceof Error ? err.message : t('import.failedToStartNotionApiImport'));
     } finally {
       setSubmitting(false);
     }
@@ -227,11 +238,11 @@ export function NotionImportPanel({
 
   const handleStartZipImport = async () => {
     if (isOfflineLocal) {
-      setError('Connect a Yesson server to run Notion ZIP archive imports.');
+      setError(t('import.connectAYessonServerToRunNotion'));
       return;
     }
     if (!selectedZipFile) {
-      setError('Please choose a Notion Markdown & CSV .zip export file.');
+      setError(t('import.pleaseChooseANotionMarkdownAnd'));
       return;
     }
     setSubmitting(true);
@@ -247,7 +258,7 @@ export function NotionImportPanel({
       const updatedList = await listImportJobs(workspaceId).catch(() => []);
       if (updatedList.length > 0) setRecentJobs(updatedList);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to import Notion ZIP export');
+      setError(err instanceof Error ? err.message : t('import.failedToImportNotionZipExport'));
     } finally {
       setSubmitting(false);
     }
@@ -255,11 +266,11 @@ export function NotionImportPanel({
 
   const handleStartVaultImport = async () => {
     if (isOfflineLocal) {
-      setError('Connect a Yesson server to run Markdown vault imports.');
+      setError(t('import.connectAYessonServerToRunMarkdown'));
       return;
     }
     if (!selectedVaultZipFile) {
-      setError('Please choose an Obsidian / Markdown vault .zip file.');
+      setError(t('import.pleaseChooseAnObsidianMarkdownVault'));
       return;
     }
     setSubmitting(true);
@@ -275,7 +286,9 @@ export function NotionImportPanel({
       const updatedList = await listImportJobs(workspaceId).catch(() => []);
       if (updatedList.length > 0) setRecentJobs(updatedList);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to import Markdown / Obsidian vault');
+      setError(
+        err instanceof Error ? err.message : t('import.failedToImportMarkdownObsidianVault'),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -283,11 +296,11 @@ export function NotionImportPanel({
 
   const handleStartHtmlImport = async () => {
     if (isOfflineLocal) {
-      setError('Connect a Yesson server to run HTML imports.');
+      setError(t('import.connectAYessonServerToRunHtml'));
       return;
     }
     if (!selectedHtmlFile) {
-      setError('Please choose a standalone .html file.');
+      setError(t('import.pleaseChooseAStandaloneHtmlFile'));
       return;
     }
     setSubmitting(true);
@@ -303,7 +316,7 @@ export function NotionImportPanel({
       const updatedList = await listImportJobs(workspaceId).catch(() => []);
       if (updatedList.length > 0) setRecentJobs(updatedList);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to import HTML file');
+      setError(err instanceof Error ? err.message : t('import.failedToImportHtmlFile'));
     } finally {
       setSubmitting(false);
     }
@@ -311,9 +324,7 @@ export function NotionImportPanel({
 
   const handleResumeJob = async (jobId: string) => {
     if (!notionToken.trim()) {
-      setError(
-        'Re-enter your Notion Integration Token to resume this job (tokens are never stored).',
-      );
+      setError(t('import.reEnterYourNotionIntegrationToken'));
       return;
     }
     setSubmitting(true);
@@ -326,7 +337,7 @@ export function NotionImportPanel({
       });
       setActiveJob(job);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to resume import job');
+      setError(err instanceof Error ? err.message : t('import.failedToResumeImportJob'));
     } finally {
       setSubmitting(false);
     }
@@ -338,14 +349,14 @@ export function NotionImportPanel({
     <div data-testid="notion-import-panel" className="space-y-5">
       <div>
         <div className="flex items-center gap-1.5">
-          <h3 className="text-sm font-medium">Import into your workspace</h3>
+          <h3 className="text-sm font-medium">{t('import.importIntoYourWorkspace')}</h3>
           <HelpTip
-            content="Preserves pages, databases, relations, formulas, media, mentions, and comments. Unsupported third-party blocks are skipped cleanly and listed in the import report."
-            ariaLabel="About workspace imports"
+            content={t('import.preservesPagesDatabasesRelationsFormulasMedia')}
+            ariaLabel={t('import.aboutWorkspaceImports')}
           />
         </div>
         <p className="mt-0.5" style={{ color: 'var(--yesson-text-muted)' }}>
-          Bring in Notion exports, Obsidian Markdown vaults, or standalone HTML files.
+          {t('import.bringInNotionExportsObsidianMarkdown')}
         </p>
       </div>
 
@@ -359,12 +370,10 @@ export function NotionImportPanel({
             color: 'var(--yesson-text-muted)',
           }}
         >
-          <span>
-            Connect a Yesson server to import Notion workspaces, Obsidian vaults, or HTML archives.
-          </span>
+          <span>{t('import.connectAYessonServerToImport')}</span>
           {onConnectServer && (
             <Button size="sm" variant="secondary" onClick={onConnectServer}>
-              Connect server
+              {t('common.connectServer2')}
             </Button>
           )}
         </div>
@@ -393,7 +402,7 @@ export function NotionImportPanel({
           }}
         >
           <KeyRound size={14} />
-          Notion API Token
+          {t('import.notionApiToken')}
         </button>
         <button
           type="button"
@@ -416,7 +425,7 @@ export function NotionImportPanel({
           }}
         >
           <FileArchive size={14} />
-          Notion ZIP Export
+          {t('import.notionZipExport')}
         </button>
         <button
           type="button"
@@ -439,7 +448,7 @@ export function NotionImportPanel({
           }}
         >
           <FolderArchive size={14} />
-          Markdown / Obsidian Vault
+          {t('import.markdownObsidianVault')}
         </button>
         <button
           type="button"
@@ -462,7 +471,7 @@ export function NotionImportPanel({
           }}
         >
           <FileCode2 size={14} />
-          Standalone HTML
+          {t('import.standaloneHtml')}
         </button>
       </div>
 
@@ -489,11 +498,11 @@ export function NotionImportPanel({
           style={{ borderColor: 'var(--yesson-border)' }}
         >
           <label className="block space-y-1">
-            <span className="font-medium block">Notion Internal Integration Token</span>
+            <span className="font-medium block">{t('import.notionInternalIntegrationToken')}</span>
             <input
               type="password"
               data-testid="notion-token-input"
-              placeholder="ntn_... or secret_..."
+              placeholder={t('import.ntnOrSecret')}
               value={notionToken}
               onChange={(e) => setNotionToken(e.target.value)}
               autoComplete="off"
@@ -501,16 +510,16 @@ export function NotionImportPanel({
               style={{ borderColor: 'var(--yesson-border)' }}
             />
             <span className="text-[11px] block" style={{ color: 'var(--yesson-text-muted)' }}>
-              API tokens are used only for this import session and are not saved.
+              {t('import.apiTokensAreUsedOnlyFor')}
             </span>
           </label>
 
           <label className="block space-y-1">
-            <span className="font-medium block">Root Page ID (optional)</span>
+            <span className="font-medium block">{t('import.rootPageIdOptional')}</span>
             <input
               type="text"
               data-testid="notion-root-page-input"
-              placeholder="Leave blank to import all shared pages & databases"
+              placeholder={t('import.leaveBlankToImportAllShared')}
               value={rootPageId}
               onChange={(e) => setRootPageId(e.target.value)}
               className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[var(--yesson-accent)] font-mono"
@@ -521,7 +530,7 @@ export function NotionImportPanel({
           <Checkbox
             checked={includeComments}
             onCheckedChange={setIncludeComments}
-            label="Import page comments (requires Read Comments capability)"
+            label={t('import.importPageCommentsRequiresReadComments')}
           />
 
           <div className="flex items-center justify-end gap-2 pt-1">
@@ -531,7 +540,7 @@ export function NotionImportPanel({
               onClick={handleStartApiImport}
               disabled={submitting}
             >
-              {submitting ? 'Starting…' : 'Start Resumable Import'}
+              {submitting ? t('common.starting') : t('import.startResumableImport')}
             </Button>
           </div>
         </div>
@@ -544,14 +553,14 @@ export function NotionImportPanel({
           style={{ borderColor: 'var(--yesson-border)' }}
         >
           <div className="block space-y-1.5">
-            <span className="font-medium block">Notion Export Archive (.zip)</span>
+            <span className="font-medium block">{t('import.notionExportArchiveZip')}</span>
             <ImportDropzone
               accept=".zip,application/zip"
               acceptExtensions={['.zip']}
               testId="notion-zip-file-input"
               dropzoneTestId="notion-zip-dropzone"
               selectedFile={selectedZipFile}
-              placeholder="Select Notion Markdown & CSV .zip export…"
+              placeholder={t('import.selectNotionMarkdownAndCsvZip')}
               onSelectFile={(f) => {
                 setError(null);
                 setSelectedZipFile(f);
@@ -567,7 +576,7 @@ export function NotionImportPanel({
               onClick={handleStartZipImport}
               disabled={submitting || !selectedZipFile}
             >
-              {submitting ? 'Importing ZIP…' : 'Import ZIP Archive'}
+              {submitting ? t('import.importingZip') : t('import.importZipArchive')}
             </Button>
           </div>
         </div>
@@ -580,10 +589,9 @@ export function NotionImportPanel({
           style={{ borderColor: 'var(--yesson-border)' }}
         >
           <div className="block space-y-1.5">
-            <span className="font-medium block">Obsidian / Markdown Vault (.zip)</span>
+            <span className="font-medium block">{t('import.obsidianMarkdownVaultZip')}</span>
             <span className="text-[11px] block" style={{ color: 'var(--yesson-text-muted)' }}>
-              Preserves nested folders, YAML frontmatter properties, [[wikilinks]], callouts,
-              relative images, and exported databases.
+              {t('import.preservesNestedFoldersYamlFrontmatterProperties')}
             </span>
             <ImportDropzone
               accept=".zip,application/zip"
@@ -591,7 +599,7 @@ export function NotionImportPanel({
               testId="obsidian-zip-file-input"
               dropzoneTestId="obsidian-zip-dropzone"
               selectedFile={selectedVaultZipFile}
-              placeholder="Select Obsidian vault or export mirror .zip…"
+              placeholder={t('import.selectObsidianVaultOrExportMirror')}
               onSelectFile={(f) => {
                 setError(null);
                 setSelectedVaultZipFile(f);
@@ -607,7 +615,7 @@ export function NotionImportPanel({
               onClick={handleStartVaultImport}
               disabled={submitting || !selectedVaultZipFile}
             >
-              {submitting ? 'Importing Vault…' : 'Import Markdown / Obsidian Vault'}
+              {submitting ? t('import.importingVault') : t('import.importMarkdownObsidianVault')}
             </Button>
           </div>
         </div>
@@ -620,10 +628,9 @@ export function NotionImportPanel({
           style={{ borderColor: 'var(--yesson-border)' }}
         >
           <div className="block space-y-1.5">
-            <span className="font-medium block">Standalone HTML File (.html, .htm)</span>
+            <span className="font-medium block">{t('import.standaloneHtmlFileHtmlHtm')}</span>
             <span className="text-[11px] block" style={{ color: 'var(--yesson-text-muted)' }}>
-              Converts headings, formatted paragraphs, lists, tables, code blocks, toggles, and
-              embedded images into native workspace blocks.
+              {t('import.convertsHeadingsFormattedParagraphsListsTables')}
             </span>
             <ImportDropzone
               accept=".html,.htm,text/html"
@@ -631,7 +638,7 @@ export function NotionImportPanel({
               testId="html-file-input"
               dropzoneTestId="html-dropzone"
               selectedFile={selectedHtmlFile}
-              placeholder="Select standalone .html file…"
+              placeholder={t('import.selectStandaloneHtmlFile')}
               onSelectFile={(f) => {
                 setError(null);
                 setSelectedHtmlFile(f);
@@ -647,7 +654,7 @@ export function NotionImportPanel({
               onClick={handleStartHtmlImport}
               disabled={submitting || !selectedHtmlFile}
             >
-              {submitting ? 'Importing HTML…' : 'Import HTML Page'}
+              {submitting ? t('import.importingHtml') : t('import.importHtmlPage')}
             </Button>
           </div>
         </div>
@@ -673,7 +680,7 @@ export function NotionImportPanel({
                   style={{ color: 'var(--yesson-accent)' }}
                 />
               )}
-              <span>{PHASE_LABELS[activeJob.phase] ?? activeJob.phase}</span>
+              <span>{translatePhase(activeJob.phase, t)}</span>
             </div>
             <span className="font-mono text-[11px] opacity-70">{activeJob.stats.percent}%</span>
           </div>
@@ -702,25 +709,25 @@ export function NotionImportPanel({
               <div className="font-mono text-sm font-semibold">
                 {activeJob.stats.pages_imported}
               </div>
-              <div className="text-[10px] opacity-65">Pages</div>
+              <div className="text-[10px] opacity-65">{t('search.pages')}</div>
             </div>
             <div className="rounded border p-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
               <div className="font-mono text-sm font-semibold">
                 {activeJob.stats.databases_imported}
               </div>
-              <div className="text-[10px] opacity-65">Databases</div>
+              <div className="text-[10px] opacity-65">{t('search.databases')}</div>
             </div>
             <div className="rounded border p-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
               <div className="font-mono text-sm font-semibold">
                 {activeJob.stats.blocks_imported}
               </div>
-              <div className="text-[10px] opacity-65">Blocks</div>
+              <div className="text-[10px] opacity-65">{t('import.blocks')}</div>
             </div>
             <div className="rounded border p-1.5" style={{ borderColor: 'var(--yesson-border)' }}>
               <div className="font-mono text-sm font-semibold">
                 {activeJob.stats.files_rehosted}
               </div>
-              <div className="text-[10px] opacity-65">Files</div>
+              <div className="text-[10px] opacity-65">{t('import.files')}</div>
             </div>
           </div>
 
@@ -733,14 +740,16 @@ export function NotionImportPanel({
                 color: 'var(--yesson-status-critical-fg)',
               }}
             >
-              <span className="truncate">{activeJob.error_message ?? 'Import interrupted'}</span>
+              <span className="truncate">
+                {activeJob.error_message ?? t('import.importInterrupted')}
+              </span>
               <Button
                 variant="secondary"
                 data-testid="resume-import-btn"
                 onClick={() => handleResumeJob(activeJob.id)}
                 disabled={submitting}
               >
-                Resume
+                {t('common.resume')}
               </Button>
             </div>
           )}
@@ -756,11 +765,14 @@ export function NotionImportPanel({
         >
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h4 className="font-semibold text-xs">Parity Report</h4>
+              <h4 className="font-semibold text-xs">{t('import.parityReport')}</h4>
               <p className="text-[11px] opacity-65">
-                {report.summary.rows_imported} rows · {report.summary.relations_resolved} relations
-                · {report.summary.comments_imported} comments · {report.summary.skipped_ai_blocks}{' '}
-                unsupported blocks skipped
+                {t('import.rowsImportedRowsRelationsResolvedRelations', {
+                  rows_imported: report.summary.rows_imported,
+                  relations_resolved: report.summary.relations_resolved,
+                  comments_imported: report.summary.comments_imported,
+                  skipped_ai_blocks: report.summary.skipped_ai_blocks,
+                })}
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -786,8 +798,10 @@ export function NotionImportPanel({
           {report.formula_checks.length > 0 && (
             <div className="space-y-1">
               <div className="font-medium text-[11px]">
-                Formula 2.0 Verification ({report.summary.formulas_matched}/
-                {report.summary.formulas_checked} exact match)
+                {t('import.formula20VerificationFormulasMatched', {
+                  formulas_matched: report.summary.formulas_matched,
+                  formulas_checked: report.summary.formulas_checked,
+                })}
               </div>
               <div
                 className="max-h-32 overflow-y-auto rounded border text-[11px]"
@@ -799,11 +813,11 @@ export function NotionImportPanel({
                       className="border-b opacity-65"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
-                      <th className="px-2 py-1">Property</th>
-                      <th className="px-2 py-1">Row</th>
+                      <th className="px-2 py-1">{t('common.property')}</th>
+                      <th className="px-2 py-1">{t('search.row')}</th>
                       <th className="px-2 py-1">Notion</th>
                       <th className="px-2 py-1">Yesson</th>
-                      <th className="px-2 py-1">Status</th>
+                      <th className="px-2 py-1">{t('common.status')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -826,7 +840,7 @@ export function NotionImportPanel({
                                 : 'var(--yesson-danger)',
                             }}
                           >
-                            {fc.matched ? 'PASS' : 'DIFF'}
+                            {fc.matched ? t('common.pass') : t('import.diff')}
                           </span>
                         </td>
                       </tr>
@@ -840,7 +854,9 @@ export function NotionImportPanel({
           {report.skipped_ai_blocks.length > 0 && (
             <div className="space-y-1">
               <div className="font-medium text-[11px]">
-                Skipped Unsupported Blocks ({report.skipped_ai_blocks.length})
+                {t('import.skippedUnsupportedBlocksCount', {
+                  count: report.skipped_ai_blocks.length,
+                })}
               </div>
               <ul className="space-y-1 text-[11px] opacity-80">
                 {report.skipped_ai_blocks.map((sk) => (
@@ -849,7 +865,7 @@ export function NotionImportPanel({
                     className="rounded px-2 py-1"
                     style={{ backgroundColor: 'var(--yesson-status-warn-bg)' }}
                   >
-                    <span className="font-mono">{sk.notion_type}</span> on{' '}
+                    <span className="font-mono">{sk.notion_type}</span> {t('import.on')}{' '}
                     <span className="font-medium">{sk.page_title}</span> — {sk.reason}
                   </li>
                 ))}
@@ -859,7 +875,9 @@ export function NotionImportPanel({
 
           {report.warnings.length > 0 && (
             <div className="space-y-1">
-              <div className="font-medium text-[11px]">Warnings ({report.warnings.length})</div>
+              <div className="font-medium text-[11px]">
+                {t('import.warningsCount', { count: report.warnings.length })}
+              </div>
               <ul className="space-y-1 text-[11px] opacity-80">
                 {report.warnings.map((w, idx) => (
                   <li
@@ -879,7 +897,7 @@ export function NotionImportPanel({
       {/* Recent Jobs */}
       {recentJobs.length > 1 && (
         <section className="space-y-1.5">
-          <div className="text-[11px] font-medium opacity-70">Recent Import Jobs</div>
+          <div className="text-[11px] font-medium opacity-70">{t('import.recentImportJobs')}</div>
           <div className="space-y-1">
             {recentJobs.slice(0, 5).map((job) => (
               <button
@@ -893,7 +911,11 @@ export function NotionImportPanel({
                   {job.source} · {job.id.slice(0, 8)}
                 </span>
                 <span className="opacity-70">
-                  {job.status} ({job.stats.pages_imported}p / {job.stats.databases_imported}db)
+                  {t('import.statusPagesImportedPDatabasesImported', {
+                    status: job.status,
+                    pages_imported: job.stats.pages_imported,
+                    databases_imported: job.stats.databases_imported,
+                  })}
                 </span>
               </button>
             ))}

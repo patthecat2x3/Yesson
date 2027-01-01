@@ -8,6 +8,7 @@ import {
   type NotionBackgroundColor,
   type NotionColorHue,
 } from './notion-color.js';
+import { editorText, getLocalizedCommandLabel } from './localization.js';
 
 export type SlashCommandCategory =
   | 'Basic blocks'
@@ -645,12 +646,23 @@ function fuzzySubsequenceScore(query: string, target: string): number {
   return qi === query.length ? score : -1;
 }
 
+function stripDiacritics(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+}
+
+function searchKeywords(item: SlashCommandItem): readonly string[] {
+  const label = getLocalizedCommandLabel(item.id)?.normalize('NFC');
+  return label && label !== item.label
+    ? [...item.keywords, label, stripDiacritics(label)]
+    : item.keywords;
+}
+
 export function filterSlashCommands(
   query: string,
   catalog: readonly SlashCommandItem[] = SLASH_MENU_COMMANDS,
 ): readonly SlashCommandItem[] {
   const rawNormalized = query.trim().toLowerCase();
-  const normalized = normalizeQuery(query);
+  const normalized = normalizeQuery(query.normalize('NFC'));
   if (normalized.length === 0) {
     return catalog;
   }
@@ -660,6 +672,7 @@ export function filterSlashCommands(
   const fuzzyMatches: Array<{ item: SlashCommandItem; rank: number }> = [];
 
   for (const item of catalog) {
+    const keywords = searchKeywords(item);
     const labelNorm = normalizeQuery(item.label);
     const idNorm = normalizeQuery(item.id);
     const labelCompact = labelNorm.replace(/\s+/g, '');
@@ -669,7 +682,7 @@ export function filterSlashCommands(
       labelNorm === normalized ||
       idNorm === normalized ||
       idLower === rawNormalized ||
-      item.keywords.some((kw) => normalizeQuery(kw) === normalized)
+      keywords.some((kw) => normalizeQuery(kw) === normalized)
     ) {
       directMatches.push({ item, rank: 140 });
     } else if (
@@ -683,7 +696,7 @@ export function filterSlashCommands(
       labelNorm.includes(normalized) ||
       idNorm.includes(normalized) ||
       labelCompact.includes(compactQuery) ||
-      item.keywords.some((kw) => {
+      keywords.some((kw) => {
         const kwNorm = normalizeQuery(kw);
         return kwNorm.includes(normalized) || kwNorm.replace(/\s+/g, '').includes(compactQuery);
       })
@@ -692,7 +705,7 @@ export function filterSlashCommands(
     } else {
       const fScore = Math.max(
         fuzzySubsequenceScore(compactQuery, labelCompact),
-        ...item.keywords.map((kw) =>
+        ...keywords.map((kw) =>
           fuzzySubsequenceScore(compactQuery, normalizeQuery(kw).replace(/\s+/g, '')),
         ),
       );
@@ -726,7 +739,7 @@ export function getSlashMenuState(state: EditorState): SlashMenuState {
 }
 
 // Space-tolerant slash trigger (allows `/heading 2`, `/to do`, `/table view`, `/yellow background`)
-const SLASH_TRIGGER_RE = /(?:^|\s)\/([a-z0-9 _-]{0,40})$/i;
+const SLASH_TRIGGER_RE = /(?:^|\s)\/([\p{L}\p{M}0-9 _-]{0,40})$/u;
 
 function computeSlashState(
   state: EditorState,
@@ -1084,8 +1097,7 @@ export const SlashMenuExtension = Extension.create({
                   span.className = 'yesson-slash-ghost';
                   span.setAttribute('data-testid', 'slash-ghost-prompt');
                   span.setAttribute('contenteditable', 'false');
-                  span.textContent =
-                    pluginState.forcedFrom !== null ? '/Type to search' : 'Type to search';
+                  span.textContent = `${pluginState.forcedFrom !== null ? '/' : ''}${editorText('Type to search')}`;
                   return span;
                 },
                 { side: 1, key: 'slash-ghost' },
@@ -1104,7 +1116,7 @@ export const SlashMenuExtension = Extension.create({
               ) {
                 const deco = Decoration.node($from.before(), $from.after(), {
                   class: 'yesson-empty-focused-block',
-                  'data-placeholder': "Write, press '/' for commands…",
+                  'data-placeholder': editorText("Write, press '/' for commands…"),
                 });
                 return DecorationSet.create(state.doc, [deco]);
               }

@@ -1,5 +1,6 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { createUuidV7 } from '@yesson/contracts';
+import { editorText } from './localization.js';
 
 export interface BreadcrumbSegment {
   id: string;
@@ -62,7 +63,7 @@ export const BreadcrumbNode = Node.create<BreadcrumbExtensionOptions>({
     return ({ editor, node }) => {
       const dom = document.createElement('nav');
       dom.setAttribute('data-type', 'breadcrumb');
-      dom.setAttribute('aria-label', 'Breadcrumb');
+      dom.setAttribute('aria-label', editorText('Breadcrumb'));
       dom.className = 'yesson-breadcrumb';
 
       const render = (currentNode?: typeof node) => {

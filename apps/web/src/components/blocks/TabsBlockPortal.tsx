@@ -14,6 +14,7 @@ import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalloutIconPopover } from './CalloutIconPopover';
 import { findBlockPosById, useBlockPortalHosts } from './useBlockPortals';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 interface TabDescriptor {
   tabId: string;
@@ -29,6 +30,7 @@ interface SingleTabsBarProps {
 }
 
 function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
+  const { t } = useI18n();
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [menuTabId, setMenuTabId] = useState<string | null>(null);
@@ -153,7 +155,7 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
                   ref={menuTabId === tab.tabId ? menuAnchorRef : undefined}
                   type="button"
                   data-testid={`tab-menu-btn-${tab.index}`}
-                  aria-label={`Options for ${tab.label}`}
+                  aria-label={t('editor.optionsForLabel', { label: tab.label })}
                   onClick={(e) => {
                     e.stopPropagation();
                     menuAnchorRef.current = e.currentTarget;
@@ -168,11 +170,11 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
             );
           })}
 
-          <Tooltip content="Add tab" side="top">
+          <Tooltip content={t('editor.addTab')} side="top">
             <button
               type="button"
               data-testid="tabs-add-btn"
-              aria-label="Add tab"
+              aria-label={t('editor.addTab')}
               onClick={() => {
                 const pos = getLatestPos();
                 if (pos !== null) editor.commands.addTabPanel(pos);
@@ -193,7 +195,7 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
             side="bottom"
             align="start"
             data-testid="tab-context-menu"
-            ariaLabel="Tab options"
+            ariaLabel={t('editor.tabOptions')}
           >
             {activeMenuTab && (
               <>
@@ -205,7 +207,7 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
                     setMenuTabId(null);
                   }}
                 >
-                  Rename
+                  {t('databases.rename')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   icon={<Smile className="h-3.5 w-3.5" />}
@@ -226,7 +228,7 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
                     setMenuTabId(null);
                   }}
                 >
-                  {activeMenuTab.icon ? 'Change icon' : 'Add icon'}
+                  {activeMenuTab.icon ? t('page.changeIcon') : t('page.addIcon')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   icon={<CopyPlus className="h-3.5 w-3.5" />}
@@ -236,7 +238,7 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
                     setMenuTabId(null);
                   }}
                 >
-                  Duplicate
+                  {t('common.duplicate')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -254,7 +256,7 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
                     setMenuTabId(null);
                   }}
                 >
-                  Move left
+                  {t('editor.moveLeft')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={activeMenuTab.index >= tabs.length - 1}
@@ -271,7 +273,7 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
                     setMenuTabId(null);
                   }}
                 >
-                  Move right
+                  {t('editor.moveRight')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -283,7 +285,7 @@ function SingleTabsBar({ editor, blockId, headerSlot }: SingleTabsBarProps) {
                     setMenuTabId(null);
                   }}
                 >
-                  Delete tab
+                  {t('editor.deleteTab')}
                 </DropdownMenuItem>
               </>
             )}

@@ -3,6 +3,7 @@ import { computeAnchoredPosition, pushEscapeHandler } from '@yesson/ui';
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useCustomEmojis } from '../lib/custom-emoji';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { useResolvedMediaUrl } from '../lib/local-blob-store';
 
 function CustomEmojiOptionThumb({ url, alt }: { url: string; alt: string }) {
@@ -26,6 +27,7 @@ export function EmojiPickerPopover({
   selectedIndex,
   onSelectIndex,
 }: EmojiPickerPopoverProps) {
+  const { t } = useI18n();
   const portalId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const customEmojis = useCustomEmojis();
@@ -91,7 +93,7 @@ export function EmojiPickerPopover({
       ref={rootRef}
       data-testid="emoji-picker-popover"
       role="listbox"
-      aria-label="Emoji picker"
+      aria-label={t('editor.emojiPicker')}
       className="yesson-animate-popover-in fixed z-[var(--yesson-z-popover,65)] w-[232px] overflow-y-auto rounded-[10px] border p-1"
       style={{
         top: pos.top,
@@ -108,7 +110,7 @@ export function EmojiPickerPopover({
         className="px-2 py-1 text-[11px] font-medium"
         style={{ color: 'var(--yesson-text-muted)' }}
       >
-        Emoji matching “:{pickerState.query}”
+        {t('editor.emojiMatchingQuery', { query: pickerState.query })}
       </div>
       {matchingCustomEmojis.map((item) => (
         <button

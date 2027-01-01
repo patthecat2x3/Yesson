@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { NotionColorHue } from './notion-color.js';
+import { editorText } from './localization.js';
 
 export interface CalloutAttributes {
   icon: string;
@@ -114,8 +115,8 @@ export const CalloutNode = Node.create({
       iconBtn.className = 'yesson-callout-icon-btn';
       iconBtn.contentEditable = 'false';
       iconBtn.setAttribute('data-callout-icon-trigger', 'true');
-      iconBtn.setAttribute('aria-label', 'Change callout icon');
-      iconBtn.title = 'Click to change icon';
+      iconBtn.setAttribute('aria-label', editorText('Change callout icon'));
+      iconBtn.title = editorText('Click to change icon');
 
       const contentDOM = document.createElement('div');
       contentDOM.className = 'yesson-callout-body';

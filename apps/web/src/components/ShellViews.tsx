@@ -7,13 +7,15 @@ import {
   MUTUAL_EXCLUSION_BREAKPOINT_PX,
   useResponsiveViewport,
 } from '../hooks/useResponsiveViewport';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 
-const CATEGORY_TABS: ReadonlyArray<{ id: 'all' | SystemTemplateCategory; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'projects', label: 'Projects & Tasks' },
-  { id: 'docs', label: 'Docs & Wiki' },
-  { id: 'meetings', label: 'Meetings' },
-  { id: 'engineering', label: 'Engineering' },
+const CATEGORY_TABS: ReadonlyArray<{ id: 'all' | SystemTemplateCategory; label: MessageKey }> = [
+  { id: 'all', label: 'common.all' },
+  { id: 'projects', label: 'templates.projectsAndTasks' },
+  { id: 'docs', label: 'templates.docsAndWiki' },
+  { id: 'meetings', label: 'templates.meetings' },
+  { id: 'engineering', label: 'templates.engineering' },
 ];
 
 export function TemplatesModal({
@@ -25,6 +27,7 @@ export function TemplatesModal({
   onClose: () => void;
   onInstallTemplate: (templateId: SystemTemplateId) => void;
 }) {
+  const { t, tSource } = useI18n();
   const escapeId = useId();
   const viewport = useResponsiveViewport();
   const isStacked = viewport.isMobile; // <= 768px: top horizontal template picker + full-width preview
@@ -44,16 +47,14 @@ export function TemplatesModal({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const matches = (text: string) =>
+      text.toLowerCase().includes(q) || tSource(text).toLowerCase().includes(q);
     return CLIENT_SYSTEM_TEMPLATES.filter((tpl) => {
       if (category !== 'all' && tpl.category !== category) return false;
       if (!q) return true;
-      return (
-        tpl.name.toLowerCase().includes(q) ||
-        tpl.description.toLowerCase().includes(q) ||
-        tpl.highlights.some((h) => h.toLowerCase().includes(q))
-      );
+      return matches(tpl.name) || matches(tpl.description) || tpl.highlights.some(matches);
     });
-  }, [category, query]);
+  }, [category, query, tSource]);
 
   const activeTemplate = useMemo(
     () => filtered.find((t) => t.id === selectedId) ?? filtered[0] ?? null,
@@ -68,7 +69,7 @@ export function TemplatesModal({
       data-templates-layout={isStacked ? 'stacked' : isCompact ? 'compact' : 'wide'}
       role="dialog"
       aria-modal="true"
-      aria-label="Template Gallery"
+      aria-label={t('templates.templateGallery')}
       className="yesson-animate-fade-in fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center p-2 sm:p-4"
       style={{ backgroundColor: 'var(--yesson-backdrop, rgba(0, 0, 0, 0.45))' }}
       onClick={onClose}
@@ -104,17 +105,17 @@ export function TemplatesModal({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <LayoutTemplate size={16} className="opacity-75 shrink-0" />
-                <h3 className="text-sm font-semibold truncate">Templates</h3>
+                <h3 className="text-sm font-semibold truncate">{t('nav.templates')}</h3>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  {filtered.length} ready
+                  {t('templates.countReady', { count: filtered.length })}
                 </span>
                 {isStacked && (
                   <button
                     type="button"
                     data-testid="templates-modal-close"
-                    aria-label="Close templates"
+                    aria-label={t('templates.closeTemplates')}
                     className="rounded p-1 yesson-hover cursor-pointer"
                     onClick={onClose}
                   >
@@ -137,7 +138,7 @@ export function TemplatesModal({
                 data-testid="templates-search-input"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search templates…"
+                placeholder={t('templates.searchTemplates')}
                 className="w-full min-w-0 bg-transparent focus:outline-none"
               />
             </div>
@@ -161,7 +162,7 @@ export function TemplatesModal({
                       : undefined
                   }
                 >
-                  {tab.label}
+                  {t(tab.label)}
                 </button>
               ))}
             </div>
@@ -179,7 +180,7 @@ export function TemplatesModal({
                 className={isStacked ? 'py-2 px-3 text-xs' : 'py-10 text-center text-xs'}
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                No templates match &ldquo;{query}&rdquo;.
+                {t('templates.noTemplatesMatchQuery', { query })}
               </div>
             ) : (
               filtered.map((tpl) => {
@@ -205,20 +206,23 @@ export function TemplatesModal({
                     <div className="flex items-start gap-2 min-w-0 flex-1">
                       <span className="mt-0.5 text-lg leading-none shrink-0">{tpl.icon}</span>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs font-semibold">{tpl.name}</div>
+                        <div className="truncate text-xs font-semibold">{tSource(tpl.name)}</div>
                         <div
                           className="line-clamp-1 text-[11px]"
                           style={{ color: 'var(--yesson-text-muted)' }}
                         >
-                          {tpl.description}
+                          {tSource(tpl.description)}
                         </div>
                       </div>
                     </div>
-                    <Tooltip content={`Get ${tpl.name}`} side="bottom">
+                    <Tooltip
+                      content={t('templates.getName', { name: tSource(tpl.name) })}
+                      side="bottom"
+                    >
                       <button
                         type="button"
                         data-testid={`template-item-${tpl.id}`}
-                        aria-label={`Get ${tpl.name}`}
+                        aria-label={t('templates.getName', { name: tSource(tpl.name) })}
                         className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-medium transition-opacity cursor-pointer ${
                           isStacked
                             ? 'opacity-100'
@@ -234,7 +238,7 @@ export function TemplatesModal({
                           onClose();
                         }}
                       >
-                        Get
+                        {t('templates.get')}
                       </button>
                     </Tooltip>
                   </div>
@@ -256,12 +260,12 @@ export function TemplatesModal({
               style={{ borderColor: 'var(--yesson-border)' }}
             >
               <p className="text-xs truncate" style={{ color: 'var(--yesson-text-muted)' }}>
-                Ready-to-use workspace templates.
+                {t('templates.readyToUseWorkspaceTemplates')}
               </p>
               <button
                 type="button"
                 data-testid="templates-modal-close"
-                aria-label="Close templates"
+                aria-label={t('templates.closeTemplates')}
                 className="rounded p-1 yesson-hover cursor-pointer shrink-0"
                 onClick={onClose}
               >
@@ -275,7 +279,7 @@ export function TemplatesModal({
               className="flex flex-1 items-center justify-center p-8 text-xs"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Select a template to preview its structure.
+              {t('templates.selectATemplateToPreviewIts')}
             </div>
           ) : (
             <div
@@ -296,7 +300,7 @@ export function TemplatesModal({
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h4 className="text-lg font-semibold tracking-tight">
-                        {activeTemplate.name}
+                        {tSource(activeTemplate.name)}
                       </h4>
                       {activeTemplate.creates_tasks_database && (
                         <span
@@ -307,7 +311,7 @@ export function TemplatesModal({
                           }}
                         >
                           <CheckCircle2 size={10} />
-                          My Tasks ready
+                          {t('templates.myTasksReady')}
                         </span>
                       )}
                     </div>
@@ -315,7 +319,7 @@ export function TemplatesModal({
                       className="text-xs leading-relaxed max-w-lg"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      {activeTemplate.description}
+                      {tSource(activeTemplate.description)}
                     </p>
                   </div>
                 </div>
@@ -333,7 +337,7 @@ export function TemplatesModal({
                     onClose();
                   }}
                 >
-                  Get template
+                  {t('templates.getTemplate')}
                 </button>
               </div>
 
@@ -348,7 +352,7 @@ export function TemplatesModal({
                       backgroundColor: 'var(--yesson-bg-subtle)',
                     }}
                   >
-                    {tag}
+                    {tSource(tag)}
                   </span>
                 ))}
               </div>
@@ -373,12 +377,12 @@ export function TemplatesModal({
                   ) : (
                     <FileText size={13} className="opacity-70" />
                   )}
-                  <span>{activeTemplate.name}</span>
+                  <span>{tSource(activeTemplate.name)}</span>
                   <span
                     className="ml-auto text-[10px] uppercase tracking-wider"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Live Preview
+                    {t('templates.livePreview')}
                   </span>
                 </div>
 
@@ -394,7 +398,7 @@ export function TemplatesModal({
                         }}
                       >
                         <div className="flex items-center justify-between text-[11px] font-medium">
-                          <span>{item}</span>
+                          <span>{tSource(item)}</span>
                           <span
                             className="text-[10px]"
                             style={{ color: 'var(--yesson-text-muted)' }}

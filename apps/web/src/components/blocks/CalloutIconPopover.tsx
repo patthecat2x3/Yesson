@@ -1,6 +1,7 @@
 import { Popover, Tooltip } from '@yesson/ui';
 import { Search, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 export const CALLOUT_EMOJI_CATEGORY = [
   { emoji: '💡', label: 'idea tip lightbulb' },
@@ -23,7 +24,7 @@ export const CALLOUT_EMOJI_CATEGORY = [
 
 const GENERAL_EMOJI_GROUPS = [
   {
-    name: 'Objects & Work',
+    name: 'editor.objectsAndWork',
     items: [
       { emoji: '📊', label: 'chart metrics' },
       { emoji: '📈', label: 'growth trend' },
@@ -44,7 +45,7 @@ const GENERAL_EMOJI_GROUPS = [
     ],
   },
   {
-    name: 'People & Nature',
+    name: 'editor.peopleAndNature',
     items: [
       { emoji: '👋', label: 'wave hello' },
       { emoji: '👍', label: 'thumbs up approve' },
@@ -87,6 +88,7 @@ export function CalloutIconPopover({
   allowClear = false,
   onSelect,
 }: CalloutIconPopoverProps) {
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const virtualAnchorRef = useRef<HTMLDivElement | null>(null);
 
@@ -137,7 +139,7 @@ export function CalloutIconPopover({
         align="start"
         sideOffset={6}
         data-testid="callout-icon-picker-popover"
-        ariaLabel="Icon picker"
+        ariaLabel={t('page.iconPicker')}
         className="w-[310px] p-2.5"
       >
         <div className="mb-2 flex items-center gap-1.5">
@@ -154,26 +156,26 @@ export function CalloutIconPopover({
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter icons..."
+              placeholder={t('editor.filterIcons')}
               data-testid="callout-icon-search"
               className="w-full bg-transparent text-xs outline-none"
               style={{ color: 'var(--yesson-text)' }}
             />
           </div>
           {allowClear && (
-            <Tooltip content="Remove icon" side="top">
+            <Tooltip content={t('editor.removeIcon')} side="top">
               <button
                 type="button"
                 onClick={() => {
                   onSelect('');
                   onOpenChange(false);
                 }}
-                aria-label="Remove icon"
+                aria-label={t('editor.removeIcon')}
                 className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[11px] yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
                 <Trash2 className="h-3 w-3" />
-                Remove
+                {t('common.remove')}
               </button>
             </Tooltip>
           )}
@@ -186,7 +188,7 @@ export function CalloutIconPopover({
                 className="mb-1 text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Callout
+                {t('common.callout')}
               </div>
               <div className="grid grid-cols-8 gap-0.5">
                 {filteredCallout.map((item) => (
@@ -250,7 +252,7 @@ export function CalloutIconPopover({
 
           {filteredCallout.length === 0 && filteredGroups.length === 0 && (
             <div className="py-4 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              No matching icons
+              {t('editor.noMatchingIcons')}
             </div>
           )}
         </div>

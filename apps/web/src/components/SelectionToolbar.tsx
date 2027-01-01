@@ -23,6 +23,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { saveLastUsedColor } from '../lib/shortcuts';
 import type { WorkspacePageSummary } from './BlockActionMenu';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey, Translate } from '../lib/i18n/types';
 
 export interface RecentColorEntry {
   kind: 'text' | 'background';
@@ -74,62 +76,86 @@ type OpenSubmenu = 'none' | 'turnInto' | 'link' | 'color' | 'equation' | 'reacti
 
 const TURN_INTO_OPTIONS: ReadonlyArray<{
   id: string;
-  label: string;
+  label: MessageKey;
   apply: (editor: Editor) => void;
 }> = [
-  { id: 'paragraph', label: 'Text', apply: (e) => e.chain().focus().setParagraph().run() },
-  { id: 'h1', label: 'Heading 1', apply: (e) => e.chain().focus().setHeading({ level: 1 }).run() },
-  { id: 'h2', label: 'Heading 2', apply: (e) => e.chain().focus().setHeading({ level: 2 }).run() },
-  { id: 'h3', label: 'Heading 3', apply: (e) => e.chain().focus().setHeading({ level: 3 }).run() },
-  { id: 'h4', label: 'Heading 4', apply: (e) => e.chain().focus().setHeading({ level: 4 }).run() },
+  {
+    id: 'paragraph',
+    label: 'databases.propertyType.text',
+    apply: (e) => e.chain().focus().setParagraph().run(),
+  },
+  {
+    id: 'h1',
+    label: 'editor.heading1',
+    apply: (e) => e.chain().focus().setHeading({ level: 1 }).run(),
+  },
+  {
+    id: 'h2',
+    label: 'editor.heading2',
+    apply: (e) => e.chain().focus().setHeading({ level: 2 }).run(),
+  },
+  {
+    id: 'h3',
+    label: 'editor.heading3',
+    apply: (e) => e.chain().focus().setHeading({ level: 3 }).run(),
+  },
+  {
+    id: 'h4',
+    label: 'editor.heading4',
+    apply: (e) => e.chain().focus().setHeading({ level: 4 }).run(),
+  },
   {
     id: 'th1',
-    label: 'Toggle heading 1',
+    label: 'editor.toggleHeading1',
     apply: (e) => e.chain().focus().insertToggleHeading({ level: 1 }).run(),
   },
   {
     id: 'th2',
-    label: 'Toggle heading 2',
+    label: 'editor.toggleHeading2',
     apply: (e) => e.chain().focus().insertToggleHeading({ level: 2 }).run(),
   },
   {
     id: 'th3',
-    label: 'Toggle heading 3',
+    label: 'editor.toggleHeading3',
     apply: (e) => e.chain().focus().insertToggleHeading({ level: 3 }).run(),
   },
-  { id: 'todo', label: 'To-do list', apply: (e) => e.chain().focus().toggleTaskList().run() },
+  { id: 'todo', label: 'editor.toDoList', apply: (e) => e.chain().focus().toggleTaskList().run() },
   {
     id: 'bullet',
-    label: 'Bulleted list',
+    label: 'editor.bulletedList',
     apply: (e) => e.chain().focus().toggleBulletList().run(),
   },
   {
     id: 'ordered',
-    label: 'Numbered list',
+    label: 'editor.numberedList',
     apply: (e) => e.chain().focus().toggleOrderedList().run(),
   },
-  { id: 'toggle', label: 'Toggle list', apply: (e) => e.chain().focus().insertToggle().run() },
-  { id: 'quote', label: 'Quote', apply: (e) => e.chain().focus().toggleBlockquote().run() },
-  { id: 'callout', label: 'Callout', apply: (e) => e.chain().focus().insertCallout().run() },
-  { id: 'code', label: 'Code', apply: (e) => e.chain().focus().toggleCodeBlock().run() },
+  {
+    id: 'toggle',
+    label: 'editor.toggleList',
+    apply: (e) => e.chain().focus().insertToggle().run(),
+  },
+  { id: 'quote', label: 'editor.quote', apply: (e) => e.chain().focus().toggleBlockquote().run() },
+  { id: 'callout', label: 'common.callout', apply: (e) => e.chain().focus().insertCallout().run() },
+  { id: 'code', label: 'editor.code', apply: (e) => e.chain().focus().toggleCodeBlock().run() },
 ];
 
 const QUICK_REACTIONS = ['👍', '❤️', '🎉', '🔥', '👀', '✅', '💡', '🚀'] as const;
 
-function currentBlockLabel(editor: Editor): string {
-  if (editor.isActive('heading', { level: 1 })) return 'Heading 1';
-  if (editor.isActive('heading', { level: 2 })) return 'Heading 2';
-  if (editor.isActive('heading', { level: 3 })) return 'Heading 3';
-  if (editor.isActive('heading', { level: 4 })) return 'Heading 4';
-  if (editor.isActive('taskList')) return 'To-do';
-  if (editor.isActive('bulletList')) return 'Bulleted list';
-  if (editor.isActive('orderedList')) return 'Numbered list';
-  if (editor.isActive('blockquote')) return 'Quote';
-  if (editor.isActive('callout')) return 'Callout';
-  if (editor.isActive('toggleHeading')) return 'Toggle heading';
-  if (editor.isActive('toggle')) return 'Toggle';
-  if (editor.isActive('codeBlock')) return 'Code';
-  return 'Normal text';
+function currentBlockLabel(editor: Editor, t: Translate): string {
+  if (editor.isActive('heading', { level: 1 })) return t('editor.heading1');
+  if (editor.isActive('heading', { level: 2 })) return t('editor.heading2');
+  if (editor.isActive('heading', { level: 3 })) return t('editor.heading3');
+  if (editor.isActive('heading', { level: 4 })) return t('editor.heading4');
+  if (editor.isActive('taskList')) return t('common.toDo');
+  if (editor.isActive('bulletList')) return t('editor.bulletedList');
+  if (editor.isActive('orderedList')) return t('editor.numberedList');
+  if (editor.isActive('blockquote')) return t('editor.quote');
+  if (editor.isActive('callout')) return t('common.callout');
+  if (editor.isActive('toggleHeading')) return t('editor.toggleHeading');
+  if (editor.isActive('toggle')) return t('editor.toggle');
+  if (editor.isActive('codeBlock')) return t('editor.code');
+  return t('editor.normalText');
 }
 
 /**
@@ -150,6 +176,7 @@ export function SelectionToolbar({
   onToggleSuggestingMode,
   onQuickReaction,
 }: SelectionToolbarProps) {
+  const { t, tSource } = useI18n();
   const portalId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [submenu, setSubmenu] = useState<OpenSubmenu>('none');
@@ -185,8 +212,10 @@ export function SelectionToolbar({
     const q = linkQuery.trim().toLowerCase();
     if (!q) return pages.slice(0, 6);
     if (/^https?:\/\//i.test(q) || q.startsWith('?page=')) return [];
-    return pages.filter((p) => (p.title || 'Untitled').toLowerCase().includes(q)).slice(0, 6);
-  }, [linkQuery, pages]);
+    return pages
+      .filter((p) => (p.title || t('common.untitled')).toLowerCase().includes(q))
+      .slice(0, 6);
+  }, [linkQuery, pages, t]);
 
   const toggleSubmenu = (next: OpenSubmenu) => {
     if (submenu === next) {
@@ -285,7 +314,7 @@ export function SelectionToolbar({
       ref={rootRef}
       data-testid="selection-toolbar"
       role="toolbar"
-      aria-label="Text formatting toolbar"
+      aria-label={t('editor.textFormattingToolbar')}
       className="yesson-animate-popover-in fixed z-[var(--yesson-z-popover,65)] flex flex-col gap-1.5"
       style={{
         top: pos.top,
@@ -316,18 +345,18 @@ export function SelectionToolbar({
               className={`${baseBtnClass} gap-1 pr-1.5`}
               onClick={() => toggleSubmenu('turnInto')}
             >
-              <span className="max-w-[96px] truncate">{currentBlockLabel(editor)}</span>
+              <span className="max-w-[96px] truncate">{currentBlockLabel(editor, t)}</span>
               <ChevronDown size={12} className="opacity-60" />
             </button>
 
             <span className="mx-0.5 h-4 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
 
             {/* Color A */}
-            <Tooltip content="Text & Background Color" side="top">
+            <Tooltip content={t('editor.textAndBackgroundColor')} side="top">
               <button
                 type="button"
                 data-testid="toolbar-color"
-                aria-label="Text & Background Color"
+                aria-label={t('editor.textAndBackgroundColor')}
                 className={`${baseBtnClass} gap-0.5 px-1.5 ${submenu === 'color' ? activeBtnClass : ''}`}
                 onClick={() => toggleSubmenu('color')}
               >
@@ -337,11 +366,11 @@ export function SelectionToolbar({
             </Tooltip>
 
             {/* Bold */}
-            <Tooltip content="Bold (Ctrl+B)" side="top">
+            <Tooltip content={t('editor.boldCtrlB')} side="top">
               <button
                 type="button"
                 data-testid="toolbar-bold"
-                aria-label="Bold"
+                aria-label={t('editor.bold')}
                 aria-pressed={editor.isActive('bold')}
                 className={`${baseBtnClass} w-7 px-0 font-bold ${editor.isActive('bold') ? activeBtnClass : ''}`}
                 onClick={() => editor.chain().focus().toggleBold().run()}
@@ -351,11 +380,11 @@ export function SelectionToolbar({
             </Tooltip>
 
             {/* Italic */}
-            <Tooltip content="Italic (Ctrl+I)" side="top">
+            <Tooltip content={t('editor.italicCtrlI')} side="top">
               <button
                 type="button"
                 data-testid="toolbar-italic"
-                aria-label="Italic"
+                aria-label={t('editor.italic')}
                 aria-pressed={editor.isActive('italic')}
                 className={`${baseBtnClass} w-7 px-0 italic font-serif ${editor.isActive('italic') ? activeBtnClass : ''}`}
                 onClick={() => editor.chain().focus().toggleItalic().run()}
@@ -365,11 +394,11 @@ export function SelectionToolbar({
             </Tooltip>
 
             {/* Underline */}
-            <Tooltip content="Underline (Ctrl+U)" side="top">
+            <Tooltip content={t('editor.underlineCtrlU')} side="top">
               <button
                 type="button"
                 data-testid="toolbar-underline"
-                aria-label="Underline"
+                aria-label={t('editor.underline')}
                 aria-pressed={editor.isActive('underline')}
                 className={`${baseBtnClass} w-7 px-0 ${editor.isActive('underline') ? activeBtnClass : ''}`}
                 onClick={() => editor.chain().focus().toggleUnderline().run()}
@@ -379,11 +408,11 @@ export function SelectionToolbar({
             </Tooltip>
 
             {/* Clear formatting (Tx) */}
-            <Tooltip content="Clear formatting" side="top">
+            <Tooltip content={t('editor.clearFormatting')} side="top">
               <button
                 type="button"
                 data-testid="toolbar-clear-formatting"
-                aria-label="Clear formatting"
+                aria-label={t('editor.clearFormatting')}
                 className={`${baseBtnClass} w-7 px-0`}
                 onClick={handleClearFormatting}
               >
@@ -401,7 +430,7 @@ export function SelectionToolbar({
           {!readOnlyCanComment && (
             <>
               {/* Link */}
-              <Tooltip content="Link (Ctrl+K)" side="top">
+              <Tooltip content={t('editor.linkCtrlK')} side="top">
                 <button
                   type="button"
                   data-testid="toolbar-link"
@@ -410,16 +439,16 @@ export function SelectionToolbar({
                   onClick={() => toggleSubmenu('link')}
                 >
                   <Link2 size={13} />
-                  <span>Link</span>
+                  <span>{t('common.link')}</span>
                 </button>
               </Tooltip>
 
               {/* Strike */}
-              <Tooltip content="Strikethrough (Ctrl+Shift+S)" side="top">
+              <Tooltip content={t('editor.strikethroughCtrlShiftS')} side="top">
                 <button
                   type="button"
                   data-testid="toolbar-strike"
-                  aria-label="Strikethrough"
+                  aria-label={t('editor.strikethrough')}
                   aria-pressed={editor.isActive('strike')}
                   className={`${baseBtnClass} w-7 px-0 ${editor.isActive('strike') ? activeBtnClass : ''}`}
                   onClick={() => editor.chain().focus().toggleStrike().run()}
@@ -429,11 +458,11 @@ export function SelectionToolbar({
               </Tooltip>
 
               {/* Inline Code */}
-              <Tooltip content="Inline code (Ctrl+E)" side="top">
+              <Tooltip content={t('editor.inlineCodeCtrlE')} side="top">
                 <button
                   type="button"
                   data-testid="toolbar-code"
-                  aria-label="Inline code"
+                  aria-label={t('editor.inlineCode')}
                   aria-pressed={editor.isActive('code')}
                   className={`${baseBtnClass} w-7 px-0 ${editor.isActive('code') ? activeBtnClass : ''}`}
                   onClick={() => editor.chain().focus().toggleCode().run()}
@@ -443,11 +472,11 @@ export function SelectionToolbar({
               </Tooltip>
 
               {/* Inline Equation */}
-              <Tooltip content="Inline equation" side="top">
+              <Tooltip content={t('editor.inlineEquation')} side="top">
                 <button
                   type="button"
                   data-testid="toolbar-equation"
-                  aria-label="Inline equation"
+                  aria-label={t('editor.inlineEquation')}
                   className={`${baseBtnClass} w-7 px-0 ${submenu === 'equation' ? activeBtnClass : ''}`}
                   onClick={() => toggleSubmenu('equation')}
                 >
@@ -456,11 +485,11 @@ export function SelectionToolbar({
               </Tooltip>
 
               {/* More (...) */}
-              <Tooltip content="More actions" side="top">
+              <Tooltip content={t('editor.moreActions')} side="top">
                 <button
                   type="button"
                   data-testid="toolbar-more"
-                  aria-label="More actions"
+                  aria-label={t('editor.moreActions')}
                   className={`${baseBtnClass} w-7 px-0 ${submenu === 'more' ? activeBtnClass : ''}`}
                   onClick={() => toggleSubmenu('more')}
                 >
@@ -479,7 +508,7 @@ export function SelectionToolbar({
 
           {/* Comment */}
           {canComment && onStartInlineComment && (
-            <Tooltip content="Add inline comment (Ctrl+Shift+M)" side="top">
+            <Tooltip content={t('editor.addInlineCommentCtrlShiftM')} side="top">
               <button
                 type="button"
                 data-testid="selection-comment-btn"
@@ -487,18 +516,18 @@ export function SelectionToolbar({
                 onClick={() => onStartInlineComment()}
               >
                 <MessageSquare size={13} />
-                <span>Comment</span>
+                <span>{t('comments.comment')}</span>
               </button>
             </Tooltip>
           )}
 
           {/* Reaction */}
           {canComment && (
-            <Tooltip content="Add reaction" side="top">
+            <Tooltip content={t('comments.addReaction')} side="top">
               <button
                 type="button"
                 data-testid="selection-reaction-btn"
-                aria-label="Add reaction"
+                aria-label={t('comments.addReaction')}
                 className={`${baseBtnClass} w-7 px-0 ${submenu === 'reaction' ? activeBtnClass : ''}`}
                 onClick={() => toggleSubmenu('reaction')}
               >
@@ -509,11 +538,11 @@ export function SelectionToolbar({
 
           {/* Suggest edits */}
           {canComment && onToggleSuggestingMode && (
-            <Tooltip content="Suggest edits" side="top">
+            <Tooltip content={t('pageMenu.suggestEdits')} side="top">
               <button
                 type="button"
                 data-testid="selection-suggest-btn"
-                aria-label="Suggest edits"
+                aria-label={t('pageMenu.suggestEdits')}
                 aria-pressed={suggestingMode}
                 className={`${baseBtnClass} w-7 px-0`}
                 style={
@@ -549,7 +578,7 @@ export function SelectionToolbar({
             className="px-2 py-1 text-[11px] font-medium"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            Turn into
+            {t('editor.turnInto')}
           </div>
           {TURN_INTO_OPTIONS.map((opt) => (
             <button
@@ -562,7 +591,7 @@ export function SelectionToolbar({
                 setSubmenu('none');
               }}
             >
-              {opt.label}
+              {t(opt.label)}
             </button>
           ))}
         </div>
@@ -595,7 +624,7 @@ export function SelectionToolbar({
                   setSubmenu('none');
                 }
               }}
-              placeholder="Paste link or search pages…"
+              placeholder={t('editor.pasteLinkOrSearchPages')}
               className="min-w-0 flex-1 rounded-[6px] border px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
@@ -613,7 +642,7 @@ export function SelectionToolbar({
               }}
               onClick={applyExternalLink}
             >
-              Apply
+              {t('security.apply')}
             </button>
           </div>
 
@@ -623,7 +652,7 @@ export function SelectionToolbar({
                 className="px-1.5 pb-1 text-[10px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Link to page
+                {t('editor.linkToPage')}
               </div>
               <div className="max-h-40 overflow-y-auto space-y-0.5">
                 {filteredPages.map((p) => (
@@ -639,7 +668,7 @@ export function SelectionToolbar({
                     ) : (
                       <FileText size={13} className="opacity-60 shrink-0" />
                     )}
-                    <span className="truncate">{p.title || 'Untitled'}</span>
+                    <span className="truncate">{p.title || t('common.untitled')}</span>
                   </button>
                 ))}
               </div>
@@ -692,7 +721,7 @@ export function SelectionToolbar({
             }}
             onClick={applyEquation}
           >
-            Done ↵
+            {t('editor.done2')}
           </button>
         </div>
       )}
@@ -750,14 +779,14 @@ export function SelectionToolbar({
               setSubmenu('none');
             }}
           >
-            Copy selected text
+            {t('editor.copySelectedText')}
           </button>
           <button
             type="button"
             className="w-full rounded-[6px] px-2 py-1.5 text-left text-xs yesson-hover cursor-pointer"
             onClick={handleClearFormatting}
           >
-            Clear formatting
+            {t('editor.clearFormatting')}
           </button>
         </div>
       )}
@@ -780,7 +809,7 @@ export function SelectionToolbar({
                 className="mb-1 text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Recently used
+                {t('editor.recentlyUsed')}
               </div>
               <div className="flex items-center gap-1">
                 {recentColors.map((rc) => {
@@ -791,7 +820,9 @@ export function SelectionToolbar({
                       key={`recent-${rc.kind}-${rc.value}`}
                       type="button"
                       title={
-                        rc.kind === 'text' ? `${entry.label} text` : `${entry.label} background`
+                        rc.kind === 'text'
+                          ? t('editor.labelText', { label: tSource(entry.label) })
+                          : t('editor.labelBackground', { label: tSource(entry.label) })
                       }
                       className="flex h-7 w-7 items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
                       style={{
@@ -830,20 +861,20 @@ export function SelectionToolbar({
               className="mb-1 text-[11px] font-medium"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Text color
+              {t('editor.textColor')}
             </div>
             <div className="grid grid-cols-5 gap-1">
               {NOTION_COLOR_PALETTE.map((entry) => (
                 <Tooltip
                   key={`text-${entry.hue}`}
-                  content={`${entry.label} text`}
+                  content={t('editor.labelText', { label: tSource(entry.label) })}
                   side="bottom"
                   className="w-full"
                 >
                   <button
                     type="button"
                     data-testid={`text-color-${entry.hue}`}
-                    aria-label={`${entry.label} text`}
+                    aria-label={t('editor.labelText', { label: tSource(entry.label) })}
                     className="flex h-7 w-full items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
                     style={{
                       borderColor: 'var(--yesson-border)',
@@ -863,20 +894,20 @@ export function SelectionToolbar({
               className="mb-1 text-[11px] font-medium"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Background color
+              {t('editor.backgroundColor')}
             </div>
             <div className="grid grid-cols-5 gap-1">
               {NOTION_COLOR_PALETTE.map((entry) => (
                 <Tooltip
                   key={`bg-${entry.backgroundKey}`}
-                  content={`${entry.label} background`}
+                  content={t('editor.labelBackground', { label: tSource(entry.label) })}
                   side="bottom"
                   className="w-full"
                 >
                   <button
                     type="button"
                     data-testid={`bg-color-${entry.backgroundKey}`}
-                    aria-label={`${entry.label} background`}
+                    aria-label={t('editor.labelBackground', { label: tSource(entry.label) })}
                     className="flex h-7 w-full items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
                     style={{
                       borderColor: 'var(--yesson-border)',

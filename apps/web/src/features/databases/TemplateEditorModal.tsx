@@ -73,7 +73,7 @@ export function TemplateEditorModal({
   onSave,
   onClose,
 }: TemplateEditorModalProps) {
-  const { locale, startOfWeek } = useI18n();
+  const { locale, startOfWeek, t } = useI18n();
   const [name, setName] = useState(template?.name ?? '');
   const [icon, setIcon] = useState<string>(template?.icon ?? '📋');
   const [defaultProperties, setDefaultProperties] = useState<Record<string, unknown>>(() => ({
@@ -188,7 +188,7 @@ export function TemplateEditorModal({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title={`Editing template in ${collection.title}`}
+      title={t('databases.editingTemplateInTitle', { title: collection.title })}
       data-testid="template-editor-modal"
       className="flex h-[86vh] w-[92vw] max-w-4xl flex-col overflow-hidden"
     >
@@ -204,7 +204,11 @@ export function TemplateEditorModal({
       >
         <div className="flex items-center gap-2 font-medium">
           <FileText className="h-4 w-4 shrink-0" />
-          <span>You&apos;re editing a template in {collection.title || 'Untitled Database'}</span>
+          <span>
+            {t('databases.youreEditingATemplateInTitle', {
+              title: collection.title || t('databases.untitledDatabase'),
+            })}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -222,7 +226,11 @@ export function TemplateEditorModal({
             }}
           >
             <Repeat className="h-3.5 w-3.5" />
-            <span>{repeatEnabled ? `Repeat: ${repeatFreq}` : 'Repeat: Off'}</span>
+            <span>
+              {repeatEnabled
+                ? t('databases.repeatRepeatFreq', { repeatFreq })
+                : t('databases.repeatOff')}
+            </span>
           </button>
 
           <Popover
@@ -235,10 +243,10 @@ export function TemplateEditorModal({
             className="w-[290px] p-3 space-y-2.5"
           >
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium">Repeat automatically</span>
+              <span className="font-medium">{t('databases.repeatAutomatically')}</span>
               <Switch
                 data-testid="template-repeat-toggle"
-                ariaLabel="Enable recurring template"
+                ariaLabel={t('databases.enableRecurringTemplate')}
                 checked={repeatEnabled}
                 onCheckedChange={setRepeatEnabled}
               />
@@ -250,24 +258,26 @@ export function TemplateEditorModal({
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span style={{ color: 'var(--yesson-text-muted)' }}>Frequency</span>
+                  <span style={{ color: 'var(--yesson-text-muted)' }}>
+                    {t('databases.frequency')}
+                  </span>
                   <Select
                     data-testid="template-repeat-frequency"
-                    ariaLabel="Repeat frequency"
+                    ariaLabel={t('databases.repeatFrequency')}
                     value={repeatFreq}
                     onValueChange={(val) => setRepeatFreq(val as RecurrenceFrequency)}
                     options={[
-                      { value: 'daily', label: 'Daily' },
-                      { value: 'weekly', label: 'Weekly' },
-                      { value: 'monthly', label: 'Monthly' },
-                      { value: 'yearly', label: 'Yearly' },
+                      { value: 'daily', label: t('databases.daily') },
+                      { value: 'weekly', label: t('hosting.weekly') },
+                      { value: 'monthly', label: t('databases.monthly') },
+                      { value: 'yearly', label: t('databases.yearly') },
                     ]}
                     className="h-7"
                   />
                 </div>
 
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span style={{ color: 'var(--yesson-text-muted)' }}>Every</span>
+                  <span style={{ color: 'var(--yesson-text-muted)' }}>{t('databases.every')}</span>
                   <input
                     type="number"
                     min={1}
@@ -318,7 +328,9 @@ export function TemplateEditorModal({
 
                 {(repeatFreq === 'monthly' || repeatFreq === 'yearly') && (
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span style={{ color: 'var(--yesson-text-muted)' }}>Day of month</span>
+                    <span style={{ color: 'var(--yesson-text-muted)' }}>
+                      {t('databases.dayOfMonth')}
+                    </span>
                     <input
                       type="number"
                       min={1}
@@ -338,7 +350,7 @@ export function TemplateEditorModal({
                 )}
 
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span style={{ color: 'var(--yesson-text-muted)' }}>At time</span>
+                  <span style={{ color: 'var(--yesson-text-muted)' }}>{t('databases.atTime')}</span>
                   <input
                     type="time"
                     data-testid="template-repeat-time"
@@ -354,10 +366,12 @@ export function TemplateEditorModal({
                 </div>
 
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span style={{ color: 'var(--yesson-text-muted)' }}>Timezone</span>
+                  <span style={{ color: 'var(--yesson-text-muted)' }}>
+                    {t('databases.timezone')}
+                  </span>
                   <Select
                     data-testid="template-repeat-timezone"
-                    ariaLabel="Repeat timezone"
+                    ariaLabel={t('databases.repeatTimezone')}
                     value={repeatTimezone}
                     onValueChange={setRepeatTimezone}
                     options={[
@@ -387,7 +401,7 @@ export function TemplateEditorModal({
             data-testid="template-set-default-checkbox"
             checked={setAsCollectionDefault}
             onCheckedChange={setSetAsCollectionDefault}
-            label={<span className="text-xs">Default</span>}
+            label={<span className="text-xs">{t('common.default')}</span>}
           />
 
           <button
@@ -400,12 +414,12 @@ export function TemplateEditorModal({
               color: 'var(--yesson-accent-fg)',
             }}
           >
-            Save template
+            {t('databases.saveTemplate')}
           </button>
 
           <button
             type="button"
-            aria-label="Close template editor"
+            aria-label={t('databases.closeTemplateEditor')}
             onClick={onClose}
             className="rounded p-1 yesson-hover cursor-pointer"
             style={{ color: 'var(--yesson-text-muted)' }}
@@ -443,7 +457,7 @@ export function TemplateEditorModal({
               data-testid="template-name-input"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Template name (e.g. Daily Standup @Today)…"
+              placeholder={t('databases.templateNameEGDailyStandup')}
               className="w-full bg-transparent text-3xl font-bold tracking-tight focus:outline-none"
               style={{ color: 'var(--yesson-text)' }}
             />
@@ -451,7 +465,7 @@ export function TemplateEditorModal({
               className="flex items-center gap-1.5 text-[11px]"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              <span>Dynamic mention:</span>
+              <span>{t('databases.dynamicMention')}</span>
               <button
                 type="button"
                 data-testid="template-insert-today"
@@ -517,13 +531,13 @@ export function TemplateEditorModal({
             <Suspense
               fallback={
                 <div className="py-6 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Loading block editor…
+                  {t('databases.loadingBlockEditor')}
                 </div>
               }
             >
               <LazyPageEditor
                 pageId={`template-${template?.id ?? 'new'}`}
-                pageTitle={name || 'Template'}
+                pageTitle={name || t('databases.template')}
                 ydoc={templateYDoc}
                 people={people}
                 editorTestId="yesson-template-editor"

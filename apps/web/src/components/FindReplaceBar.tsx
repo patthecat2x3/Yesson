@@ -2,6 +2,7 @@ import { type Editor, type FindReplaceState } from '@yesson/editor';
 import { pushEscapeHandler, Tooltip } from '@yesson/ui';
 import { ChevronDown, ChevronRight, ChevronUp, Search, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 interface FindReplaceBarProps {
   editor: Editor;
@@ -14,6 +15,7 @@ interface FindReplaceBarProps {
  * `Enter` submit, Lucide icons, and LIFO Escape stack integration.
  */
 export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarProps) {
+  const { t } = useI18n();
   const barId = useId();
   const [query, setQuery] = useState(findState.query);
   const [replacement, setReplacement] = useState('');
@@ -54,7 +56,7 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
     <div
       data-testid="find-replace-bar"
       role="dialog"
-      aria-label="Find and Replace"
+      aria-label={t('editor.findAndReplace')}
       className="yesson-animate-popover-in fixed right-2 sm:right-5 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height)+6px)] z-[var(--yesson-z-popover,65)] flex flex-col gap-1.5 rounded-[10px] border p-2 w-[min(348px,calc(100vw-16px))] max-w-[calc(100vw-16px)]"
       style={{
         backgroundColor: 'var(--yesson-bg-elevated)',
@@ -72,11 +74,14 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
     >
       {/* Compact single-row Find bar */}
       <div className="flex items-center gap-1">
-        <Tooltip content={replaceExpanded ? 'Hide replace' : 'Show replace'} side="bottom">
+        <Tooltip
+          content={replaceExpanded ? t('editor.hideReplace') : t('editor.showReplace')}
+          side="bottom"
+        >
           <button
             type="button"
             data-testid="find-replace-toggle"
-            aria-label={replaceExpanded ? 'Hide replace' : 'Show replace'}
+            aria-label={replaceExpanded ? t('editor.hideReplace') : t('editor.showReplace')}
             aria-expanded={replaceExpanded}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
             onClick={() => {
@@ -117,7 +122,7 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
                 }
               }
             }}
-            placeholder="Find in page…"
+            placeholder={t('editor.findInPage')}
             className="min-w-0 flex-1 bg-transparent text-xs outline-none"
           />
           <span
@@ -129,11 +134,11 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
           </span>
         </div>
 
-        <Tooltip content="Case sensitive" side="bottom">
+        <Tooltip content={t('editor.caseSensitive')} side="bottom">
           <button
             type="button"
             data-testid="find-case-toggle"
-            aria-label="Case sensitive"
+            aria-label={t('editor.caseSensitive')}
             aria-pressed={caseSensitive}
             className={`flex h-6 items-center justify-center rounded-[5px] border px-1.5 text-[11px] font-mono cursor-pointer ${
               caseSensitive ? '' : 'yesson-hover'
@@ -153,11 +158,11 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
           </button>
         </Tooltip>
 
-        <Tooltip content="Previous match (Shift+Enter)" side="bottom">
+        <Tooltip content={t('editor.previousMatchShiftEnter')} side="bottom">
           <button
             type="button"
             data-testid="find-prev"
-            aria-label="Previous match"
+            aria-label={t('editor.previousMatch')}
             className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
             onClick={() => editor.commands.prevSearchMatch()}
           >
@@ -165,11 +170,11 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
           </button>
         </Tooltip>
 
-        <Tooltip content="Next match (Enter)" side="bottom">
+        <Tooltip content={t('editor.nextMatchEnter')} side="bottom">
           <button
             type="button"
             data-testid="find-next"
-            aria-label="Next match"
+            aria-label={t('editor.nextMatch')}
             className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
             onClick={() => editor.commands.nextSearchMatch()}
           >
@@ -177,11 +182,11 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
           </button>
         </Tooltip>
 
-        <Tooltip content="Close (Esc)" side="bottom">
+        <Tooltip content={t('common.closeEsc')} side="bottom">
           <button
             type="button"
             data-testid="find-close"
-            aria-label="Close find bar"
+            aria-label={t('editor.closeFindBar')}
             className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
             onClick={() => {
               editor.commands.clearSearch();
@@ -211,7 +216,7 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
                 editor.commands.replaceCurrentMatch(replacement);
               }
             }}
-            placeholder="Replace with…"
+            placeholder={t('editor.replaceWith')}
             className="min-w-[120px] flex-1 rounded-[6px] border px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
             style={{
               backgroundColor: 'var(--yesson-bg)',
@@ -225,7 +230,7 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
             style={{ borderColor: 'var(--yesson-border)' }}
             onClick={() => editor.commands.replaceCurrentMatch(replacement)}
           >
-            Replace
+            {t('editor.replace')}
           </button>
           <button
             type="button"
@@ -234,7 +239,7 @@ export function FindReplaceBar({ editor, findState, onClose }: FindReplaceBarPro
             style={{ borderColor: 'var(--yesson-border)' }}
             onClick={() => editor.commands.replaceAllMatches(replacement)}
           >
-            All
+            {t('common.all')}
           </button>
         </div>
       )}

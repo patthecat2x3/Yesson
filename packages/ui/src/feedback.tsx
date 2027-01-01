@@ -79,7 +79,7 @@ export function Badge({
           style={{ backgroundColor: palette.dot }}
         />
       )}
-      <span className="inline-flex min-w-0 items-center gap-1 truncate">{children}</span>
+      <span className="inline-flex min-w-0 items-center gap-1 truncate leading-4">{children}</span>
     </span>
   );
 }
@@ -252,6 +252,7 @@ export interface CodeBlockProps {
   code: string;
   label?: string | undefined;
   copyLabel?: string | undefined;
+  copiedLabel?: string;
   className?: string | undefined;
   'data-testid'?: string | undefined;
 }
@@ -260,6 +261,7 @@ export function CodeBlock({
   code,
   label,
   copyLabel = 'Copy',
+  copiedLabel = 'Copied',
   className,
   'data-testid': testId,
 }: CodeBlockProps) {
@@ -297,7 +299,7 @@ export function CodeBlock({
           className="inline-flex h-6 shrink-0 items-center rounded-[var(--yesson-radius-xs,4px)] px-2 text-[11px] font-medium yesson-hover cursor-pointer"
           style={{ color: copied ? 'var(--yesson-status-ok-fg)' : 'var(--yesson-text-muted)' }}
         >
-          {copied ? 'Copied' : copyLabel}
+          {copied ? copiedLabel : copyLabel}
         </button>
       </div>
       <pre

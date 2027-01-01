@@ -25,6 +25,8 @@ import { PropertyMenuPopover } from './PropertyMenuPopover';
 import { evaluateCollectionRows } from './query-client';
 import { useDatabaseStore } from './store';
 import type { ClientDatabaseTemplate, ClientPropertyDef, RowPropertyVisibility } from './types';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../lib/i18n/types';
 
 function isPropertyValueEmpty(val: unknown): boolean {
   if (val === null || val === undefined || val === '') return true;
@@ -33,10 +35,10 @@ function isPropertyValueEmpty(val: unknown): boolean {
   return false;
 }
 
-const VISIBILITY_LABELS: Record<RowPropertyVisibility, string> = {
-  always_show: 'Always show',
-  hide_when_empty: 'Hide when empty',
-  always_hide: 'Always hide',
+const VISIBILITY_LABELS: Record<RowPropertyVisibility, MessageKey> = {
+  always_show: 'databases.alwaysShow',
+  hide_when_empty: 'databases.hideWhenEmpty',
+  always_hide: 'databases.alwaysHide',
 };
 
 export interface RowPropertyStackProps {
@@ -72,6 +74,7 @@ export function RowPropertyStack({
   onOpenBacklink,
   onOpenRelatedRow,
 }: RowPropertyStackProps) {
+  const { t } = useI18n();
   const store = useDatabaseStore();
   const collection = store.getCollection(collectionId);
   const [showHidden, setShowHidden] = useState(false);
@@ -161,7 +164,7 @@ export function RowPropertyStack({
               type="button"
               data-testid={`row-prop-vis-btn-${slug}`}
               onClick={() => setOpenVisMenuPropId((cur) => (cur === prop.id ? null : prop.id))}
-              title={`Visibility: ${VISIBILITY_LABELS[mode]}`}
+              title={t('databases.visibilityValue', { value: t(VISIBILITY_LABELS[mode]) })}
               className="rounded p-0.5 opacity-0 transition yesson-hover group-hover:opacity-100 focus:opacity-100 cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
@@ -201,11 +204,11 @@ export function RowPropertyStack({
 
         {/* Property-level Comment Button */}
         {canComment && onCommentProperty && (
-          <Tooltip content={`Comment on ${prop.name}`} side="top">
+          <Tooltip content={t('databases.commentOnName', { name: prop.name })} side="top">
             <button
               type="button"
               data-testid={`row-prop-comment-btn-${slug}`}
-              aria-label={`Comment on ${prop.name}`}
+              aria-label={t('databases.commentOnName', { name: prop.name })}
               onClick={() => onCommentProperty(prop.id, prop.name)}
               className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition cursor-pointer ${
                 (propertyCommentCounts?.[prop.id] ?? 0) > 0
@@ -270,7 +273,7 @@ export function RowPropertyStack({
             }}
           >
             <WifiOff className="h-3 w-3 shrink-0" />
-            <span>Properties read-only offline</span>
+            <span>{t('databases.propertiesReadOnlyOffline')}</span>
           </span>
         ) : (
           !effectiveLocked &&
@@ -282,7 +285,7 @@ export function RowPropertyStack({
               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
             >
               <LayoutPanelTop className="h-3 w-3" />
-              <span>Customize layout</span>
+              <span>{t('databases.customizeLayout')}</span>
             </button>
           )
         )}
@@ -385,7 +388,7 @@ export function RowPropertyStack({
                           className="px-2 py-1 text-[11px]"
                           style={{ color: 'var(--yesson-text-faint)' }}
                         >
-                          No properties in this tab.
+                          {t('databases.noPropertiesInThisTab')}
                         </div>
                       )}
                     </div>
@@ -451,7 +454,7 @@ export function RowPropertyStack({
               className="text-[10px] font-semibold uppercase tracking-wide"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Page Panel
+              {t('databases.pagePanel')}
             </div>
             {enabledSideModules.map((mod) => {
               if (mod.type === 'backlinks') {
@@ -476,7 +479,7 @@ export function RowPropertyStack({
                     </div>
                     {backlinks.length === 0 ? (
                       <div className="text-[11px]" style={{ color: 'var(--yesson-text-faint)' }}>
-                        No backlinks yet
+                        {t('databases.noBacklinksYet')}
                       </div>
                     ) : (
                       <div className="space-y-1">
@@ -492,7 +495,9 @@ export function RowPropertyStack({
                           >
                             <span className="flex items-center gap-1 truncate text-[11px] font-medium">
                               <span>{item.sourceIcon || '📄'}</span>
-                              <span className="truncate">{item.sourceTitle || 'Untitled'}</span>
+                              <span className="truncate">
+                                {item.sourceTitle || t('common.untitled')}
+                              </span>
                             </span>
                             {item.snippet && (
                               <span
@@ -528,8 +533,7 @@ export function RowPropertyStack({
                       <span>{mod.title}</span>
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                      {totalOpenComments} open property{' '}
-                      {totalOpenComments === 1 ? 'thread' : 'threads'}
+                      {t('databases.countOpenPropertyCount', { count: totalOpenComments })}
                     </div>
                   </div>
                 );
@@ -555,7 +559,7 @@ export function RowPropertyStack({
                   <div className="mb-1 font-medium">{mod.title}</div>
                   {relIds.length === 0 ? (
                     <div className="text-[11px]" style={{ color: 'var(--yesson-text-faint)' }}>
-                      No linked items
+                      {t('databases.noLinkedItems')}
                     </div>
                   ) : (
                     <div className="space-y-0.5">
@@ -575,7 +579,9 @@ export function RowPropertyStack({
                             style={{ color: 'var(--yesson-text)' }}
                           >
                             <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60" />
-                            <span className="truncate">{relatedRow?.title || 'Untitled'}</span>
+                            <span className="truncate">
+                              {relatedRow?.title || t('common.untitled')}
+                            </span>
                           </button>
                         );
                       })}
@@ -618,7 +624,7 @@ export function RowPropertyStack({
                   fontWeight: currentMode === opt ? 600 : 400,
                 }}
               >
-                <span>{VISIBILITY_LABELS[opt]}</span>
+                <span>{t(VISIBILITY_LABELS[opt])}</span>
                 {currentMode === opt && <span>✓</span>}
               </button>
             );
@@ -698,7 +704,7 @@ export function RowPropertyStack({
             )}
             <span>
               {showHidden
-                ? `Hide ${hiddenProps.length} hidden ${hiddenProps.length === 1 ? 'property' : 'properties'}`
+                ? t('databases.hideCountHiddenCount', { count: hiddenProps.length })
                 : `${hiddenProps.length} hidden ${hiddenProps.length === 1 ? 'property' : 'properties'}`}
             </span>
           </button>
@@ -724,7 +730,7 @@ export function RowPropertyStack({
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            <Plus className="h-3 w-3" /> Add a property
+            <Plus className="h-3 w-3" /> {t('databases.addAProperty')}
           </button>
           <AddPropertyPopover
             open={addPropOpen}
@@ -747,6 +753,7 @@ export function EmptyRowTemplatePicker({
   templates,
   onApplyTemplate,
 }: EmptyRowTemplatePickerProps) {
+  const { t } = useI18n();
   if (templates.length === 0) return null;
   return (
     <div
@@ -758,7 +765,7 @@ export function EmptyRowTemplatePicker({
       }}
     >
       <div className="mb-2 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-        Press Enter to continue with an empty page, or apply a database template:
+        {t('databases.pressEnterToContinueWithAn')}
       </div>
       <div className="flex flex-wrap gap-1.5">
         {templates.map((tmpl) => (

@@ -78,7 +78,7 @@ export function DatabaseViewContainer({
   onOpenImportedDatabase,
   securityPolicy,
 }: DatabaseViewContainerProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const store = useDatabaseStore();
   const { isServerConnected, loadCollectionAutomations } = store;
   const isDbOfflineLocked = isDatabaseOfflineReadOnly(isOffline, isServerConnected);
@@ -89,10 +89,10 @@ export function DatabaseViewContainer({
   const blockIfOffline = useCallback((): boolean => {
     if (!isDbOfflineLocked) return false;
     pushToast({
-      message: 'Read-only offline — reconnect to edit database rows or schema.',
+      message: t('databases.readOnlyOfflineReconnectToEdit'),
     });
     return true;
-  }, [isDbOfflineLocked, pushToast]);
+  }, [isDbOfflineLocked, pushToast, t]);
 
   // Ensure inline collections exist if created via raw slash command
   useEffect(() => {
@@ -332,10 +332,10 @@ export function DatabaseViewContainer({
       >
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
           <Link2 className="h-4 w-4" style={{ color: 'var(--yesson-accent)' }} />
-          <span>Select data source for linked view</span>
+          <span>{t('databases.selectDataSourceForLinkedView')}</span>
         </div>
         <p className="mb-3 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-          Choose an existing database to embed a live, independently filtered view here.
+          {t('databases.chooseAnExistingDatabaseToEmbed')}
         </p>
         <div className="grid gap-1.5 sm:grid-cols-2">
           {store.collectionList.map((col) => (
@@ -354,7 +354,7 @@ export function DatabaseViewContainer({
               <Database className="h-3.5 w-3.5 opacity-70" />
               <span className="truncate">{col.title}</span>
               <span className="ml-auto text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                {col.rows.length} rows
+                {t('databases.countRows', { count: col.rows.length })}
               </span>
             </button>
           ))}
@@ -378,7 +378,7 @@ export function DatabaseViewContainer({
     onOpenRowPage?.(
       collection.id,
       row.id,
-      row.title || 'Untitled',
+      row.title || t('common.untitled'),
       activeView.settings.openPagesIn,
     );
   };
@@ -387,7 +387,7 @@ export function DatabaseViewContainer({
     onOpenRowPage?.(
       targetCollectionId,
       rowId,
-      title || 'Untitled',
+      title || t('common.untitled'),
       activeView.settings.openPagesIn,
     );
   };
@@ -481,13 +481,15 @@ export function DatabaseViewContainer({
           <span className="flex items-center gap-2">
             <WifiOff className="h-3.5 w-3.5 shrink-0" />
             <span>
-              <strong>Offline · Read-only database snapshot</strong> — browsing, filtering, sorting,
-              and searching work offline. Editing rows or schema is disabled until you reconnect.
+              <strong>{t('databases.offlineReadOnlyDatabaseSnapshot')}</strong>{' '}
+              {t('databases.browsingFilteringSortingAndSearchingWork')}
             </span>
           </span>
           {cachedAtIso && (
             <span className="shrink-0 text-[11px] opacity-75">
-              Cached {formatTime(cachedAtIso, formatPrefs)}
+              {t('databases.cachedCachedAtIso', {
+                cachedAtIso: formatTime(cachedAtIso, formatPrefs),
+              })}
             </span>
           )}
         </div>
@@ -552,7 +554,7 @@ export function DatabaseViewContainer({
             onOpenRowPage?.(
               collection.id,
               created.id,
-              created.title || 'Untitled',
+              created.title || t('common.untitled'),
               activeView.settings.openPagesIn,
             );
           }
@@ -1045,7 +1047,7 @@ export function DatabaseViewContainer({
           onOpenRow={(rowId) => {
             const row = collection.rows.find((r) => r.id === rowId);
             if (!row) return;
-            onOpenRowPage?.(collection.id, row.id, row.title || 'Untitled', 'side');
+            onOpenRowPage?.(collection.id, row.id, row.title || t('common.untitled'), 'side');
           }}
         />
       ) : (

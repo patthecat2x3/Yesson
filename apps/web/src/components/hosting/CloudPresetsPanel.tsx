@@ -35,6 +35,8 @@ import {
   type TunnelProvider,
   type VpsBlobStorageMode,
 } from '../../lib/hosting';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../lib/i18n/types';
 
 export type CloudPresetCategory = 'docker_vps' | 'paas' | 'tunnel';
 
@@ -44,23 +46,23 @@ export interface CloudPresetsPanelProps {
 
 const PRESET_CATEGORIES: ReadonlyArray<{
   id: CloudPresetCategory;
-  title: string;
-  subtitle: string;
+  title: MessageKey;
+  subtitle: MessageKey;
 }> = [
   {
     id: 'docker_vps',
-    title: 'Docker VPS',
-    subtitle: 'Ubuntu/Debian + Caddy Let’s Encrypt + 1-command bootstrap',
+    title: 'hosting.dockerVps',
+    subtitle: 'hosting.ubuntuDebianCaddyLetsEncrypt1',
   },
   {
     id: 'paas',
-    title: 'Persistent-Volume PaaS',
-    subtitle: 'Coolify, Railway, Fly.io & Render + Postgres + S3/Volume',
+    title: 'hosting.persistentVolumePaaS',
+    subtitle: 'hosting.coolifyRailwayFlyIoAndRender',
   },
   {
     id: 'tunnel',
-    title: 'Home PC + Tunnel',
-    subtitle: 'Cloudflare Tunnel & Tailscale Funnel (zero port forwarding)',
+    title: 'hosting.homePcTunnel',
+    subtitle: 'hosting.cloudflareTunnelAndTailscaleFunnelZero',
   },
 ];
 
@@ -71,6 +73,7 @@ function mimeForFile(file: PresetGeneratedFile): string {
 }
 
 export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
+  const { t, tSource } = useI18n();
   const idPrefix = useId();
   const [category, setCategory] = useState<CloudPresetCategory>('docker_vps');
 
@@ -90,9 +93,9 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
     tunnel: 'cf-compose',
   });
 
-  const vpsPreset = useMemo(() => generateDockerVpsPreset(vpsConfig), [vpsConfig]);
-  const paasPreset = useMemo(() => generatePaasPreset(paasConfig), [paasConfig]);
-  const tunnelPreset = useMemo(() => generateTunnelPreset(tunnelConfig), [tunnelConfig]);
+  const vpsPreset = useMemo(() => generateDockerVpsPreset(vpsConfig, t), [vpsConfig, t]);
+  const paasPreset = useMemo(() => generatePaasPreset(paasConfig, t), [paasConfig, t]);
+  const tunnelPreset = useMemo(() => generateTunnelPreset(tunnelConfig, t), [tunnelConfig, t]);
 
   const activeFiles: PresetGeneratedFile[] =
     category === 'docker_vps'
@@ -114,9 +117,9 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
   const handleCopy = async (text: string, label: string) => {
     try {
       await navigator.clipboard?.writeText(text);
-      onNotify(`${label} copied`);
+      onNotify(t('hosting.labelCopied', { label }));
     } catch {
-      onNotify(`Unable to copy ${label}`);
+      onNotify(t('hosting.unableToCopyLabel', { label }));
     }
   };
 
@@ -124,7 +127,12 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
     for (const file of activeFiles) {
       downloadTextFile(file.filename, file.content, mimeForFile(file));
     }
-    onNotify(`Downloaded ${activeFiles.length} ${category.replace('_', ' ')} preset files`);
+    onNotify(
+      t('hosting.downloadedCountCategoryPresetFiles', {
+        count: activeFiles.length,
+        category: category.replace('_', ' '),
+      }),
+    );
   };
 
   const handleRegenerateSecrets = () => {
@@ -160,7 +168,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
         },
       }));
     }
-    onNotify('Regenerated fresh 32-byte cryptographic secrets');
+    onNotify(t('hosting.regeneratedFresh32ByteCryptographicSecrets'));
   };
 
   const handleVpsDomainChange = (nextDomain: string) => {
@@ -225,12 +233,10 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
           <div className="space-y-1">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <Cloud size={16} aria-hidden="true" />
-              Cloud, VPS &amp; Tunnel Presets
+              {t('hosting.cloudVpsAndTunnelPresets')}
             </h2>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-              Generate ready-to-run configs for Ubuntu/Debian Docker VPS hosts, persistent-volume
-              PaaS platforms (Coolify, Railway, Fly.io, Render), or Cloudflare and Tailscale
-              tunnels.
+              {t('hosting.generateReadyToRunConfigsFor')}
             </p>
           </div>
 
@@ -242,13 +248,13 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
             onClick={handleRegenerateSecrets}
           >
             <KeyRound size={13} aria-hidden="true" />
-            <span>Regenerate secrets</span>
+            <span>{t('hosting.regenerateSecrets')}</span>
           </Button>
         </div>
 
         <div
           role="tablist"
-          aria-label="Cloud and tunnel deployment presets"
+          aria-label={t('hosting.cloudAndTunnelDeploymentPresets')}
           className="grid gap-2.5 md:grid-cols-3"
         >
           {PRESET_CATEGORIES.map((item) => {
@@ -272,13 +278,13 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               >
                 <span className="flex items-center gap-1.5 text-xs font-semibold">
                   {renderCategoryIcon(item.id)}
-                  {item.title}
+                  {t(item.title)}
                 </span>
                 <span
                   className="text-[11.5px]"
                   style={{ color: selected ? 'var(--yesson-text)' : 'var(--yesson-text-muted)' }}
                 >
-                  {item.subtitle}
+                  {t(item.subtitle)}
                 </span>
               </button>
             );
@@ -294,7 +300,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-vps-provider`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  VPS Provider / OS Target
+                  {t('hosting.vpsProviderOsTarget')}
                 </label>
                 <Select
                   id={`${idPrefix}-vps-provider`}
@@ -310,18 +316,18 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   options={(Object.keys(DOCKER_VPS_PROVIDER_META) as DockerVpsProvider[]).map(
                     (key) => ({
                       value: key,
-                      label: DOCKER_VPS_PROVIDER_META[key].label,
+                      label: tSource(DOCKER_VPS_PROVIDER_META[key].label),
                     }),
                   )}
                 />
                 <p className="mt-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  {DOCKER_VPS_PROVIDER_META[vpsConfig.provider].recommendedPlan}
+                  {tSource(DOCKER_VPS_PROVIDER_META[vpsConfig.provider].recommendedPlan)}
                 </p>
               </div>
 
               <div>
                 <label htmlFor={`${idPrefix}-vps-ram`} className="mb-1 block text-xs font-medium">
-                  VPS RAM Tier
+                  {t('hosting.vpsRamTier')}
                 </label>
                 <Select
                   id={`${idPrefix}-vps-ram`}
@@ -335,10 +341,10 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     }))
                   }
                   options={[
-                    { value: '512', label: '512 MiB (Degraded PDF · Markdown/HTML/CSV OK)' },
-                    { value: '1024', label: '1 GiB (Minimum for PDF Export)' },
-                    { value: '2048', label: '2 GiB (Recommended)' },
-                    { value: '4096', label: '4+ GiB (Team / Oracle Free ARM)' },
+                    { value: '512', label: t('hosting.512MiBDegradedPdfMarkdownHtml') },
+                    { value: '1024', label: t('hosting.1GiBMinimumForPdfExport') },
+                    { value: '2048', label: t('hosting.2GiBRecommended') },
+                    { value: '4096', label: t('hosting.4GiBTeamOracleFreeArm') },
                   ]}
                 />
               </div>
@@ -348,7 +354,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-vps-preset`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Security Preset
+                  {t('hosting.securityPreset')}
                 </label>
                 <Select
                   id={`${idPrefix}-vps-preset`}
@@ -362,10 +368,10 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     }))
                   }
                   options={[
-                    { value: 'low', label: 'Low' },
-                    { value: 'medium', label: 'Medium (Default)' },
-                    { value: 'high', label: 'High (Hardened)' },
-                    { value: 'extreme', label: 'Extreme (Zero-Trust)' },
+                    { value: 'low', label: t('security.level.low') },
+                    { value: 'medium', label: t('hosting.mediumDefault') },
+                    { value: 'high', label: t('hosting.highHardened') },
+                    { value: 'extreme', label: t('hosting.extremeZeroTrust') },
                   ]}
                 />
               </div>
@@ -375,7 +381,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-vps-domain`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Public Domain (Let’s Encrypt Automatic HTTPS)
+                  {t('hosting.publicDomainLetsEncryptAutomaticHttps')}
                 </label>
                 <input
                   id={`${idPrefix}-vps-domain`}
@@ -397,7 +403,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-vps-usercontent`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Isolated user-content origin
+                  {t('hosting.isolatedUserContentOrigin')}
                 </label>
                 <input
                   id={`${idPrefix}-vps-usercontent`}
@@ -418,7 +424,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
 
               <div className="md:col-span-2">
                 <label htmlFor={`${idPrefix}-vps-acme`} className="mb-1 block text-xs font-medium">
-                  Let’s Encrypt ACME Email
+                  {t('hosting.letsEncryptAcmeEmail')}
                 </label>
                 <input
                   id={`${idPrefix}-vps-acme`}
@@ -440,7 +446,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-vps-storage`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Blob Storage
+                  {t('hosting.blobStorage')}
                 </label>
                 <Select
                   id={`${idPrefix}-vps-storage`}
@@ -454,16 +460,16 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     }))
                   }
                   options={[
-                    { value: 'local-fs', label: 'Local SSD Volume (local-fs)' },
-                    { value: 'seaweedfs', label: 'Self-Hosted SeaweedFS S3' },
-                    { value: 'external_s3', label: 'External S3 (Cloudflare R2 / Backblaze B2)' },
+                    { value: 'local-fs', label: t('hosting.localSsdVolumeLocalFs') },
+                    { value: 'seaweedfs', label: t('hosting.selfHostedSeaweedFSS3') },
+                    { value: 'external_s3', label: t('hosting.externalS3CloudflareR2BackblazeB2') },
                   ]}
                 />
               </div>
 
               <div>
                 <label htmlFor={`${idPrefix}-vps-ssh`} className="mb-1 block text-xs font-medium">
-                  SSH Port (UFW Allow)
+                  {t('hosting.sshPortUfwAllow')}
                 </label>
                 <input
                   id={`${idPrefix}-vps-ssh`}
@@ -492,7 +498,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     htmlFor={`${idPrefix}-vps-s3-ep`}
                     className="mb-1 block text-xs font-medium"
                   >
-                    S3 Endpoint URL
+                    {t('hosting.s3EndpointUrl')}
                   </label>
                   <input
                     id={`${idPrefix}-vps-s3-ep`}
@@ -514,7 +520,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     htmlFor={`${idPrefix}-vps-s3-reg`}
                     className="mb-1 block text-xs font-medium"
                   >
-                    S3 Region
+                    {t('hosting.s3Region')}
                   </label>
                   <input
                     id={`${idPrefix}-vps-s3-reg`}
@@ -536,7 +542,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     htmlFor={`${idPrefix}-vps-s3-bkt`}
                     className="mb-1 block text-xs font-medium"
                   >
-                    S3 Bucket
+                    {t('hosting.s3Bucket')}
                   </label>
                   <input
                     id={`${idPrefix}-vps-s3-bkt`}
@@ -557,8 +563,8 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
             )}
 
             <AdvancedDisclosure
-              label="Advanced server options"
-              description="Swap memory, Valkey cache & remote MCP"
+              label={t('hosting.advancedServerOptions')}
+              description={t('hosting.swapMemoryValkeyCacheAndRemote')}
               count={3}
               data-testid="vps-advanced-options"
             >
@@ -572,14 +578,14 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 >
                   <div>
                     <div className="flex items-center gap-1">
-                      <p className="text-xs font-semibold">2 GiB swap memory</p>
+                      <p className="text-xs font-semibold">{t('hosting.2GiBSwapMemory')}</p>
                       <HelpTip
-                        content="Adds disk swap space so small 1–2 GiB servers handle peak loads without crashing."
-                        ariaLabel="About swap memory"
+                        content={t('hosting.addsDiskSwapSpaceSoSmall')}
+                        ariaLabel={t('hosting.aboutSwapMemory')}
                       />
                     </div>
                     <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                      Recommended on 1–2 GiB VPS
+                      {t('hosting.recommendedOn12GiBVps')}
                     </p>
                   </div>
                   <Switch
@@ -587,7 +593,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     onCheckedChange={(checked) =>
                       setVpsConfig((prev) => ({ ...prev, installSwap: checked }))
                     }
-                    ariaLabel="Create 2 GiB swapfile"
+                    ariaLabel={t('hosting.create2GiBSwapfile')}
                     data-testid="vps-swap-switch"
                   />
                 </div>
@@ -600,9 +606,9 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   }}
                 >
                   <div>
-                    <p className="text-xs font-semibold">Valkey cache</p>
+                    <p className="text-xs font-semibold">{t('hosting.valkeyCache')}</p>
                     <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                      Optional for multi-server sync
+                      {t('hosting.optionalForMultiServerSync')}
                     </p>
                   </div>
                   <Switch
@@ -610,7 +616,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     onCheckedChange={(checked) =>
                       setVpsConfig((prev) => ({ ...prev, enableValkey: checked }))
                     }
-                    ariaLabel="Enable Valkey on VPS"
+                    ariaLabel={t('hosting.enableValkeyOnVps')}
                     data-testid="vps-valkey-switch"
                   />
                 </div>
@@ -623,9 +629,9 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   }}
                 >
                   <div>
-                    <p className="text-xs font-semibold">Remote AI access (MCP)</p>
+                    <p className="text-xs font-semibold">{t('hosting.remoteAiAccessMcp')}</p>
                     <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                      Connect external AI assistants
+                      {t('hosting.connectExternalAiAssistants')}
                     </p>
                   </div>
                   <Switch
@@ -633,7 +639,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     onCheckedChange={(checked) =>
                       setVpsConfig((prev) => ({ ...prev, enableMcp: checked }))
                     }
-                    ariaLabel="Enable MCP on VPS"
+                    ariaLabel={t('hosting.enableMcpOnVps')}
                     data-testid="vps-mcp-switch"
                   />
                 </div>
@@ -651,7 +657,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-paas-platform`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  PaaS Platform
+                  {t('hosting.paaSPlatform')}
                 </label>
                 <Select
                   id={`${idPrefix}-paas-platform`}
@@ -674,17 +680,17 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   }}
                   options={(Object.keys(PAAS_PLATFORM_META) as PaasPlatform[]).map((p) => ({
                     value: p,
-                    label: PAAS_PLATFORM_META[p].label,
+                    label: tSource(PAAS_PLATFORM_META[p].label),
                   }))}
                 />
                 <p className="mt-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  {PAAS_PLATFORM_META[paasConfig.platform].summary}
+                  {tSource(PAAS_PLATFORM_META[paasConfig.platform].summary)}
                 </p>
               </div>
 
               <div>
                 <label htmlFor={`${idPrefix}-paas-app`} className="mb-1 block text-xs font-medium">
-                  App / Service Name
+                  {t('hosting.appServiceName')}
                 </label>
                 <input
                   id={`${idPrefix}-paas-app`}
@@ -706,7 +712,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-paas-region`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Region
+                  {t('hosting.region')}
                 </label>
                 <input
                   id={`${idPrefix}-paas-region`}
@@ -714,7 +720,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   type="text"
                   value={paasConfig.region}
                   onChange={(e) => setPaasConfig((prev) => ({ ...prev, region: e.target.value }))}
-                  placeholder="iad / fra / oregon"
+                  placeholder={t('hosting.iadFraOregon')}
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
@@ -729,7 +735,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-paas-domain`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Custom domain
+                  {t('hosting.customDomain')}
                 </label>
                 <input
                   id={`${idPrefix}-paas-domain`}
@@ -751,7 +757,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-paas-storage`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Blob Storage Wiring
+                  {t('hosting.blobStorageWiring')}
                 </label>
                 <Select
                   id={`${idPrefix}-paas-storage`}
@@ -764,15 +770,15 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     }))
                   }
                   options={[
-                    { value: 'volume', label: 'Persistent Volume (/var/lib/yesson)' },
-                    { value: 's3', label: 'External S3 (Cloudflare R2 / Backblaze B2 / S3)' },
+                    { value: 'volume', label: t('hosting.persistentVolumeVarLibYesson') },
+                    { value: 's3', label: t('hosting.externalS3CloudflareR2BackblazeB2S3') },
                   ]}
                 />
               </div>
 
               <div>
                 <label htmlFor={`${idPrefix}-paas-ram`} className="mb-1 block text-xs font-medium">
-                  Container Memory
+                  {t('hosting.containerMemory')}
                 </label>
                 <Select
                   id={`${idPrefix}-paas-ram`}
@@ -785,9 +791,9 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     }))
                   }
                   options={[
-                    { value: '512', label: '512 MiB (Degraded PDF · Markdown/HTML/CSV OK)' },
-                    { value: '1024', label: '1 GiB (PDF Export Enabled)' },
-                    { value: '2048', label: '2 GiB (Recommended)' },
+                    { value: '512', label: t('hosting.512MiBDegradedPdfMarkdownHtml') },
+                    { value: '1024', label: t('hosting.1GiBPdfExportEnabled') },
+                    { value: '2048', label: t('hosting.2GiBRecommended') },
                   ]}
                 />
               </div>
@@ -799,7 +805,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-paas-vol-gb`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Persistent Volume Size (GB)
+                  {t('hosting.persistentVolumeSizeGb')}
                 </label>
                 <input
                   id={`${idPrefix}-paas-vol-gb`}
@@ -829,7 +835,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     htmlFor={`${idPrefix}-paas-s3-ep`}
                     className="mb-1 block text-xs font-medium"
                   >
-                    S3 Endpoint
+                    {t('hosting.s3Endpoint')}
                   </label>
                   <input
                     id={`${idPrefix}-paas-s3-ep`}
@@ -852,7 +858,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     htmlFor={`${idPrefix}-paas-s3-reg`}
                     className="mb-1 block text-xs font-medium"
                   >
-                    S3 Region
+                    {t('hosting.s3Region')}
                   </label>
                   <input
                     id={`${idPrefix}-paas-s3-reg`}
@@ -874,7 +880,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     htmlFor={`${idPrefix}-paas-s3-bkt`}
                     className="mb-1 block text-xs font-medium"
                   >
-                    S3 Bucket
+                    {t('hosting.s3Bucket')}
                   </label>
                   <input
                     id={`${idPrefix}-paas-s3-bkt`}
@@ -905,7 +911,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   htmlFor={`${idPrefix}-tunnel-provider`}
                   className="mb-1 block text-xs font-medium"
                 >
-                  Zero-Port-Forward Tunnel Provider
+                  {t('hosting.zeroPortForwardTunnelProvider')}
                 </label>
                 <Select
                   id={`${idPrefix}-tunnel-provider`}
@@ -931,7 +937,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   options={[
                     {
                       value: 'cloudflare_tunnel',
-                      label: 'Cloudflare Tunnel (Custom Domain HTTPS)',
+                      label: t('hosting.cloudflareTunnelCustomDomainHttps'),
                     },
                     {
                       value: 'tailscale_funnel',
@@ -944,7 +950,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               {tunnelConfig.provider === 'tailscale_funnel' ? (
                 <div className="md:col-span-2">
                   <label htmlFor={`${idPrefix}-ts-mode`} className="mb-1 block text-xs font-medium">
-                    Tailscale Exposure Scope
+                    {t('hosting.tailscaleExposureScope')}
                   </label>
                   <Select
                     id={`${idPrefix}-ts-mode`}
@@ -959,11 +965,11 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                     options={[
                       {
                         value: 'funnel_public',
-                        label: 'Tailscale Funnel (Public Internet HTTPS, Zero Port Forward)',
+                        label: t('hosting.tailscaleFunnelPublicInternetHttpsZero'),
                       },
                       {
                         value: 'serve_tailnet',
-                        label: 'Tailscale Serve (Private Tailnet Devices Only)',
+                        label: t('hosting.tailscaleServePrivateTailnetDevicesOnly'),
                       },
                     ]}
                   />
@@ -971,7 +977,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               ) : (
                 <div className="md:col-span-2">
                   <label htmlFor={`${idPrefix}-cf-name`} className="mb-1 block text-xs font-medium">
-                    Cloudflare Tunnel Name
+                    {t('hosting.cloudflareTunnelName')}
                   </label>
                   <input
                     id={`${idPrefix}-cf-name`}
@@ -997,8 +1003,8 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   className="mb-1 block text-xs font-medium"
                 >
                   {tunnelConfig.provider === 'tailscale_funnel'
-                    ? 'Tailscale MagicDNS hostname (*.ts.net)'
-                    : 'Public domain (Cloudflare DNS)'}
+                    ? t('hosting.tailscaleMagicDNSHostnameTsNet')
+                    : t('hosting.publicDomainCloudflareDns')}
                 </label>
                 <input
                   id={`${idPrefix}-tun-domain`}
@@ -1018,7 +1024,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               {tunnelConfig.provider === 'cloudflare_tunnel' && (
                 <div className="md:col-span-2">
                   <label htmlFor={`${idPrefix}-tun-uc`} className="mb-1 block text-xs font-medium">
-                    Isolated user-content origin
+                    {t('hosting.isolatedUserContentOrigin')}
                   </label>
                   <input
                     id={`${idPrefix}-tun-uc`}
@@ -1040,8 +1046,8 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
             </div>
 
             <AdvancedDisclosure
-              label="Advanced host security"
-              description="Restrict host administration to this computer"
+              label={t('hosting.advancedHostSecurity')}
+              description={t('hosting.restrictHostAdministrationToThisComputer')}
               data-testid="tunnel-advanced-options"
             >
               <div
@@ -1054,15 +1060,15 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 <div>
                   <div className="flex items-center gap-1.5">
                     <p className="text-xs font-semibold">
-                      Keep host administration restricted to this computer
+                      {t('hosting.keepHostAdministrationRestrictedToThis')}
                     </p>
                     <HelpTip
-                      content="Blocks host management routes over the public tunnel so server administration stays local."
-                      ariaLabel="About local-only host administration"
+                      content={t('hosting.blocksHostManagementRoutesOverThe')}
+                      ariaLabel={t('hosting.aboutLocalOnlyHostAdministration')}
                     />
                   </div>
                   <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Prevents host management actions from being reached through the public tunnel.
+                    {t('hosting.preventsHostManagementActionsFromBeing')}
                   </p>
                 </div>
                 <Switch
@@ -1070,7 +1076,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   onCheckedChange={(checked) =>
                     setTunnelConfig((prev) => ({ ...prev, lockHostAdminToLoopback: checked }))
                   }
-                  ariaLabel="Lock host admin to loopback"
+                  ariaLabel={t('hosting.lockHostAdminToLoopback')}
                   data-testid="tunnel-loopback-admin-switch"
                 />
               </div>
@@ -1115,7 +1121,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Tabs
             variant="segmented"
-            ariaLabel="Generated preset files"
+            ariaLabel={t('hosting.generatedPresetFiles')}
             value={activeFile.id}
             onValueChange={(val) =>
               setActiveFileIdByCategory((prev) => ({ ...prev, [category]: val }))
@@ -1135,7 +1141,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               onClick={() => void handleCopy(activeFile.content, activeFile.filename)}
             >
               <Copy size={13} className="mr-1.5" aria-hidden="true" />
-              Copy File
+              {t('hosting.copyFile')}
             </Button>
             <Button
               type="button"
@@ -1146,7 +1152,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               }
             >
               <Download size={13} className="mr-1.5" aria-hidden="true" />
-              Download {activeFile.filename}
+              {t('hosting.downloadFilename', { filename: activeFile.filename })}
             </Button>
             <Button
               type="button"
@@ -1155,7 +1161,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
               onClick={handleDownloadAll}
             >
               <Download size={13} className="mr-1.5" aria-hidden="true" />
-              Download All
+              {t('hosting.downloadAll')}
             </Button>
           </div>
         </div>
@@ -1163,7 +1169,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
         <pre
           data-testid="cloud-generated-file-preview"
           tabIndex={0}
-          aria-label="Generated configuration file preview"
+          aria-label={t('hosting.generatedConfigurationFilePreview')}
           className="max-h-96 overflow-auto rounded-md border p-3 text-[11.5px] font-mono leading-relaxed"
           style={{
             backgroundColor: 'var(--yesson-bg)',
@@ -1190,7 +1196,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
                   <Terminal size={12} aria-hidden="true" />
-                  VPS bootstrap command (run after copying bootstrap.sh to your VPS)
+                  {t('hosting.vpsBootstrapCommandRunAfterCopying')}
                 </span>
                 <code
                   data-testid="vps-one-command-bootstrap"
@@ -1203,11 +1209,11 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 type="button"
                 variant="secondary"
                 onClick={() =>
-                  void handleCopy(vpsPreset.oneCommandBootstrap, '1-command VPS bootstrap')
+                  void handleCopy(vpsPreset.oneCommandBootstrap, t('hosting.1CommandVpsBootstrap'))
                 }
               >
                 <Copy size={12} className="mr-1.5" aria-hidden="true" />
-                Copy
+                {t('common.copy')}
               </Button>
             </div>
 
@@ -1218,9 +1224,7 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
                 borderColor: 'var(--yesson-border)',
               }}
             >
-              <p className="font-semibold">
-                Required DNS Records (point to your VPS IP before running)
-              </p>
+              <p className="font-semibold">{t('hosting.requiredDnsRecordsPointToYour')}</p>
               <ul
                 className="space-y-1 font-mono text-[11.5px]"
                 style={{ color: 'var(--yesson-text-muted)' }}
@@ -1246,8 +1250,9 @@ export function CloudPresetsPanel({ onNotify }: CloudPresetsPanelProps) {
           >
             <p className="flex items-center gap-1.5 font-semibold">
               <CheckCircle2 size={14} aria-hidden="true" />
-              Deployment Checklist (
-              {category === 'paas' ? paasPreset.platformLabel : tunnelPreset.providerLabel})
+              {t('hosting.deploymentChecklistValue', {
+                value: category === 'paas' ? paasPreset.platformLabel : tunnelPreset.providerLabel,
+              })}
             </p>
             <ol
               className="list-decimal space-y-1 pl-4 text-[11.5px]"

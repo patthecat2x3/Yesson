@@ -58,6 +58,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { Translate } from '../lib/i18n/types';
 
 interface SlashMenuPopoverProps {
   editor: Editor;
@@ -78,6 +80,33 @@ const CATEGORY_ORDER: readonly SlashCommandCategory[] = [
   'Advanced blocks',
   'Colors',
 ];
+
+function findSlashColor(item: SlashCommandItem) {
+  return NOTION_COLOR_PALETTE.find(
+    (c) => c.hue === item.colorHue || c.backgroundKey === item.backgroundColor,
+  );
+}
+
+/** Localized label and description for a command defined in the editor package. */
+export function getSlashItemText(
+  item: SlashCommandItem,
+  t: Translate,
+  tSource: (source: string) => string,
+): { label: string; description: string } {
+  const color = item.category === 'Colors' ? findSlashColor(item) : undefined;
+  if (!color) return { label: tSource(item.label), description: tSource(item.description) };
+  const name = tSource(color.label);
+  const lowerName = name.toLowerCase();
+  return item.backgroundColor
+    ? {
+        label: t('editor.labelBackground', { label: name }),
+        description: t('editor.highlightBlockWithLabelBackground', { label: lowerName }),
+      }
+    : {
+        label: t('editor.labelText', { label: name }),
+        description: t('editor.setBlockTextColorToLabel', { label: lowerName }),
+      };
+}
 
 export function getSlashCategoryGroups(
   items: readonly SlashCommandItem[],
@@ -257,7 +286,12 @@ function renderCommandIcon(item: SlashCommandItem, theme: 'light' | 'dark') {
   }
 }
 
-function renderPreviewSchematic(item: SlashCommandItem, theme: 'light' | 'dark') {
+function renderPreviewSchematic(
+  item: SlashCommandItem,
+  theme: 'light' | 'dark',
+  t: Translate,
+  tSource: (source: string) => string,
+) {
   if (item.category === 'Colors') {
     const entry = NOTION_COLOR_PALETTE.find(
       (c) => c.hue === item.colorHue || c.backgroundKey === item.backgroundColor,
@@ -330,8 +364,10 @@ function renderPreviewSchematic(item: SlashCommandItem, theme: 'light' | 'dark')
         }}
       >
         <div className={sizeCls}>
-          {item.id.startsWith('toggle_') ? '▸ ' : ''}
-          Heading {level}
+          {t('editor.valueHeadingLevel', {
+            value: item.id.startsWith('toggle_') ? '▸ ' : '',
+            level,
+          })}
         </div>
         <div className="h-1.5 w-4/5 rounded bg-current opacity-15" />
       </div>
@@ -352,7 +388,9 @@ function renderPreviewSchematic(item: SlashCommandItem, theme: 'light' | 'dark')
       >
         {renderCommandIcon(item, theme)}
       </div>
-      <div className="text-[11px] font-medium opacity-80">{item.label}</div>
+      <div className="text-[11px] font-medium opacity-80">
+        {getSlashItemText(item, t, tSource).label}
+      </div>
     </div>
   );
 }
@@ -372,6 +410,7 @@ export function SlashMenuPopover({
   onSelectIndex,
   onExecuteCommand,
 }: SlashMenuPopoverProps) {
+  const { t, tSource } = useI18n();
   const portalId = useId();
   const listRef = useRef<HTMLDivElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
@@ -463,7 +502,7 @@ export function SlashMenuPopover({
         ref={listRef}
         data-testid="slash-menu-popover"
         role="listbox"
-        aria-label="Insert block"
+        aria-label={t('editor.insertBlock2')}
         className="yesson-animate-popover-in fixed z-[var(--yesson-z-popover,65)] flex flex-col overflow-y-auto rounded-[10px] border text-xs outline-none"
         style={{
           top: menuPos.top,
@@ -483,7 +522,7 @@ export function SlashMenuPopover({
               className="px-3 py-6 text-center text-xs"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              No results
+              {t('editor.noResults')}
             </div>
           ) : (
             grouped.map((group, groupIdx) => (
@@ -497,7 +536,7 @@ export function SlashMenuPopover({
                   className="px-2 py-1 text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  {group.category}
+                  {tSource(group.category)}
                 </div>
                 {group.items.map((item: SlashCommandItem) => {
                   const itemIndex = runningIndex;
@@ -523,7 +562,9 @@ export function SlashMenuPopover({
                       }}
                     >
                       {renderCommandIcon(item, theme)}
-                      <span className="min-w-0 flex-1 truncate font-normal">{item.label}</span>
+                      <span className="min-w-0 flex-1 truncate font-normal">
+                        {getSlashItemText(item, t, tSource).label}
+                      </span>
                       {item.shortcutHint && (
                         <span
                           className="shrink-0 font-mono text-[11px]"
@@ -555,7 +596,7 @@ export function SlashMenuPopover({
             className="hover:underline cursor-pointer"
             onClick={() => editor.commands.dismissSlashMenu()}
           >
-            Close menu
+            {t('editor.closeMenu')}
           </button>
           <kbd
             className="rounded px-1.5 py-0.5 font-mono text-[10px]"
@@ -582,13 +623,15 @@ export function SlashMenuPopover({
             boxShadow: 'var(--yesson-shadow-popover)',
           }}
         >
-          {renderPreviewSchematic(activeItem, theme)}
-          <div className="mt-2 font-medium text-[12px] leading-snug">{activeItem.label}</div>
+          {renderPreviewSchematic(activeItem, theme, t, tSource)}
+          <div className="mt-2 font-medium text-[12px] leading-snug">
+            {getSlashItemText(activeItem, t, tSource).label}
+          </div>
           <div
             className="mt-0.5 text-[11px] leading-relaxed"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            {activeItem.description}
+            {getSlashItemText(activeItem, t, tSource).description}
           </div>
         </div>
       )}

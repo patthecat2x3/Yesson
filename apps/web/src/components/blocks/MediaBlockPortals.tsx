@@ -41,6 +41,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { uploadWorkspaceMedia, useResolvedMediaUrl } from '../../lib/local-blob-store';
 import { findBlockPosById, useBlockPortalHosts } from './useBlockPortals';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../lib/i18n/types';
 
 export interface UnfurlResult {
   url: string;
@@ -74,19 +76,19 @@ type MediaKind =
 
 const MEDIA_PLACEHOLDER_META: Record<
   MediaKind,
-  { label: string; supportsUpload: boolean; accept: string }
+  { label: MessageKey; supportsUpload: boolean; accept: string }
 > = {
-  imageBlock: { label: 'Add an image', supportsUpload: true, accept: 'image/*' },
-  videoBlock: { label: 'Add a video', supportsUpload: true, accept: 'video/*' },
-  audioBlock: { label: 'Add audio', supportsUpload: true, accept: 'audio/*' },
-  fileBlock: { label: 'Upload or embed a file', supportsUpload: true, accept: '*/*' },
+  imageBlock: { label: 'editor.addAnImage', supportsUpload: true, accept: 'image/*' },
+  videoBlock: { label: 'editor.addAVideo', supportsUpload: true, accept: 'video/*' },
+  audioBlock: { label: 'editor.addAudio', supportsUpload: true, accept: 'audio/*' },
+  fileBlock: { label: 'editor.uploadOrEmbedAFile', supportsUpload: true, accept: '*/*' },
   pdfBlock: {
-    label: 'Embed or upload a PDF',
+    label: 'editor.embedOrUploadAPdf',
     supportsUpload: true,
     accept: 'application/pdf,.pdf',
   },
-  bookmarkBlock: { label: 'Create a web bookmark', supportsUpload: false, accept: '' },
-  embedBlock: { label: 'Embed a link', supportsUpload: false, accept: '' },
+  bookmarkBlock: { label: 'editor.createAWebBookmark', supportsUpload: false, accept: '' },
+  embedBlock: { label: 'editor.embedALink', supportsUpload: false, accept: '' },
 };
 
 function MediaPlaceholderIcon({ kind }: { kind: MediaKind }) {
@@ -132,6 +134,7 @@ function SingleMediaBlockView({
   onToast,
   onOpenLightbox,
 }: SingleMediaBlockViewProps) {
+  const { t } = useI18n();
   const [sourcePopoverOpen, setSourcePopoverOpen] = useState(false);
   const [sourceTab, setSourceTab] = useState<'upload' | 'embed'>(
     MEDIA_PLACEHOLDER_META[kind].supportsUpload ? 'upload' : 'embed',
@@ -219,9 +222,9 @@ function SingleMediaBlockView({
         editor.commands.updatePdfBlock(pos, { src: url, assetId, filename });
       }
       setSourcePopoverOpen(false);
-      onToast?.(`Uploaded ${filename}`);
+      onToast?.(t('editor.uploadedFilename', { filename }));
     } catch {
-      onToast?.('Upload failed');
+      onToast?.(t('editor.uploadFailed'));
     } finally {
       setIsBusy(false);
     }
@@ -230,7 +233,7 @@ function SingleMediaBlockView({
   const applyEmbedUrl = async () => {
     const clean = sanitizeMediaUrl(urlDraft);
     if (!clean) {
-      onToast?.('Enter a valid http(s) URL');
+      onToast?.(t('editor.enterAValidHttpSUrl'));
       return;
     }
     const pos = getLatestPos();
@@ -245,7 +248,7 @@ function SingleMediaBlockView({
       } else if (kind === 'audioBlock') {
         editor.commands.updateAudioBlock(pos, { src: clean, assetId: null, provider: 'embed' });
       } else if (kind === 'fileBlock') {
-        const name = clean.split('/').pop()?.split('?')[0] || 'Linked file';
+        const name = clean.split('/').pop()?.split('?')[0] || t('editor.linkedFile');
         editor.commands.updateFileBlock(pos, { src: clean, assetId: null, filename: name });
       } else if (kind === 'pdfBlock') {
         const name = clean.split('/').pop()?.split('?')[0] || 'Document.pdf';
@@ -266,7 +269,7 @@ function SingleMediaBlockView({
           url: clean,
           embedUrl: resolved?.embedUrl ?? clean,
           provider: resolved?.provider ?? 'generic',
-          title: resolved?.title ?? 'Embedded content',
+          title: resolved?.title ?? t('editor.embeddedContent'),
           height: resolved?.height ?? 420,
         });
       }
@@ -423,7 +426,7 @@ function SingleMediaBlockView({
             className="rounded-full px-3 py-1 text-xs font-medium shadow-sm"
             style={{ backgroundColor: 'var(--yesson-accent-bg)', color: 'var(--yesson-accent-fg)' }}
           >
-            {hasSource ? 'Drop to replace' : 'Drop to upload'}
+            {hasSource ? t('editor.dropToReplace') : t('editor.dropToUpload')}
           </span>
         </div>
       )}
@@ -447,9 +450,9 @@ function SingleMediaBlockView({
             }}
           >
             <MediaPlaceholderIcon kind={kind} />
-            <span>{isBusy ? 'Uploading…' : meta.label}</span>
+            <span>{isBusy ? t('databases.uploading') : t(meta.label)}</span>
             {meta.supportsUpload && !isBusy && (
-              <span className="ml-auto text-xs opacity-65">Click or drop a file</span>
+              <span className="ml-auto text-xs opacity-65">{t('editor.clickOrDropAFile')}</span>
             )}
           </button>
         ) : (
@@ -466,7 +469,7 @@ function SingleMediaBlockView({
                 color: 'var(--yesson-text)',
               }}
             >
-              <Tooltip content="Caption" side="top">
+              <Tooltip content={t('editor.caption')} side="top">
                 <button
                   type="button"
                   data-testid={`media-caption-btn-${kind}`}
@@ -474,7 +477,7 @@ function SingleMediaBlockView({
                   className="inline-flex h-6 items-center gap-1 rounded-[4px] px-1.5 text-[11px] yesson-hover cursor-pointer"
                 >
                   <Type className="h-3 w-3" />
-                  <span>Caption</span>
+                  <span>{t('editor.caption')}</span>
                 </button>
               </Tooltip>
 
@@ -484,10 +487,10 @@ function SingleMediaBlockView({
                     const Icon =
                       al === 'left' ? AlignLeft : al === 'right' ? AlignRight : AlignCenter;
                     return (
-                      <Tooltip key={al} content={`Align ${al}`} side="top">
+                      <Tooltip key={al} content={t('editor.alignAl', { al })} side="top">
                         <button
                           type="button"
-                          aria-label={`Align ${al}`}
+                          aria-label={t('editor.alignAl', { al })}
                           onClick={() => {
                             const pos = getLatestPos();
                             if (pos !== null)
@@ -508,10 +511,10 @@ function SingleMediaBlockView({
                       </Tooltip>
                     );
                   })}
-                  <Tooltip content="Full screen" side="top">
+                  <Tooltip content={t('editor.fullScreen')} side="top">
                     <button
                       type="button"
-                      aria-label="Full screen"
+                      aria-label={t('editor.fullScreen')}
                       data-testid="media-fullscreen-btn"
                       onClick={() => onOpenLightbox(effectiveSrc, caption)}
                       className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
@@ -527,7 +530,7 @@ function SingleMediaBlockView({
                 target="_blank"
                 rel="noopener noreferrer"
                 download={kind === 'imageBlock' || kind === 'fileBlock' ? true : undefined}
-                title="Download / Open original"
+                title={t('editor.downloadOpenOriginal')}
                 className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover"
                 style={{ color: 'inherit' }}
               >
@@ -538,10 +541,10 @@ function SingleMediaBlockView({
                 )}
               </a>
 
-              <Tooltip content="Replace" side="top">
+              <Tooltip content={t('editor.replace')} side="top">
                 <button
                   type="button"
-                  aria-label="Replace"
+                  aria-label={t('editor.replace')}
                   data-testid={`media-replace-btn-${kind}`}
                   onClick={() => {
                     setUrlDraft(primarySrc);
@@ -554,11 +557,11 @@ function SingleMediaBlockView({
                 </button>
               </Tooltip>
 
-              <Tooltip content="More options" side="top">
+              <Tooltip content={t('editor.moreOptions')} side="top">
                 <button
                   ref={moreBtnRef}
                   type="button"
-                  aria-label="More options"
+                  aria-label={t('editor.moreOptions')}
                   onClick={() => setMoreOpen((v) => !v)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
                 >
@@ -572,7 +575,7 @@ function SingleMediaBlockView({
                 anchorRef={moreBtnRef}
                 side="bottom"
                 align="end"
-                ariaLabel="Media block options"
+                ariaLabel={t('editor.mediaBlockOptions')}
               >
                 <DropdownMenuItem
                   icon={<RefreshCw className="h-3.5 w-3.5" />}
@@ -582,7 +585,7 @@ function SingleMediaBlockView({
                     setMoreOpen(false);
                   }}
                 >
-                  Replace
+                  {t('editor.replace')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   icon={<Type className="h-3.5 w-3.5" />}
@@ -591,7 +594,7 @@ function SingleMediaBlockView({
                     setMoreOpen(false);
                   }}
                 >
-                  Edit caption
+                  {t('editor.editCaption')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -602,7 +605,7 @@ function SingleMediaBlockView({
                     setMoreOpen(false);
                   }}
                 >
-                  Delete
+                  {t('databases.delete')}
                 </DropdownMenuItem>
               </DropdownMenu>
             </div>
@@ -620,13 +623,13 @@ function SingleMediaBlockView({
                 <div
                   data-testid="image-resize-handle-left"
                   onPointerDown={(e) => startWidthResize('left', e)}
-                  title="Drag to resize"
+                  title={t('editor.dragToResize')}
                   className="yesson-media-resize-pill yesson-media-resize-left"
                 />
                 <div
                   data-testid="image-resize-handle-right"
                   onPointerDown={(e) => startWidthResize('right', e)}
-                  title="Drag to resize"
+                  title={t('editor.dragToResize')}
                   className="yesson-media-resize-pill yesson-media-resize-right"
                 />
               </div>
@@ -673,7 +676,7 @@ function SingleMediaBlockView({
               <div className="yesson-file-card w-full">
                 <Paperclip className="h-4 w-4 shrink-0 opacity-65" />
                 <span className="yesson-file-name">
-                  {String(attrs['filename'] ?? 'Untitled file')}
+                  {String(attrs['filename'] ?? t('editor.untitledFile'))}
                 </span>
                 <span className="yesson-file-size">
                   {formatByteSize(Number(attrs['byteSize'] ?? 0))}
@@ -685,7 +688,7 @@ function SingleMediaBlockView({
                   rel="noopener noreferrer"
                   className="yesson-file-download"
                 >
-                  Download
+                  {t('editor.download')}
                 </a>
               </div>
             )}
@@ -709,7 +712,7 @@ function SingleMediaBlockView({
                           rel="noopener noreferrer"
                           className="yesson-pdf-open-link"
                         >
-                          Open original ↗
+                          {t('editor.openOriginal')}
                         </a>
                       )}
                     </div>
@@ -729,7 +732,7 @@ function SingleMediaBlockView({
                         className="flex items-center justify-center p-6 text-xs"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        Blocked unsupported PDF URL.
+                        {t('editor.blockedUnsupportedPdfUrl')}
                       </div>
                     )}
                     <div
@@ -805,7 +808,7 @@ function SingleMediaBlockView({
               >
                 <iframe
                   src={sanitizeMediaUrl(String(attrs['embedUrl'] || primarySrc))}
-                  title={String(attrs['title'] || 'Embedded content')}
+                  title={String(attrs['title'] || t('editor.embeddedContent'))}
                   sandbox={EMBED_IFRAME_SANDBOX}
                   referrerPolicy="no-referrer"
                   loading="lazy"
@@ -839,7 +842,7 @@ function SingleMediaBlockView({
                     setEditingCaption(false);
                   }
                 }}
-                placeholder="Write a caption..."
+                placeholder={t('editor.writeACaption')}
                 data-testid={`media-caption-input-${kind}`}
                 className="mt-1.5 w-full bg-transparent text-xs outline-none"
                 style={{ color: 'var(--yesson-text-muted)' }}
@@ -858,7 +861,7 @@ function SingleMediaBlockView({
         align="start"
         sideOffset={6}
         data-testid={`media-source-popover-${kind}`}
-        ariaLabel={meta.label}
+        ariaLabel={t(meta.label)}
         className="w-[360px] max-w-[92vw] p-3"
       >
         <div
@@ -881,7 +884,7 @@ function SingleMediaBlockView({
               }
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>Upload</span>
+              <span>{t('databases.upload')}</span>
             </button>
           )}
           <button
@@ -896,7 +899,7 @@ function SingleMediaBlockView({
             }
           >
             <Link2 className="h-3.5 w-3.5" />
-            <span>Embed link</span>
+            <span>{t('databases.embedLink')}</span>
           </button>
         </div>
 
@@ -920,7 +923,7 @@ function SingleMediaBlockView({
                 color: 'var(--yesson-text)',
               }}
             >
-              {isBusy ? 'Uploading...' : 'Choose file to upload'}
+              {isBusy ? t('editor.uploading') : t('editor.chooseFileToUpload')}
             </button>
           </div>
         ) : (
@@ -938,7 +941,7 @@ function SingleMediaBlockView({
               value={urlDraft}
               onChange={(e) => setUrlDraft(e.target.value)}
               data-testid="media-embed-url-input"
-              placeholder="Paste the link..."
+              placeholder={t('editor.pasteTheLink')}
               className="w-full rounded-[6px] border px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
@@ -956,7 +959,7 @@ function SingleMediaBlockView({
                 color: 'var(--yesson-accent-fg)',
               }}
             >
-              {isBusy ? 'Loading...' : 'Embed link'}
+              {isBusy ? t('editor.loading') : t('databases.embedLink')}
             </button>
           </form>
         )}
@@ -973,6 +976,7 @@ export function MediaBlockPortals({
   onUnfurlUrl,
   onToast,
 }: MediaBlockPortalsProps) {
+  const { t } = useI18n();
   const { hosts } = useBlockPortalHosts(
     editor,
     'data-media-portal-id',
@@ -1006,7 +1010,7 @@ export function MediaBlockPortals({
         onOpenChange={(open) => {
           if (!open) setLightbox(null);
         }}
-        title="Image preview"
+        title={t('editor.imagePreview')}
         data-testid="image-lightbox-modal"
         className="max-w-4xl bg-transparent border-0 shadow-none"
       >
@@ -1020,7 +1024,7 @@ export function MediaBlockPortals({
                 backgroundColor: 'rgba(0, 0, 0, 0.6)',
                 color: 'var(--yesson-accent-fg)',
               }}
-              aria-label="Close lightbox"
+              aria-label={t('editor.closeLightbox')}
             >
               <X className="h-4 w-4" />
             </button>

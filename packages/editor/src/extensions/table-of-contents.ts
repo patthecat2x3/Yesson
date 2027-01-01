@@ -2,6 +2,7 @@ import { mergeAttributes, Node } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { createUuidV7 } from '@yesson/contracts';
 import { getToggleSummaryText } from './toggle.js';
+import { editorText } from './localization.js';
 
 export interface TocHeadingEntry {
   blockId: string;
@@ -78,7 +79,7 @@ export const TableOfContentsNode = Node.create({
     return ({ editor, node }) => {
       const dom = document.createElement('nav');
       dom.setAttribute('data-type', 'table-of-contents');
-      dom.setAttribute('aria-label', 'Table of contents');
+      dom.setAttribute('aria-label', editorText('Table of contents'));
       dom.className = 'yesson-toc';
 
       let currentNode = node;
@@ -116,7 +117,7 @@ export const TableOfContentsNode = Node.create({
         if (headings.length === 0) {
           const empty = document.createElement('div');
           empty.className = 'yesson-toc-empty';
-          empty.textContent = 'Add headings to create a table of contents.';
+          empty.textContent = editorText('Add headings to create a table of contents.');
           dom.appendChild(empty);
           return;
         }

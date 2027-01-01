@@ -110,13 +110,13 @@ export function SuggestionsMargin({
   return (
     <aside
       data-testid="suggestions-margin"
-      aria-label="Suggested edits"
+      aria-label={t('editor.suggestedEdits')}
       className="relative w-64 shrink-0 pl-4"
       style={hasAlignedCoords ? { minHeight } : undefined}
     >
       <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide opacity-65">
         <FileDiff size={13} />
-        <span>Suggestions ({suggestions.length})</span>
+        <span>{t('editor.suggestionsCount', { count: suggestions.length })}</span>
       </div>
 
       <div className={hasAlignedCoords ? 'relative' : 'space-y-2.5'}>
@@ -189,7 +189,7 @@ export function SuggestionsMargin({
                     }}
                   >
                     <Check size={12} />
-                    Accept
+                    {t('editor.accept')}
                   </button>
                   <button
                     type="button"
@@ -203,7 +203,7 @@ export function SuggestionsMargin({
                     }}
                   >
                     <X size={12} />
-                    Reject
+                    {t('editor.reject')}
                   </button>
                 </div>
               ) : (
@@ -211,7 +211,7 @@ export function SuggestionsMargin({
                   data-testid={`suggestion-readonly-note-${s.id}`}
                   className="text-[10px] opacity-60 italic"
                 >
-                  Requires edit access to accept or reject
+                  {t('editor.requiresEditAccessToAcceptOr')}
                 </p>
               )}
             </div>

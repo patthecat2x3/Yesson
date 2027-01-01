@@ -31,6 +31,8 @@ import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState
 import { createPortal } from 'react-dom';
 import { saveLastUsedColor } from '../lib/shortcuts';
 import { loadRecentColors, pushRecentColor } from './SelectionToolbar';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey, Translate } from '../lib/i18n/types';
 
 export interface WorkspacePageSummary {
   id: string;
@@ -58,72 +60,72 @@ interface BlockActionMenuProps {
 
 type SubmenuKind = 'none' | 'turnInto' | 'moveTo' | 'color';
 
-export const BLOCK_TURN_INTO_OPTIONS: ReadonlyArray<{ id: TurnIntoTarget; label: string }> = [
-  { id: 'paragraph', label: 'Text' },
-  { id: 'heading_1', label: 'Heading 1' },
-  { id: 'heading_2', label: 'Heading 2' },
-  { id: 'heading_3', label: 'Heading 3' },
-  { id: 'heading_4', label: 'Heading 4' },
-  { id: 'toggle_heading_1', label: 'Toggle heading 1' },
-  { id: 'toggle_heading_2', label: 'Toggle heading 2' },
-  { id: 'toggle_heading_3', label: 'Toggle heading 3' },
-  { id: 'todo', label: 'To-do list' },
-  { id: 'bullet_list', label: 'Bulleted list' },
-  { id: 'ordered_list', label: 'Numbered list' },
-  { id: 'toggle', label: 'Toggle list' },
-  { id: 'quote', label: 'Quote' },
-  { id: 'quote_large', label: 'Large quote' },
-  { id: 'callout', label: 'Callout' },
-  { id: 'code_block', label: 'Code' },
-  { id: 'synced_block', label: 'Synced block' },
+export const BLOCK_TURN_INTO_OPTIONS: ReadonlyArray<{ id: TurnIntoTarget; label: MessageKey }> = [
+  { id: 'paragraph', label: 'databases.propertyType.text' },
+  { id: 'heading_1', label: 'editor.heading1' },
+  { id: 'heading_2', label: 'editor.heading2' },
+  { id: 'heading_3', label: 'editor.heading3' },
+  { id: 'heading_4', label: 'editor.heading4' },
+  { id: 'toggle_heading_1', label: 'editor.toggleHeading1' },
+  { id: 'toggle_heading_2', label: 'editor.toggleHeading2' },
+  { id: 'toggle_heading_3', label: 'editor.toggleHeading3' },
+  { id: 'todo', label: 'editor.toDoList' },
+  { id: 'bullet_list', label: 'editor.bulletedList' },
+  { id: 'ordered_list', label: 'editor.numberedList' },
+  { id: 'toggle', label: 'editor.toggleList' },
+  { id: 'quote', label: 'editor.quote' },
+  { id: 'quote_large', label: 'editor.largeQuote' },
+  { id: 'callout', label: 'common.callout' },
+  { id: 'code_block', label: 'editor.code' },
+  { id: 'synced_block', label: 'editor.syncedBlock' },
 ];
 
-function getBlockTypeLabel(editor: Editor, blockIds: readonly string[]): string {
-  if (blockIds.length > 1) return `${blockIds.length} blocks selected`;
+function getBlockTypeLabel(editor: Editor, blockIds: readonly string[], t: Translate): string {
+  if (blockIds.length > 1) return t('editor.countBlocksSelected', { count: blockIds.length });
   const firstId = blockIds[0];
-  if (!firstId) return 'Block';
+  if (!firstId) return t('comments.block');
   const loc = findBlockById(editor.state, firstId);
-  if (!loc) return 'Block';
+  if (!loc) return t('comments.block');
   switch (loc.node.type.name) {
     case 'paragraph':
-      return 'Text';
+      return t('databases.propertyType.text');
     case 'heading':
-      return `Heading ${String(loc.node.attrs['level'] ?? 1)}`;
+      return t('editor.headingValue', { value: String(loc.node.attrs['level'] ?? 1) });
     case 'toggleHeading':
-      return `Toggle heading ${String(loc.node.attrs['level'] ?? 1)}`;
+      return t('editor.toggleHeadingValue', { value: String(loc.node.attrs['level'] ?? 1) });
     case 'taskList':
     case 'taskItem':
-      return 'To-do list';
+      return t('editor.toDoList');
     case 'bulletList':
-      return 'Bulleted list';
+      return t('editor.bulletedList');
     case 'orderedList':
-      return 'Numbered list';
+      return t('editor.numberedList');
     case 'toggle':
-      return 'Toggle list';
+      return t('editor.toggleList');
     case 'blockquote':
-      return 'Quote';
+      return t('editor.quote');
     case 'callout':
-      return 'Callout';
+      return t('common.callout');
     case 'codeBlock':
-      return 'Code';
+      return t('editor.code');
     case 'horizontalRule':
-      return 'Divider';
+      return t('editor.divider');
     case 'childPage':
-      return 'Page';
+      return t('comments.page');
     case 'linkToPage':
-      return 'Link to page';
+      return t('editor.linkToPage');
     case 'simpleTable':
-      return 'Table';
+      return t('databases.table');
     case 'columnList':
-      return 'Columns';
+      return t('editor.columns');
     case 'syncedBlock':
-      return 'Synced block';
+      return t('editor.syncedBlock');
     case 'inlineDatabase':
-      return 'Database';
+      return t('common.database');
     case 'buttonBlock':
-      return 'Button';
+      return t('databases.propertyType.button');
     default:
-      return 'Block';
+      return t('comments.block');
   }
 }
 
@@ -213,7 +215,7 @@ export function BlockActionMenu({
   theme,
   pages,
   currentPageId,
-  lastEditedLabel = 'Edited just now',
+  lastEditedLabel,
   canComment = true,
   suggestingMode = false,
   onClose,
@@ -223,6 +225,7 @@ export function BlockActionMenu({
   onCommentBlock,
   onToggleSuggestingMode,
 }: BlockActionMenuProps) {
+  const { t, tSource } = useI18n();
   const [submenu, setSubmenu] = useState<SubmenuKind>('none');
   const [searchQuery, setSearchQuery] = useState('');
   const [moveSearch, setMoveSearch] = useState('');
@@ -243,15 +246,18 @@ export function BlockActionMenu({
     return () => window.cancelAnimationFrame(raf);
   }, [primaryBlockId]);
 
-  const blockTypeLabel = useMemo(() => getBlockTypeLabel(editor, blockIds), [editor, blockIds]);
+  const blockTypeLabel = useMemo(
+    () => getBlockTypeLabel(editor, blockIds, t),
+    [editor, blockIds, t],
+  );
   const counts = useMemo(() => computeSelectedBlockCounts(editor, blockIds), [editor, blockIds]);
 
   const otherPages = useMemo(() => {
     const base = pages.filter((p) => p.id !== currentPageId);
     const q = moveSearch.trim().toLowerCase();
     if (!q) return base;
-    return base.filter((p) => (p.title || 'Untitled').toLowerCase().includes(q));
-  }, [currentPageId, moveSearch, pages]);
+    return base.filter((p) => (p.title || t('common.untitled')).toLowerCase().includes(q));
+  }, [currentPageId, moveSearch, pages, t]);
 
   const normSearch = searchQuery.trim().toLowerCase();
   const matchesAction = (label: string, extra = '') =>
@@ -260,9 +266,9 @@ export function BlockActionMenu({
   const filteredTurnInto = useMemo(
     () =>
       BLOCK_TURN_INTO_OPTIONS.filter(
-        (opt) => !normSearch || opt.label.toLowerCase().includes(normSearch),
+        (opt) => !normSearch || t(opt.label).toLowerCase().includes(normSearch),
       ),
-    [normSearch],
+    [normSearch, t],
   );
 
   if (!primaryBlockId) return null;
@@ -317,7 +323,7 @@ export function BlockActionMenu({
         sideOffset={4}
         data-testid="block-action-menu"
         role="menu"
-        ariaLabel="Block actions"
+        ariaLabel={t('editor.blockActions')}
         className="w-[260px] p-0 overflow-hidden"
       >
         <div
@@ -347,7 +353,7 @@ export function BlockActionMenu({
                   setSearchQuery(e.target.value);
                   if (e.target.value.trim()) setSubmenu('none');
                 }}
-                placeholder="Search actions..."
+                placeholder={t('pageMenu.searchActions')}
                 className="min-w-0 flex-1 bg-transparent text-xs outline-none"
                 style={{ color: 'var(--yesson-text)' }}
               />
@@ -365,7 +371,10 @@ export function BlockActionMenu({
 
           {/* Actions List */}
           <div className="max-h-72 overflow-y-auto px-1.5 pb-1.5 space-y-0.5">
-            {matchesAction('Turn into', 'convert transform heading list toggle callout quote') && (
+            {matchesAction(
+              t('editor.turnInto'),
+              'convert transform heading list toggle callout quote',
+            ) && (
               <button
                 type="button"
                 data-testid="block-action-turn-into"
@@ -382,13 +391,13 @@ export function BlockActionMenu({
               >
                 <span className="flex items-center gap-2">
                   <RefreshCw size={14} className="opacity-70" />
-                  <span>Turn into</span>
+                  <span>{t('editor.turnInto')}</span>
                 </span>
                 <ChevronRight size={13} className="opacity-55" />
               </button>
             )}
 
-            {!isMulti && matchesAction('Turn into page', 'subpage convert') && (
+            {!isMulti && matchesAction(t('editor.turnIntoPage'), 'subpage convert') && (
               <button
                 type="button"
                 data-testid="block-action-turn-into-page"
@@ -401,12 +410,12 @@ export function BlockActionMenu({
               >
                 <span className="flex items-center gap-2">
                   <FilePlus size={14} className="opacity-70" />
-                  <span>Turn into page</span>
+                  <span>{t('editor.turnIntoPage')}</span>
                 </span>
               </button>
             )}
 
-            {matchesAction('Color', 'text background highlight tint') && (
+            {matchesAction(t('editor.color'), 'text background highlight tint') && (
               <button
                 type="button"
                 data-testid="block-action-color"
@@ -421,13 +430,13 @@ export function BlockActionMenu({
               >
                 <span className="flex items-center gap-2">
                   <Palette size={14} className="opacity-70" />
-                  <span>Color</span>
+                  <span>{t('editor.color')}</span>
                 </span>
                 <ChevronRight size={13} className="opacity-55" />
               </button>
             )}
 
-            {matchesAction('Move to', 'transfer page') && (
+            {matchesAction(t('common.moveTo'), 'transfer page') && (
               <button
                 type="button"
                 data-testid="block-action-move-to"
@@ -442,7 +451,7 @@ export function BlockActionMenu({
               >
                 <span className="flex items-center gap-2">
                   <ArrowRight size={14} className="opacity-70" />
-                  <span>Move to</span>
+                  <span>{t('common.moveTo')}</span>
                 </span>
                 <ChevronRight size={13} className="opacity-55" />
               </button>
@@ -450,7 +459,7 @@ export function BlockActionMenu({
 
             <div className="my-1 border-t" style={{ borderColor: 'var(--yesson-border-subtle)' }} />
 
-            {canComment && onCommentBlock && matchesAction('Comment', 'discuss') && (
+            {canComment && onCommentBlock && matchesAction(t('comments.comment'), 'discuss') && (
               <button
                 type="button"
                 data-testid="block-action-comment"
@@ -463,7 +472,7 @@ export function BlockActionMenu({
               >
                 <span className="flex items-center gap-2">
                   <MessageSquare size={14} className="opacity-70" />
-                  <span>Comment</span>
+                  <span>{t('comments.comment')}</span>
                 </span>
                 <span
                   className="font-mono text-[10px]"
@@ -476,7 +485,7 @@ export function BlockActionMenu({
 
             {canComment &&
               onToggleSuggestingMode &&
-              matchesAction('Suggest edits', 'track changes') && (
+              matchesAction(t('pageMenu.suggestEdits'), 'track changes') && (
                 <button
                   type="button"
                   data-testid="block-action-suggest"
@@ -489,12 +498,14 @@ export function BlockActionMenu({
                 >
                   <span className="flex items-center gap-2">
                     <PenLine size={14} className="opacity-70" />
-                    <span>{suggestingMode ? 'Stop suggesting' : 'Suggest edits'}</span>
+                    <span>
+                      {suggestingMode ? t('editor.stopSuggesting') : t('pageMenu.suggestEdits')}
+                    </span>
                   </span>
                 </button>
               )}
 
-            {matchesAction('Copy link to block', 'url anchor') && (
+            {matchesAction(t('editor.copyLinkToBlock'), 'url anchor') && (
               <button
                 type="button"
                 data-testid="block-action-copy-link"
@@ -507,12 +518,12 @@ export function BlockActionMenu({
               >
                 <span className="flex items-center gap-2">
                   <Link2 size={14} className="opacity-70" />
-                  <span>Copy link</span>
+                  <span>{t('common.copyLink')}</span>
                 </span>
               </button>
             )}
 
-            {matchesAction('Duplicate', 'clone copy') && (
+            {matchesAction(t('common.duplicate'), 'clone copy') && (
               <button
                 type="button"
                 data-testid="block-action-duplicate"
@@ -525,7 +536,7 @@ export function BlockActionMenu({
               >
                 <span className="flex items-center gap-2">
                   <Copy size={14} className="opacity-70" />
-                  <span>Duplicate</span>
+                  <span>{t('common.duplicate')}</span>
                 </span>
                 <span
                   className="font-mono text-[10px]"
@@ -550,7 +561,7 @@ export function BlockActionMenu({
               >
                 <span className="flex items-center gap-2">
                   <Trash2 size={14} />
-                  <span>Delete</span>
+                  <span>{t('databases.delete')}</span>
                 </span>
                 <span className="font-mono text-[10px] opacity-70">Del</span>
               </button>
@@ -566,7 +577,7 @@ export function BlockActionMenu({
                   className="px-2 py-1 text-[10px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Turn into
+                  {t('editor.turnInto')}
                 </div>
                 {filteredTurnInto.slice(0, 6).map((opt) => (
                   <button
@@ -579,7 +590,7 @@ export function BlockActionMenu({
                       onClose();
                     }}
                   >
-                    <span>{opt.label}</span>
+                    <span>{t(opt.label)}</span>
                   </button>
                 ))}
               </div>
@@ -595,10 +606,9 @@ export function BlockActionMenu({
               color: 'var(--yesson-text-muted)',
             }}
           >
-            <div>{lastEditedLabel}</div>
+            <div>{lastEditedLabel ?? t('editor.editedJustNow')}</div>
             <div data-testid="block-action-word-count">
-              {counts.words} {counts.words === 1 ? 'word' : 'words'}, {counts.chars}{' '}
-              {counts.chars === 1 ? 'character' : 'characters'}
+              {t('editor.count', { count: counts.words, chars: counts.chars })}
             </div>
           </div>
         </div>
@@ -631,7 +641,7 @@ export function BlockActionMenu({
                       onClose();
                     }}
                   >
-                    <span>{opt.label}</span>
+                    <span>{t(opt.label)}</span>
                   </button>
                 ))}
               </div>
@@ -652,7 +662,7 @@ export function BlockActionMenu({
                     data-testid="block-action-move-to-search"
                     value={moveSearch}
                     onChange={(e) => setMoveSearch(e.target.value)}
-                    placeholder="Move to page..."
+                    placeholder={t('editor.moveToPage')}
                     className="min-w-0 flex-1 bg-transparent text-xs outline-none"
                     autoFocus
                   />
@@ -663,7 +673,7 @@ export function BlockActionMenu({
                       className="px-2 py-3 text-center text-xs"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      No matching pages
+                      {t('editor.noMatchingPages')}
                     </div>
                   ) : (
                     otherPages.map((p) => (
@@ -683,7 +693,7 @@ export function BlockActionMenu({
                           ) : (
                             <FileText size={13} className="shrink-0 opacity-60" />
                           )}
-                          <span className="truncate">{p.title || 'Untitled'}</span>
+                          <span className="truncate">{p.title || t('common.untitled')}</span>
                         </span>
                       </button>
                     ))
@@ -700,7 +710,7 @@ export function BlockActionMenu({
                       className="mb-1 text-[11px] font-medium"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      Recently used
+                      {t('editor.recentlyUsed')}
                     </div>
                     <div className="flex items-center gap-1">
                       {recentColors.map((rc) => {
@@ -755,20 +765,20 @@ export function BlockActionMenu({
                     className="mb-1 text-[11px] font-medium"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Text color
+                    {t('editor.textColor')}
                   </div>
                   <div className="grid grid-cols-5 gap-1">
                     {NOTION_COLOR_PALETTE.map((entry) => (
                       <Tooltip
                         key={`btxt-${entry.hue}`}
-                        content={`${entry.label} text`}
+                        content={t('editor.labelText', { label: tSource(entry.label) })}
                         side="bottom"
                         className="w-full"
                       >
                         <button
                           type="button"
                           data-testid={`block-text-color-${entry.hue}`}
-                          aria-label={`${entry.label} text`}
+                          aria-label={t('editor.labelText', { label: tSource(entry.label) })}
                           className="flex h-7 w-full items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
                           style={{
                             borderColor: 'var(--yesson-border)',
@@ -796,20 +806,20 @@ export function BlockActionMenu({
                     className="mb-1 text-[11px] font-medium"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Background
+                    {t('editor.background')}
                   </div>
                   <div className="grid grid-cols-5 gap-1">
                     {NOTION_COLOR_PALETTE.map((entry) => (
                       <Tooltip
                         key={`bbg-${entry.backgroundKey}`}
-                        content={`${entry.label} background`}
+                        content={t('editor.labelBackground', { label: tSource(entry.label) })}
                         side="bottom"
                         className="w-full"
                       >
                         <button
                           type="button"
                           data-testid={`block-bg-color-${entry.backgroundKey}`}
-                          aria-label={`${entry.label} background`}
+                          aria-label={t('editor.labelBackground', { label: tSource(entry.label) })}
                           className="flex h-7 w-full items-center justify-center rounded-[5px] border text-xs font-semibold hover:scale-105 transition-transform cursor-pointer"
                           style={{
                             borderColor: 'var(--yesson-border)',

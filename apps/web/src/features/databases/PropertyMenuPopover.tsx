@@ -28,14 +28,13 @@ import {
 import { type RefObject, useEffect, useState } from 'react';
 import { ButtonActionEditor } from './ButtonActionEditor';
 import {
-  CALCULATION_LABELS,
   type ClientCollection,
   type ClientPropertyDef,
   getNumberConfig,
   getSelectOptions,
   OPTION_COLOR_CLASSES,
-  PROPERTY_TYPE_LABELS,
 } from './types';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 const ALL_OPTION_COLORS: PropertyOptionColor[] = [
   'default',
@@ -129,6 +128,7 @@ export function PropertyMenuPopover({
   onEditFormula,
   'data-testid': testId = 'property-menu-popover',
 }: PropertyMenuPopoverProps) {
+  const { t } = useI18n();
   const [pane, setPane] = useState<MenuPane>('root');
   const [nameDraft, setNameDraft] = useState(property.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -194,7 +194,7 @@ export function PropertyMenuPopover({
       side="bottom"
       align="start"
       data-testid={testId}
-      ariaLabel={`Property menu for ${property.name}`}
+      ariaLabel={t('databases.propertyMenuForName', { name: property.name })}
       className={`${pane === 'edit' && property.type === 'button' ? 'w-[340px]' : 'w-[260px]'} p-1.5 overflow-y-auto`}
     >
       {pane === 'root' && (
@@ -231,13 +231,13 @@ export function PropertyMenuPopover({
           >
             <span className="flex items-center gap-2">
               <SlidersHorizontal className="h-3.5 w-3.5 opacity-70" />
-              Edit property
+              {t('automations.editProperty')}
             </span>
             <span
               className="flex items-center gap-1 text-[11px]"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              {PROPERTY_TYPE_LABELS[property.type]}
+              {t(`databases.propertyType.${property.type}`)}
               <ChevronRight className="h-3.5 w-3.5" />
             </span>
           </button>
@@ -253,7 +253,7 @@ export function PropertyMenuPopover({
               className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
             >
               <Sigma className="h-3.5 w-3.5 opacity-70" />
-              Edit formula
+              {t('databases.editFormula')}
             </button>
           )}
 
@@ -270,7 +270,7 @@ export function PropertyMenuPopover({
                 className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
               >
                 <ArrowUpAZ className="h-3.5 w-3.5 opacity-70" />
-                Sort ascending
+                {t('databases.sortAscending')}
               </button>
               <button
                 type="button"
@@ -282,7 +282,7 @@ export function PropertyMenuPopover({
                 className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
               >
                 <ArrowDownAZ className="h-3.5 w-3.5 opacity-70" />
-                Sort descending
+                {t('databases.sortDescending')}
               </button>
               <button
                 type="button"
@@ -294,7 +294,7 @@ export function PropertyMenuPopover({
                 className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
               >
                 <Filter className="h-3.5 w-3.5 opacity-70" />
-                Filter
+                {t('databases.filter')}
               </button>
               <button
                 type="button"
@@ -306,7 +306,7 @@ export function PropertyMenuPopover({
                 className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
               >
                 <Layers className="h-3.5 w-3.5 opacity-70" />
-                Group
+                {t('common.group')}
               </button>
               <button
                 type="button"
@@ -316,13 +316,13 @@ export function PropertyMenuPopover({
               >
                 <span className="flex items-center gap-2">
                   <Calculator className="h-3.5 w-3.5 opacity-70" />
-                  Calculate
+                  {t('databases.calculate')}
                 </span>
                 <span
                   className="flex items-center gap-1 text-[11px]"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  {CALCULATION_LABELS[columnContext.calculation]}
+                  {t(`databases.calculation.${columnContext.calculation}`)}
                   <ChevronRight className="h-3.5 w-3.5" />
                 </span>
               </button>
@@ -339,17 +339,19 @@ export function PropertyMenuPopover({
                 className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
               >
                 <Lock className="h-3.5 w-3.5 opacity-70" />
-                {columnContext.isFrozen ? 'Unfreeze columns' : 'Freeze up to column'}
+                {columnContext.isFrozen
+                  ? t('databases.unfreezeColumns')
+                  : t('databases.freezeUpToColumn')}
               </button>
 
               <div className="flex w-full items-center justify-between rounded-[6px] px-2 py-1.5 text-[13px]">
                 <span className="flex items-center gap-2">
                   <WrapText className="h-3.5 w-3.5 opacity-70" />
-                  Wrap in view
+                  {t('databases.wrapInView')}
                 </span>
                 <Switch
                   data-testid="property-menu-wrap-toggle"
-                  ariaLabel="Wrap column"
+                  ariaLabel={t('databases.wrapColumn')}
                   checked={columnContext.isWrapped}
                   onCheckedChange={() => columnContext.onToggleWrap()}
                 />
@@ -366,7 +368,7 @@ export function PropertyMenuPopover({
                   className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
                 >
                   <EyeOff className="h-3.5 w-3.5 opacity-70" />
-                  Hide in view
+                  {t('databases.hideInView')}
                 </button>
               )}
 
@@ -384,7 +386,7 @@ export function PropertyMenuPopover({
                       className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
                     >
                       <ArrowLeftToLine className="h-3.5 w-3.5 opacity-70" />
-                      Insert left
+                      {t('databases.insertLeft')}
                     </button>
                   )}
                   <button
@@ -397,7 +399,7 @@ export function PropertyMenuPopover({
                     className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
                   >
                     <ArrowRightToLine className="h-3.5 w-3.5 opacity-70" />
-                    Insert right
+                    {t('databases.insertRight')}
                   </button>
                 </>
               )}
@@ -417,7 +419,7 @@ export function PropertyMenuPopover({
                 className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] yesson-hover cursor-pointer"
               >
                 <Copy className="h-3.5 w-3.5 opacity-70" />
-                Duplicate property
+                {t('databases.duplicateProperty')}
               </button>
 
               {!confirmDelete ? (
@@ -429,7 +431,7 @@ export function PropertyMenuPopover({
                   style={{ color: 'var(--yesson-danger)' }}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Delete property
+                  {t('databases.deleteProperty')}
                 </button>
               ) : (
                 <div
@@ -443,7 +445,7 @@ export function PropertyMenuPopover({
                     className="text-[11px] font-medium"
                     style={{ color: 'var(--yesson-danger)' }}
                   >
-                    Delete "{property.name}"?
+                    {t('databases.deleteName', { name: property.name })}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -459,14 +461,14 @@ export function PropertyMenuPopover({
                         color: 'var(--yesson-bg)',
                       }}
                     >
-                      Confirm delete
+                      {t('databases.confirmDelete')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
                       className="rounded-[5px] px-2 py-1 text-[11px] yesson-hover cursor-pointer"
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                   </div>
                 </div>
@@ -485,7 +487,7 @@ export function PropertyMenuPopover({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <ChevronLeft className="h-3.5 w-3.5" />
-            Calculate
+            {t('databases.calculate')}
           </button>
           {availableCalcs.map((calc) => (
             <button
@@ -501,7 +503,7 @@ export function PropertyMenuPopover({
                   columnContext.calculation === calc ? 'var(--yesson-bg-active)' : undefined,
               }}
             >
-              <span>{CALCULATION_LABELS[calc]}</span>
+              <span>{t(`databases.calculation.${calc}`)}</span>
               {columnContext.calculation === calc && (
                 <span style={{ color: 'var(--yesson-accent)' }}>✓</span>
               )}
@@ -519,7 +521,7 @@ export function PropertyMenuPopover({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Edit property
+            {t('automations.editProperty')}
           </button>
 
           {/* Type switcher */}
@@ -529,16 +531,16 @@ export function PropertyMenuPopover({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Type
+                {t('search.type')}
               </div>
               <Select
                 data-testid="property-menu-type-select"
-                ariaLabel="Property type"
+                ariaLabel={t('databases.propertyType')}
                 value={property.type}
                 onValueChange={(nextType) => onUpdateProperty({ type: nextType as PropertyType })}
-                options={CHANGEABLE_TYPES.map((t) => ({
-                  value: t,
-                  label: PROPERTY_TYPE_LABELS[t],
+                options={CHANGEABLE_TYPES.map((type) => ({
+                  value: type,
+                  label: t(`databases.propertyType.${type}`),
                 }))}
                 className="w-full"
               />
@@ -553,22 +555,22 @@ export function PropertyMenuPopover({
                   className="text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Number format
+                  {t('databases.numberFormat')}
                 </div>
                 <Select
                   data-testid="property-number-format-select"
-                  ariaLabel="Number format"
+                  ariaLabel={t('databases.numberFormat')}
                   value={numCfg.format}
                   onValueChange={(fmt) => onUpdateProperty({ config: { format: fmt } })}
                   options={[
-                    { value: 'number', label: 'Number' },
-                    { value: 'number_with_commas', label: 'Number with commas' },
-                    { value: 'percent', label: 'Percent' },
-                    { value: 'dollar', label: 'US Dollar ($)' },
-                    { value: 'euro', label: 'Euro (€)' },
-                    { value: 'pound', label: 'Pound (£)' },
-                    { value: 'yen', label: 'Yen (¥)' },
-                    { value: 'vnd', label: 'VND (₫)' },
+                    { value: 'number', label: t('databases.propertyType.number') },
+                    { value: 'number_with_commas', label: t('databases.numberWithCommas') },
+                    { value: 'percent', label: t('databases.percent') },
+                    { value: 'dollar', label: t('databases.usDollar') },
+                    { value: 'euro', label: t('databases.euro') },
+                    { value: 'pound', label: t('databases.pound') },
+                    { value: 'yen', label: t('databases.yen') },
+                    { value: 'vnd', label: t('databases.vnd') },
                   ]}
                   className="w-full"
                 />
@@ -578,7 +580,7 @@ export function PropertyMenuPopover({
                   className="text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Show as
+                  {t('databases.showAs')}
                 </div>
                 <div className="grid grid-cols-3 gap-1">
                   {(['plain', 'bar', 'ring'] as const).map((disp) => (
@@ -599,7 +601,7 @@ export function PropertyMenuPopover({
                           numCfg.display === disp ? 'var(--yesson-accent)' : 'var(--yesson-text)',
                       }}
                     >
-                      {disp === 'plain' ? 'Number' : disp}
+                      {disp === 'plain' ? t('databases.propertyType.number') : disp}
                     </button>
                   ))}
                 </div>
@@ -610,7 +612,7 @@ export function PropertyMenuPopover({
                     className="text-[11px] font-medium"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Divide by
+                    {t('databases.divideBy')}
                   </div>
                   <input
                     type="number"
@@ -641,18 +643,18 @@ export function PropertyMenuPopover({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Related to
+                {t('databases.relatedTo')}
               </div>
               <Select
                 data-testid="property-relation-target-select"
-                ariaLabel="Related collection"
+                ariaLabel={t('databases.relatedCollection')}
                 value={String(property.config['target_collection_id'] ?? collection.id)}
                 onValueChange={(colId) =>
                   onUpdateProperty({ config: { target_collection_id: colId } })
                 }
                 options={Object.values(allCollections).map((c) => ({
                   value: c.id,
-                  label: c.title || 'Untitled Database',
+                  label: c.title || t('databases.untitledDatabase'),
                 }))}
                 className="w-full"
               />
@@ -674,7 +676,7 @@ export function PropertyMenuPopover({
                         className="block text-[11px] font-medium"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        Icon
+                        {t('share.icon')}
                       </label>
                       <input
                         data-testid="button-prop-icon-input"
@@ -701,7 +703,7 @@ export function PropertyMenuPopover({
                         className="block text-[11px] font-medium"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        Button label
+                        {t('databases.buttonLabel')}
                       </label>
                       <input
                         data-testid="button-prop-label-input"
@@ -715,7 +717,7 @@ export function PropertyMenuPopover({
                             },
                           })
                         }
-                        placeholder="Click me"
+                        placeholder={t('databases.clickMe')}
                         className="h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
                         style={{
                           backgroundColor: 'var(--yesson-bg)',
@@ -753,7 +755,7 @@ export function PropertyMenuPopover({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Options ({options.length})
+                {t('databases.optionsCount', { count: options.length })}
               </div>
               <div className="max-h-44 space-y-1 overflow-y-auto pr-0.5">
                 {options.map((opt) => {
@@ -806,7 +808,7 @@ export function PropertyMenuPopover({
                         )}
                         <button
                           type="button"
-                          aria-label={`Delete option ${opt.name}`}
+                          aria-label={t('databases.deleteOptionName', { name: opt.name })}
                           onClick={() => onDeleteSelectOption(opt.id)}
                           className="rounded p-1 yesson-hover cursor-pointer"
                           style={{ color: 'var(--yesson-text-muted)' }}
@@ -819,7 +821,7 @@ export function PropertyMenuPopover({
                           <button
                             key={c}
                             type="button"
-                            aria-label={`Color ${c}`}
+                            aria-label={t('databases.colorC', { c })}
                             onClick={() => onUpdateSelectOption(opt.id, { color: c })}
                             className={`h-3.5 w-3.5 rounded-full cursor-pointer ${OPTION_COLOR_CLASSES[c].dot} ${
                               opt.color === c
@@ -837,7 +839,7 @@ export function PropertyMenuPopover({
                 <input
                   value={newOptionDraft}
                   onChange={(e) => setNewOptionDraft(e.target.value)}
-                  placeholder="Add option…"
+                  placeholder={t('databases.addOption')}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && newOptionDraft.trim()) {
                       onAddSelectOption(newOptionDraft.trim(), 'blue');

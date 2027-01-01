@@ -25,6 +25,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { findBlockPosById, useBlockPortalHosts } from './useBlockPortals';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 interface SingleTableOverlayProps {
   editor: Editor;
@@ -41,6 +42,7 @@ interface RowColMetrics {
 }
 
 function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTableOverlayProps) {
+  const { t } = useI18n();
   const [hoveredRow, setHoveredRow] = useState<number | null>(null);
   const [hoveredCol, setHoveredCol] = useState<number | null>(null);
   const [rowMenuIdx, setRowMenuIdx] = useState<number | null>(null);
@@ -252,11 +254,11 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
   return createPortal(
     <>
       {/* Hover-only bottom + row bar (click or drag) */}
-      <Tooltip asChild content="Click to add row, drag to add or remove rows" side="bottom">
+      <Tooltip asChild content={t('editor.clickToAddRowDragTo')} side="bottom">
         <button
           type="button"
           data-testid="table-add-row"
-          aria-label="Click to add row, drag to add or remove rows"
+          aria-label={t('editor.clickToAddRowDragTo')}
           onPointerDown={handleDragAddRows}
           className="yesson-table-add-row-bar"
         >
@@ -265,11 +267,11 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
       </Tooltip>
 
       {/* Hover-only right + column bar (click or drag) */}
-      <Tooltip asChild content="Click to add column, drag to add or remove columns" side="right">
+      <Tooltip asChild content={t('editor.clickToAddColumnDragTo')} side="right">
         <button
           type="button"
           data-testid="table-add-col"
-          aria-label="Click to add column, drag to add or remove columns"
+          aria-label={t('editor.clickToAddColumnDragTo')}
           onPointerDown={handleDragAddCols}
           className="yesson-table-add-col-bar"
         >
@@ -283,7 +285,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
           ref={rowAnchorRef}
           type="button"
           data-testid={`table-row-handle-${activeRowIdx}`}
-          aria-label={`Row ${activeRowIdx + 1} options`}
+          aria-label={t('editor.rowActiveRowIdxOptions', { activeRowIdx: activeRowIdx + 1 })}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -305,7 +307,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
           ref={colAnchorRef}
           type="button"
           data-testid={`table-col-handle-${activeColIdx}`}
-          aria-label={`Column ${activeColIdx + 1} options`}
+          aria-label={t('editor.columnActiveColIdxOptions', { activeColIdx: activeColIdx + 1 })}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -345,9 +347,11 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
         side="left"
         align="start"
         data-testid="table-row-menu"
-        ariaLabel="Table row menu"
+        ariaLabel={t('editor.tableRowMenu')}
       >
-        <DropdownMenuLabel>Row {(rowMenuIdx ?? 0) + 1}</DropdownMenuLabel>
+        <DropdownMenuLabel>
+          {t('editor.rowRowMenuIdx', { rowMenuIdx: (rowMenuIdx ?? 0) + 1 })}
+        </DropdownMenuLabel>
         <DropdownMenuItem
           data-testid="table-toggle-header-row"
           active={hasHeaderRow}
@@ -358,7 +362,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setRowMenuIdx(null);
           }}
         >
-          Header row {hasHeaderRow ? '✓' : ''}
+          {t('editor.headerRowValue', { value: hasHeaderRow ? '✓' : '' })}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -369,7 +373,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setRowMenuIdx(null);
           }}
         >
-          Insert above
+          {t('editor.insertAbove')}
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={<ArrowDown className="h-3.5 w-3.5" />}
@@ -380,7 +384,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setRowMenuIdx(null);
           }}
         >
-          Insert below
+          {t('editor.insertBelow')}
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={<CopyPlus className="h-3.5 w-3.5" />}
@@ -391,7 +395,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setRowMenuIdx(null);
           }}
         >
-          Duplicate
+          {t('common.duplicate')}
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={<Eraser className="h-3.5 w-3.5" />}
@@ -401,9 +405,9 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setRowMenuIdx(null);
           }}
         >
-          Clear contents
+          {t('editor.clearContents')}
         </DropdownMenuItem>
-        <DropdownMenuSub label="Color" icon={<Palette className="h-3.5 w-3.5" />}>
+        <DropdownMenuSub label={t('editor.color')} icon={<Palette className="h-3.5 w-3.5" />}>
           {NOTION_COLOR_PALETTE.map((entry) => (
             <DropdownMenuItem
               key={entry.backgroundKey}
@@ -440,7 +444,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setRowMenuIdx(null);
           }}
         >
-          Move up
+          {t('editor.moveUp')}
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={rowMenuIdx === null || rowMenuIdx >= rowCount - 1}
@@ -453,7 +457,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setRowMenuIdx(null);
           }}
         >
-          Move down
+          {t('editor.moveDown')}
         </DropdownMenuItem>
         <DropdownMenuItem
           destructive
@@ -466,7 +470,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setRowMenuIdx(null);
           }}
         >
-          Delete row
+          {t('editor.deleteRow')}
         </DropdownMenuItem>
       </DropdownMenu>
 
@@ -480,9 +484,11 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
         side="bottom"
         align="center"
         data-testid="table-col-menu"
-        ariaLabel="Table column menu"
+        ariaLabel={t('editor.tableColumnMenu')}
       >
-        <DropdownMenuLabel>Column {(colMenuIdx ?? 0) + 1}</DropdownMenuLabel>
+        <DropdownMenuLabel>
+          {t('editor.columnColMenuIdx', { colMenuIdx: (colMenuIdx ?? 0) + 1 })}
+        </DropdownMenuLabel>
         <DropdownMenuItem
           data-testid="table-toggle-header-col"
           active={hasHeaderCol}
@@ -493,7 +499,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setColMenuIdx(null);
           }}
         >
-          Header column {hasHeaderCol ? '✓' : ''}
+          {t('editor.headerColumnValue', { value: hasHeaderCol ? '✓' : '' })}
         </DropdownMenuItem>
         <DropdownMenuItem
           active={fitToWidth}
@@ -504,7 +510,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setColMenuIdx(null);
           }}
         >
-          Fit page width {fitToWidth ? '✓' : ''}
+          {t('editor.fitPageWidthValue', { value: fitToWidth ? '✓' : '' })}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -516,7 +522,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setColMenuIdx(null);
           }}
         >
-          Insert left
+          {t('databases.insertLeft')}
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={<ArrowRight className="h-3.5 w-3.5" />}
@@ -527,7 +533,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setColMenuIdx(null);
           }}
         >
-          Insert right
+          {t('databases.insertRight')}
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={<CopyPlus className="h-3.5 w-3.5" />}
@@ -538,7 +544,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setColMenuIdx(null);
           }}
         >
-          Duplicate
+          {t('common.duplicate')}
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={<Eraser className="h-3.5 w-3.5" />}
@@ -549,9 +555,9 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setColMenuIdx(null);
           }}
         >
-          Clear contents
+          {t('editor.clearContents')}
         </DropdownMenuItem>
-        <DropdownMenuSub label="Color" icon={<Palette className="h-3.5 w-3.5" />}>
+        <DropdownMenuSub label={t('editor.color')} icon={<Palette className="h-3.5 w-3.5" />}>
           {NOTION_COLOR_PALETTE.map((entry) => (
             <DropdownMenuItem
               key={entry.backgroundKey}
@@ -588,7 +594,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setColMenuIdx(null);
           }}
         >
-          Move left
+          {t('editor.moveLeft')}
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={colMenuIdx === null || colMenuIdx >= colCount - 1}
@@ -601,7 +607,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setColMenuIdx(null);
           }}
         >
-          Move right
+          {t('editor.moveRight')}
         </DropdownMenuItem>
         <DropdownMenuItem
           destructive
@@ -614,7 +620,7 @@ function SingleTableOverlay({ editor, blockId, wrapEl, overlaySlot }: SingleTabl
             setColMenuIdx(null);
           }}
         >
-          Delete column
+          {t('editor.deleteColumn')}
         </DropdownMenuItem>
       </DropdownMenu>
     </>,

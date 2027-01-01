@@ -13,17 +13,19 @@ import {
 import { getPageAnalytics, setPageViewerHistoryPreference } from '../lib/governance';
 import { formatRelativeTime, formatShortDate } from '../lib/i18n/formatters';
 import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 import { readLocalPageAnalytics, setLocalViewerHistoryPreference } from '../lib/local-analytics';
 import type { WorkspacePerson } from '../types/inbox';
 
 type AnalyticsRangeKey = '7' | '28' | '90' | '365';
 
-const RANGE_OPTIONS: ReadonlyArray<{ value: AnalyticsRangeKey; label: string; days: number }> = [
-  { value: '7', label: 'Last 7 Days', days: 7 },
-  { value: '28', label: 'Last 28 Days', days: 28 },
-  { value: '90', label: 'Last 90 Days', days: 90 },
-  { value: '365', label: 'All time', days: 365 },
-];
+const RANGE_OPTIONS: ReadonlyArray<{ value: AnalyticsRangeKey; label: MessageKey; days: number }> =
+  [
+    { value: '7', label: 'analytics.last7Days', days: 7 },
+    { value: '28', label: 'analytics.last28Days', days: 28 },
+    { value: '90', label: 'analytics.last90Days', days: 90 },
+    { value: '365', label: 'analytics.allTime', days: 365 },
+  ];
 
 function UserCircleAvatar({ name, avatar }: { name: string; avatar?: string | null | undefined }) {
   const trimmed = avatar?.trim() ?? '';
@@ -62,6 +64,7 @@ function AreaAnalyticsTooltip({
   label?: string;
   payload?: readonly AnalyticsTooltipEntry[];
 }) {
+  const { t } = useI18n();
   if (!active || !payload || payload.length === 0) return null;
   const views = payload.find((p) => p.name === 'Total views')?.value ?? 0;
   const unique = payload.find((p) => p.name === 'Unique viewers')?.value ?? 0;
@@ -80,14 +83,16 @@ function AreaAnalyticsTooltip({
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#2383e2' }} />
-            <span style={{ color: 'var(--yesson-text-muted)' }}>Total views</span>
+            <span style={{ color: 'var(--yesson-text-muted)' }}>{t('analytics.totalViews')}</span>
           </span>
           <span className="font-medium tabular-nums">{views}</span>
         </div>
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#d99b26' }} />
-            <span style={{ color: 'var(--yesson-text-muted)' }}>Unique viewers</span>
+            <span style={{ color: 'var(--yesson-text-muted)' }}>
+              {t('analytics.uniqueViewers')}
+            </span>
           </span>
           <span className="font-medium tabular-nums">{unique}</span>
         </div>
@@ -244,14 +249,14 @@ export function PageAnalyticsTab({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-baseline gap-1.5">
             <span className="font-semibold text-[13.5px]" style={{ color: 'var(--yesson-text)' }}>
-              Views
+              {t('analytics.views')}
             </span>
             <span
               data-testid="page-analytics-views"
               className="text-[12.5px] tabular-nums"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              ({effective.total_views} total)
+              {t('analytics.totalViewsTotal', { total_views: effective.total_views })}
             </span>
           </div>
 
@@ -263,12 +268,12 @@ export function PageAnalyticsTab({
             }}
           >
             <Select
-              aria-label="Analytics time range"
+              aria-label={t('analytics.analyticsTimeRange')}
               data-testid="page-analytics-range-select"
               size="sm"
               value={rangeKey}
               onValueChange={(v) => setRangeKey(v as AnalyticsRangeKey)}
-              options={RANGE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+              options={RANGE_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
               className="!border-transparent !bg-transparent !text-[var(--yesson-accent)] font-medium"
             />
           </div>
@@ -284,7 +289,7 @@ export function PageAnalyticsTab({
               className="flex h-full items-center justify-center text-xs"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Loading analytics…
+              {t('analytics.loadingAnalytics')}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -365,7 +370,7 @@ export function PageAnalyticsTab({
       {/* Viewers Section */}
       <section data-testid="page-analytics-viewers-section" className="space-y-2.5">
         <h3 className="text-[13.5px] font-semibold" style={{ color: 'var(--yesson-text)' }}>
-          Viewers
+          {t('analytics.viewers')}
         </h3>
 
         <div
@@ -376,23 +381,23 @@ export function PageAnalyticsTab({
         >
           <div className="min-w-0 space-y-0.5">
             <div className="text-[12.5px] font-medium" style={{ color: 'var(--yesson-text)' }}>
-              Show your view history
+              {t('analytics.showYourViewHistory')}
             </div>
             <p className="text-[11.5px] leading-snug" style={{ color: 'var(--yesson-text-muted)' }}>
-              Page editors can see your view history for this page.
+              {t('analytics.pageEditorsCanSeeYourView')}
             </p>
           </div>
           <div className="w-[108px] shrink-0">
             <Select
-              aria-label="Show your view history"
+              aria-label={t('analytics.showYourViewHistory')}
               data-testid="viewer-history-pref-select"
               size="sm"
               disabled={savingPref}
               value={viewerHistoryAllowed ? 'allow' : 'deny'}
               onValueChange={(v) => void handleViewerPrefChange(v)}
               options={[
-                { value: 'allow', label: 'Allow' },
-                { value: 'deny', label: "Don't allow" },
+                { value: 'allow', label: t('analytics.allow') },
+                { value: 'deny', label: t('analytics.dontAllow') },
               ]}
             />
           </div>
@@ -424,8 +429,8 @@ export function PageAnalyticsTab({
         ) : (
           <p className="pt-0.5 text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
             {viewerHistoryAllowed
-              ? 'No other viewers recorded yet.'
-              : 'Choose Allow above to show your view history on this page.'}
+              ? t('analytics.noOtherViewersRecordedYet')
+              : t('analytics.chooseAllowAboveToShowYour')}
           </p>
         )}
       </section>
@@ -433,12 +438,12 @@ export function PageAnalyticsTab({
       {/* Editors Section */}
       <section data-testid="page-analytics-editors-section" className="space-y-3">
         <h3 className="text-[13.5px] font-semibold" style={{ color: 'var(--yesson-text)' }}>
-          Editors
+          {t('analytics.editors')}
         </h3>
 
         <div className="space-y-1.5">
           <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Created by
+            {t('databases.propertyType.created_by')}
           </div>
           <div className="flex items-center justify-between gap-2 text-[12.5px]">
             <div className="flex min-w-0 items-center gap-2">
@@ -458,7 +463,7 @@ export function PageAnalyticsTab({
 
         <div className="space-y-1.5">
           <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Recently edited by
+            {t('analytics.recentlyEditedBy')}
           </div>
           <div className="flex items-center justify-between gap-2 text-[12.5px]">
             <div className="flex min-w-0 items-center gap-2">

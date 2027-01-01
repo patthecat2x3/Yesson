@@ -4,6 +4,7 @@ import { BadgeCheck, Clock, Eye, FileText, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getWorkspaceAnalytics } from '../lib/governance';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface WorkspaceAnalyticsPanelProps {
   workspaceId: string;
@@ -52,6 +53,7 @@ export function WorkspaceAnalyticsPanel({
   localPageCount = 0,
   localVerifiedCount = 0,
 }: WorkspaceAnalyticsPanelProps) {
+  const { t } = useI18n();
   const isRemoteWorkspace =
     isConnectedToServer !== undefined
       ? isConnectedToServer && isUuidV7(workspaceId)
@@ -102,13 +104,12 @@ export function WorkspaceAnalyticsPanel({
     <div data-testid="workspace-analytics-panel" className="space-y-5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-          Content engagement, wiki verification coverage, and stale page detection across your
-          workspace.
+          {t('analytics.contentEngagementWikiVerificationCoverageAnd')}
         </p>
 
         <Tabs
           variant="segmented"
-          ariaLabel="Analytics time range"
+          ariaLabel={t('analytics.analyticsTimeRange')}
           value={String(days)}
           onValueChange={(val) => setDays(Number(val) as 7 | 30 | 90)}
           options={([7, 30, 90] as const).map((windowDays) => ({
@@ -133,7 +134,7 @@ export function WorkspaceAnalyticsPanel({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <Eye size={12} />
-            <span>Total views</span>
+            <span>{t('analytics.totalViews')}</span>
           </div>
           <div data-testid="ws-analytics-total-views" className="mt-1 text-lg font-semibold">
             {effective.total_views}
@@ -152,7 +153,7 @@ export function WorkspaceAnalyticsPanel({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <Users size={12} />
-            <span>Unique viewers</span>
+            <span>{t('analytics.uniqueViewers')}</span>
           </div>
           <div data-testid="ws-analytics-unique-viewers" className="mt-1 text-lg font-semibold">
             {effective.unique_viewers}
@@ -171,7 +172,7 @@ export function WorkspaceAnalyticsPanel({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <BadgeCheck size={12} style={{ color: 'var(--yesson-status-ok-fg)' }} />
-            <span>Verified pages</span>
+            <span>{t('analytics.verifiedPages')}</span>
           </div>
           <div data-testid="ws-analytics-verified-pages" className="mt-1 text-lg font-semibold">
             {effective.verified_pages}
@@ -180,7 +181,9 @@ export function WorkspaceAnalyticsPanel({
                 className="ml-1 text-[10.5px] font-normal"
                 style={{ color: 'var(--yesson-status-warn-fg)' }}
               >
-                ({effective.expired_verifications} expired)
+                {t('analytics.expiredVerificationsExpired', {
+                  expired_verifications: effective.expired_verifications,
+                })}
               </span>
             )}
           </div>
@@ -198,7 +201,7 @@ export function WorkspaceAnalyticsPanel({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <FileText size={12} />
-            <span>Active pages</span>
+            <span>{t('analytics.activePages')}</span>
           </div>
           <div data-testid="ws-analytics-total-pages" className="mt-1 text-lg font-semibold">
             {effective.total_pages}
@@ -211,14 +214,16 @@ export function WorkspaceAnalyticsPanel({
         className="rounded-lg border p-3 space-y-2"
         style={{ borderColor: 'var(--yesson-border)' }}
       >
-        <div className="font-medium text-[12px]">Views &amp; edits trend ({days} days)</div>
+        <div className="font-medium text-[12px]">
+          {t('analytics.viewsAndEditsTrendDaysDays', { days })}
+        </div>
         <div className="h-[150px] w-full select-none overflow-hidden">
           {loading ? (
             <div
               className="flex h-full items-center justify-center"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Loading workspace analytics...
+              {t('analytics.loadingWorkspaceAnalytics')}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -276,10 +281,10 @@ export function WorkspaceAnalyticsPanel({
           className="rounded-lg border p-3 space-y-2"
           style={{ borderColor: 'var(--yesson-border)' }}
         >
-          <div className="font-medium text-[12px]">Top viewed pages</div>
+          <div className="font-medium text-[12px]">{t('analytics.topViewedPages')}</div>
           {effective.top_pages.length === 0 ? (
             <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              No page views recorded in this window yet.
+              {t('analytics.noPageViewsRecordedInThis')}
             </p>
           ) : (
             <ul className="space-y-1.5">
@@ -293,7 +298,10 @@ export function WorkspaceAnalyticsPanel({
                     {p.title}
                   </span>
                   <span className="shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>
-                    {p.views} views · {p.unique_viewers} unique
+                    {t('analytics.viewsViewsUniqueViewersUnique', {
+                      views: p.views,
+                      unique_viewers: p.unique_viewers,
+                    })}
                   </span>
                 </li>
               ))}
@@ -307,11 +315,11 @@ export function WorkspaceAnalyticsPanel({
         >
           <div className="flex items-center gap-1.5 font-medium text-[12px]">
             <Clock size={12} />
-            <span>Stale pages (90+ days untouched)</span>
+            <span>{t('analytics.stalePages90DaysUntouched')}</span>
           </div>
           {effective.stale_pages.length === 0 ? (
             <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              All active pages have been updated within the last 90 days.
+              {t('analytics.allActivePagesHaveBeenUpdated')}
             </p>
           ) : (
             <ul className="space-y-1.5">
@@ -325,7 +333,7 @@ export function WorkspaceAnalyticsPanel({
                     {p.title}
                   </span>
                   <span className="shrink-0" style={{ color: 'var(--yesson-status-warn-fg)' }}>
-                    {p.days_since_edit}d ago
+                    {t('analytics.daysSinceEditDAgo', { days_since_edit: p.days_since_edit })}
                   </span>
                 </li>
               ))}

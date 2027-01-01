@@ -10,6 +10,7 @@ import {
   getRawPropertyValue,
 } from './query-client';
 import type { ClientDatabaseRow, ClientPropertyDef } from './types';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 export interface FormulaEditorPopoverProps {
   property: ClientPropertyDef;
@@ -53,6 +54,7 @@ export function FormulaEditorPopover({
   onSave,
   onClose,
 }: FormulaEditorPopoverProps) {
+  const { t } = useI18n();
   const initialExpr = String(property.config['expression'] ?? '');
   const [expression, setExpression] = useState(initialExpr);
   const [hoveredHint, setHoveredHint] = useState<string | null>(null);
@@ -154,7 +156,11 @@ export function FormulaEditorPopover({
     }
 
     if (!sampleRow) {
-      return { errors: [], preview: '(No rows to preview)', returnType: compiled.returnType };
+      return {
+        errors: [],
+        preview: t('databases.noRowsToPreview'),
+        returnType: compiled.returnType,
+      };
     }
 
     const propBag: Record<string, FormulaValue> = {};
@@ -191,7 +197,7 @@ export function FormulaEditorPopover({
       preview: formatFormulaDisplayValue(res.value) || '(empty)',
       returnType: compiled.returnType,
     };
-  }, [expression, properties, sampleRow, schemaMap]);
+  }, [expression, properties, sampleRow, schemaMap, t]);
 
   const hasErrors = analysis.errors.length > 0;
 
@@ -224,7 +230,9 @@ export function FormulaEditorPopover({
           >
             Σ
           </span>
-          <h3 className="text-sm font-semibold">Edit Formula — {property.name}</h3>
+          <h3 className="text-sm font-semibold">
+            {t('databases.editFormulaName', { name: property.name })}
+          </h3>
           <span
             className="rounded px-1.5 py-0.5 text-[11px]"
             style={{
@@ -232,7 +240,7 @@ export function FormulaEditorPopover({
               color: 'var(--yesson-text-muted)',
             }}
           >
-            Formula 2.0
+            {t('automations.formula20')}
           </span>
         </div>
         <button
@@ -240,7 +248,7 @@ export function FormulaEditorPopover({
           onClick={onClose}
           className="rounded p-1 yesson-hover cursor-pointer"
           style={{ color: 'var(--yesson-text-muted)' }}
-          aria-label="Close formula editor"
+          aria-label={t('databases.closeFormulaEditor')}
         >
           <X className="h-4 w-4" />
         </button>
@@ -252,7 +260,7 @@ export function FormulaEditorPopover({
         data-testid="formula-expression-input"
         value={expression}
         onChange={(e) => setExpression(e.target.value)}
-        placeholder='e.g. prop("Points") * 10'
+        placeholder={t('databases.eGPropPoints10')}
         rows={4}
         spellCheck={false}
         className="w-full rounded-[8px] border p-2.5 font-mono text-xs leading-relaxed focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
@@ -282,7 +290,12 @@ export function FormulaEditorPopover({
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <div>
                   <span className="font-medium">
-                    {err.line !== undefined ? `Line ${err.line}, Col ${err.column}: ` : ''}
+                    {err.line !== undefined
+                      ? t('databases.lineLineColColumn', {
+                          line: err.line,
+                          column: err.column ?? 1,
+                        })
+                      : ''}
                     {err.message}
                   </span>
                   {err.hint && <div className="text-[11px] opacity-80">{err.hint}</div>}
@@ -297,7 +310,7 @@ export function FormulaEditorPopover({
               style={{ color: 'var(--yesson-color-green)' }}
             >
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span className="font-medium">Preview:</span>
+              <span className="font-medium">{t('databases.preview')}</span>
               <span
                 data-testid="formula-preview-value"
                 className="rounded px-1.5 py-0.5 font-mono"
@@ -310,7 +323,7 @@ export function FormulaEditorPopover({
               </span>
             </div>
             <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Returns: {analysis.returnType}
+              {t('databases.returnsReturnType', { returnType: analysis.returnType })}
             </span>
           </div>
         )}
@@ -322,7 +335,7 @@ export function FormulaEditorPopover({
           className="mb-1.5 text-[11px] font-medium uppercase tracking-wide"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
-          Properties (insert at cursor)
+          {t('databases.propertiesInsertAtCursor')}
         </div>
         <div className="flex flex-wrap gap-1.5">
           {properties
@@ -354,7 +367,7 @@ export function FormulaEditorPopover({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <Sparkles className="h-3 w-3" />
-            Functions
+            {t('databases.functions')}
           </span>
           {hoveredHint && (
             <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-accent)' }}>
@@ -389,7 +402,7 @@ export function FormulaEditorPopover({
           className="rounded-[6px] px-3 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
-          Cancel
+          {t('common.cancel')}
         </button>
         <button
           type="button"
@@ -405,7 +418,7 @@ export function FormulaEditorPopover({
             color: 'var(--yesson-accent-fg)',
           }}
         >
-          Done
+          {t('editor.done')}
         </button>
       </div>
     </div>

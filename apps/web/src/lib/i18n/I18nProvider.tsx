@@ -17,27 +17,39 @@ export interface I18nContextValue {
   startOfWeek: StartOfWeek;
   /** Pass to any formatter in `./formatters`. Stable until language or time zone changes. */
   formatPrefs: FormatPreferences;
+  /** Stable until the language changes, like `tSource`. */
   t: Translate;
   /** Localizes fixed English text received from shared contracts or the server. */
   tSource: (source: string) => string;
 }
 
+function createTranslators(locale: SupportedLocale): Pick<I18nContextValue, 't' | 'tSource'> {
+  return {
+    t: (key, params) => translate(locale, key, params),
+    tSource: (source) => translateSource(locale, source),
+  };
+}
+
 function createI18nValue(
   formatPrefs: FormatPreferences,
   startOfWeek: StartOfWeek,
+  translators: Pick<I18nContextValue, 't' | 'tSource'>,
 ): I18nContextValue {
   return {
     locale: formatPrefs.locale,
     timezone: formatPrefs.timezone,
     startOfWeek,
     formatPrefs,
-    t: (key, params) => translate(formatPrefs.locale, key, params),
-    tSource: (source) => translateSource(formatPrefs.locale, source),
+    ...translators,
   };
 }
 
 const I18nContext = createContext<I18nContextValue>(
-  createI18nValue(DEFAULT_FORMAT_PREFERENCES, DEFAULT_START_OF_WEEK),
+  createI18nValue(
+    DEFAULT_FORMAT_PREFERENCES,
+    DEFAULT_START_OF_WEEK,
+    createTranslators(DEFAULT_FORMAT_PREFERENCES.locale),
+  ),
 );
 
 export function I18nProvider({ children }: { children?: ReactNode }) {
@@ -52,9 +64,10 @@ export function I18nProvider({ children }: { children?: ReactNode }) {
     () => ({ locale: resolveLocale(language), timezone }),
     [language, timezone],
   );
+  const translators = useMemo(() => createTranslators(formatPrefs.locale), [formatPrefs.locale]);
   const value = useMemo(
-    () => createI18nValue(formatPrefs, startOfWeek),
-    [formatPrefs, startOfWeek],
+    () => createI18nValue(formatPrefs, startOfWeek, translators),
+    [formatPrefs, startOfWeek, translators],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

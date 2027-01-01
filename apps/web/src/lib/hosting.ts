@@ -62,6 +62,8 @@ import {
 import { desktopTestServer, type ServerProbeResult } from './desktop-bridge';
 import { renderQrSvg } from './qr-svg';
 import { getServerRootUrl, normalizeServerUrl } from './server-config';
+import { translateDefault } from './i18n/translate';
+import type { Translate } from './i18n/types';
 
 // ---------------------------------------------------------------------------
 // Host Control-Plane HTTP Client (`/host-admin/*`)
@@ -874,7 +876,11 @@ export function renderLanQrSvg(url: string): string | null {
   });
 }
 
-export function buildFirewallChecklist(port: number, httpsPort = 443): FirewallChecklistItem[] {
+export function buildFirewallChecklist(
+  port: number,
+  httpsPort = 443,
+  t: Translate = translateDefault,
+): FirewallChecklistItem[] {
   const safePort = Number.isInteger(port) && port > 0 && port <= 65535 ? port : 3001;
   const safeHttps =
     Number.isInteger(httpsPort) && httpsPort > 0 && httpsPort <= 65535 ? httpsPort : 443;
@@ -882,24 +888,26 @@ export function buildFirewallChecklist(port: number, httpsPort = 443): FirewallC
     {
       id: 'fw-windows',
       os: 'Windows',
-      title: `Allow Private LAN inbound TCP ${safeHttps} & ${safePort}`,
-      description: 'Open Windows Defender Firewall for Private networks only.',
+      title: t('hosting.allowPrivateLanInboundTcpSafeHttps', {
+        safeHttps,
+        safePort: String(safePort),
+      }),
+      description: t('hosting.openWindowsDefenderFirewallForPrivate'),
       command: `New-NetFirewallRule -DisplayName "Yesson Local Host" -Direction Inbound -Protocol TCP -LocalPort ${safeHttps},${safePort} -Profile Private -Action Allow`,
     },
     {
       id: 'fw-macos',
       os: 'macOS',
-      title: 'Allow Yesson Desktop in macOS Application Firewall',
-      description:
-        'Accept the macOS incoming-connections prompt or allow the app bundle explicitly in System Settings → Network → Firewall.',
+      title: t('hosting.allowYessonDesktopInMacOSApplication'),
+      description: t('hosting.acceptTheMacOSIncomingConnectionsPrompt'),
       command:
         'sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add /Applications/Yesson.app --unblockapp /Applications/Yesson.app',
     },
     {
       id: 'fw-linux',
       os: 'Linux',
-      title: `Allow LAN subnet on TCP ${safeHttps} & ${safePort} via UFW`,
-      description: 'Allow connections from your private home or office network only.',
+      title: t('hosting.allowLanSubnetOnTcpSafeHttps', { safeHttps, safePort: String(safePort) }),
+      description: t('hosting.allowConnectionsFromYourPrivateHome'),
       command: `sudo ufw allow from 192.168.0.0/16 to any port ${safeHttps},${safePort} proto tcp comment "Yesson LAN"`,
     },
   ];
@@ -924,6 +932,7 @@ export function buildLanHttpsGuide(
     certPath?: string;
     keyPath?: string;
   } = {},
+  t: Translate = translateDefault,
 ): LanHttpsGuideContent {
   const lanIp = options.lanIp?.trim() || '192.168.1.42';
   const domain = options.domain?.trim() || 'yesson.local';
@@ -934,17 +943,16 @@ export function buildLanHttpsGuide(
   if (tlsPath === 'caddy_local_ca') {
     return {
       id: 'caddy_local_ca',
-      title: 'Caddy Local CA (Recommended for Home / Office LAN)',
-      badge: 'Zero External Accounts',
-      summary:
-        'Caddy mints locally trusted HTTPS certificates for your LAN hostname and IP so phones and laptops get full PWA offline mode, Passkeys, and Secure cookies.',
+      title: t('hosting.caddyLocalCaRecommendedForHome'),
+      badge: t('hosting.zeroExternalAccounts'),
+      summary: t('hosting.caddyMintsLocallyTrustedHttpsCertificates'),
       steps: [
-        `Start Caddy with \`tls internal\` targeting your local host (${lanIp}:${port}).`,
-        'Run `caddy trust` on the host machine to trust the Caddy Local Root CA.',
-        'Export Caddy `root.crt` (from Caddy data directory `pki/authorities/local/root.crt`) and install it on iOS (Settings → Profile + Certificate Trust Settings) or Android (Settings → Security → CA certificate).',
-        `Open https://${domain} (or https://${lanIp}) on LAN devices and verify the padlock icon.`,
+        t('hosting.startCaddyWithTlsInternalTargeting', { lanIp, port: String(port) }),
+        t('hosting.runCaddyTrustOnTheHost'),
+        t('hosting.exportCaddyRootCrtFromCaddy'),
+        t('hosting.openHttpsDomainOrHttpsLanIp', { domain, lanIp }),
       ],
-      snippetLabel: 'Caddyfile (LAN Local CA)',
+      snippetLabel: t('hosting.caddyfileLanLocalCa'),
       snippet: `${domain}, ${lanIp} {\n  tls internal\n  reverse_proxy 127.0.0.1:${port}\n}`,
     };
   }
@@ -952,34 +960,32 @@ export function buildLanHttpsGuide(
   if (tlsPath === 'custom_tls_cert') {
     return {
       id: 'custom_tls_cert',
-      title: 'Custom TLS Certificate (Internal PKI / mkcert / Wildcard)',
-      badge: 'Enterprise & Homelab PKI',
-      summary:
-        'Provide your own PEM certificate and private key signed by your organization CA or `mkcert` for seamless zero-warning HTTPS across managed devices.',
+      title: t('hosting.customTlsCertificateInternalPkiMkcert'),
+      badge: t('hosting.enterpriseAndHomelabPki'),
+      summary: t('hosting.provideYourOwnPemCertificateAnd'),
       steps: [
-        `Place your fullchain certificate at \`${certPath}\` and private key at \`${keyPath}\` (chmod 600).`,
-        'Set `YESSON_TLS_DIRECTIVE` in `.env` (or configure the paths in the Desktop Host Controller).',
-        'Include both your primary hostname and `usercontent.<domain>` as Subject Alternative Names (SANs).',
-        'Restart Caddy or the local host and confirm `/host-admin/diagnostics/network` reports `https_verified`.',
+        t('hosting.placeYourFullchainCertificateAtCertPath', { certPath, keyPath }),
+        t('hosting.setYessonTlsDirectiveInEnv'),
+        t('hosting.includeBothYourPrimaryHostnameAnd'),
+        t('hosting.restartCaddyOrTheLocalHost'),
       ],
-      snippetLabel: '.env / Caddyfile Directive',
+      snippetLabel: t('hosting.envCaddyfileDirective'),
       snippet: `YESSON_TLS_DIRECTIVE="${certPath} ${keyPath}"\nAUTH_BASE_URL=https://${domain}\nUSERCONTENT_ORIGIN=https://usercontent.${domain}`,
     };
   }
 
   return {
     id: 'tailscale_wireguard',
-    title: 'Tailscale / WireGuard HTTPS (Zero Port Forwarding)',
-    badge: 'Automatic MagicDNS TLS',
-    summary:
-      'Serve Yesson over your private encrypted mesh network with automatic Let’s Encrypt HTTPS certificates via Tailscale MagicDNS — zero router port forwarding and zero CA installs on phones.',
+    title: t('hosting.tailscaleWireGuardHttpsZeroPortForwarding'),
+    badge: t('hosting.automaticMagicDNSTls'),
+    summary: t('hosting.serveYessonOverYourPrivateEncrypted'),
     steps: [
-      'Install Tailscale on this host machine and your phones/laptops, and enable MagicDNS + HTTPS Certificates in the Tailscale admin console.',
-      `Keep Yesson bound strictly to 127.0.0.1:${port} and run the Tailscale Serve command below.`,
-      'Set `AUTH_BASE_URL` to your `https://<machine>.<tailnet>.ts.net` origin so Passkeys and Secure cookies match.',
-      'Connect from any device on your tailnet over native trusted HTTPS.',
+      t('hosting.installTailscaleOnThisHostMachine'),
+      t('hosting.keepYessonBoundStrictlyTo127', { port: String(port) }),
+      t('hosting.setAuthBaseUrlToYour'),
+      t('hosting.connectFromAnyDeviceOnYour'),
     ],
-    snippetLabel: 'Tailscale Serve Command',
+    snippetLabel: t('hosting.tailscaleServeCommand'),
     snippet: `tailscale serve --bg --https=443 http://127.0.0.1:${port}\ntailscale serve status`,
   };
 }
@@ -1081,7 +1087,10 @@ function sanitizeHostValue(raw: string, fallback: string): string {
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
-export function generateNasDeploymentBundle(config: NasBundleConfig): GeneratedNasBundle {
+export function generateNasDeploymentBundle(
+  config: NasBundleConfig,
+  t: Translate = translateDefault,
+): GeneratedNasBundle {
   const domain = sanitizeHostValue(config.domain, 'yesson.home.arpa');
   const usercontentDomain = sanitizeHostValue(config.usercontentDomain, `usercontent.${domain}`);
   const pgUser = config.postgresUser.trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'yesson';
@@ -1097,16 +1106,10 @@ export function generateNasDeploymentBundle(config: NasBundleConfig): GeneratedN
 
   const warnings: string[] = [];
   if (usercontentDomain === domain) {
-    warnings.push(
-      'USERCONTENT_DOMAIN should differ from YESSON_DOMAIN (e.g. usercontent.' +
-        domain +
-        ') to preserve origin isolation for user uploads.',
-    );
+    warnings.push(t('hosting.usercontentDomainShouldDiffer', { domain }));
   }
   if (config.tlsMode === 'acme' && !config.acmeEmail.includes('@')) {
-    warnings.push(
-      'Provide a valid email address for Let’s Encrypt ACME certificate renewal alerts.',
-    );
+    warnings.push(t('hosting.provideAValidEmailAddressFor'));
   }
 
   const tlsDirective =

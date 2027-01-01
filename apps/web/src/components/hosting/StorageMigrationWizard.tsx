@@ -30,6 +30,7 @@ import {
   HostingApiError,
   startStorageMigration,
 } from '../../lib/hosting';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 export interface StorageMigrationWizardProps {
   auth: HostPortalAuthConfig;
@@ -46,6 +47,7 @@ export function StorageMigrationWizard({
   onStorageSwitched,
   onNotify,
 }: StorageMigrationWizardProps) {
+  const { t } = useI18n();
   const idPrefix = useId();
   const pollTimerRef = useRef<number | null>(null);
   const effectiveBase = serverBaseUrl.trim() || null;
@@ -95,12 +97,12 @@ export function StorageMigrationWizard({
       }
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to load storage migration status',
+        err instanceof Error ? err.message : t('hosting.unableToLoadStorageMigrationStatus'),
       );
     } finally {
       setLoading(false);
     }
-  }, [auth, canCallHostAdmin, effectiveBase, selectedJob]);
+  }, [auth, canCallHostAdmin, effectiveBase, selectedJob, t]);
 
   useEffect(() => {
     if (canCallHostAdmin) {
@@ -111,14 +113,14 @@ export function StorageMigrationWizard({
   const buildDestinationTarget = (): StorageTargetConfig | null => {
     if (destDriver === 'local-fs') {
       if (!localRootDir.trim()) {
-        setErrorMessage('Enter a destination local directory path for local-fs.');
+        setErrorMessage(t('hosting.enterADestinationLocalDirectoryPath'));
         return null;
       }
       return { driver: 'local-fs', root_dir: localRootDir.trim() };
     }
     if (destDriver === 's3') {
       if (!s3Bucket.trim()) {
-        setErrorMessage('Enter a destination S3 bucket name.');
+        setErrorMessage(t('hosting.enterADestinationS3BucketName'));
         return null;
       }
       return {
@@ -132,7 +134,7 @@ export function StorageMigrationWizard({
       };
     }
     if (!gdriveFolderId.trim()) {
-      setErrorMessage('Enter a destination Google Drive folder ID.');
+      setErrorMessage(t('hosting.enterADestinationGoogleDriveFolder'));
       return null;
     }
     return {
@@ -162,25 +164,34 @@ export function StorageMigrationWizard({
         setRunning(false);
         if (latest.failed > 0) {
           onNotify(
-            `Migration "${latest.id}" finished with ${latest.failed} failure(s); cutover locked.`,
+            t('hosting.migrationIdFinishedWithFailedFailure', {
+              id: latest.id,
+              failed: latest.failed,
+            }),
           );
         } else if (latest.dry_run) {
           onNotify(
-            `Dry-run scan complete: ${latest.total_scanned} blob(s) scanned (${latest.migrated} to transfer).`,
+            t('hosting.dryRunScanCompleteTotalScanned', {
+              total_scanned: latest.total_scanned,
+              migrated: latest.migrated,
+            }),
           );
         } else {
           onNotify(
-            `Verified migration complete: ${latest.verified}/${latest.total_scanned} blobs passed SHA-256 readback.`,
+            t('hosting.verifiedMigrationCompleteVerifiedTotalScanned', {
+              verified: latest.verified,
+              total_scanned: latest.total_scanned,
+            }),
           );
         }
       } catch (err) {
         setRunning(false);
         setErrorMessage(
-          err instanceof Error ? err.message : 'Failed polling migration job progress',
+          err instanceof Error ? err.message : t('hosting.failedPollingMigrationJobProgress'),
         );
       }
     },
-    [auth, effectiveBase, onNotify],
+    [auth, effectiveBase, onNotify, t],
   );
 
   const handleRunMigration = async (dryRun: boolean) => {
@@ -215,7 +226,11 @@ export function StorageMigrationWizard({
         setRunning(false);
         if (started.dry_run) {
           onNotify(
-            `Dry-run scan complete: ${started.total_scanned} scanned (${started.migrated} to transfer, ${started.skipped} already present).`,
+            t('hosting.dryRunScanCompleteTotalScannedScanned', {
+              total_scanned: started.total_scanned,
+              migrated: started.migrated,
+              skipped: started.skipped,
+            }),
           );
         }
       }
@@ -226,7 +241,7 @@ export function StorageMigrationWizard({
           ? `HTTP ${err.status}: ${err.message}`
           : err instanceof Error
             ? err.message
-            : 'Storage migration failed to start',
+            : t('hosting.storageMigrationFailedToStart'),
       );
     }
   };
@@ -247,16 +262,22 @@ export function StorageMigrationWizard({
       setCutoverResult(switched);
       setActiveStorage(switched.active_storage);
       onNotify(
-        `Active storage driver switched: ${switched.previous_driver} -> ${switched.active_storage.driver}`,
+        t('hosting.activeStorageDriverSwitchedPreviousDriver', {
+          previous_driver: switched.previous_driver,
+          driver: switched.active_storage.driver,
+        }),
       );
       await onStorageSwitched();
     } catch (err) {
       setErrorMessage(
         err instanceof HostingApiError
-          ? `Cutover refused (HTTP ${err.status}): ${err.message}`
+          ? t('hosting.cutoverRefusedHttpStatusMessage', {
+              status: String(err.status),
+              message: err.message,
+            })
           : err instanceof Error
             ? err.message
-            : 'Storage driver cutover refused',
+            : t('hosting.storageDriverCutoverRefused'),
       );
     } finally {
       setCuttingOver(false);
@@ -266,9 +287,9 @@ export function StorageMigrationWizard({
   const copyText = async (label: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      onNotify(`${label} copied to clipboard`);
+      onNotify(t('hosting.labelCopiedToClipboard', { label }));
     } catch {
-      onNotify(`Copy ${label} manually from the box`);
+      onNotify(t('hosting.copyLabelManuallyFromTheBox', { label }));
     }
   };
 
@@ -286,10 +307,9 @@ export function StorageMigrationWizard({
           <div className="flex min-w-0 items-start gap-2.5">
             <ArrowRightLeft size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold">Active Storage &amp; Status</h2>
+              <h2 className="text-sm font-semibold">{t('hosting.activeStorageAndStatus')}</h2>
               <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-                Move attachments between local disk, S3-compatible storage, and Google Drive with
-                dry-run scanning and automatic SHA-256 verification.
+                {t('hosting.moveAttachmentsBetweenLocalDiskS3Compatible')}
               </p>
             </div>
           </div>
@@ -304,7 +324,7 @@ export function StorageMigrationWizard({
             className="shrink-0"
           >
             <RefreshCw size={13} aria-hidden="true" />
-            <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
+            <span>{loading ? t('hosting.refreshing') : t('common.refresh')}</span>
           </Button>
         </div>
 
@@ -318,8 +338,7 @@ export function StorageMigrationWizard({
               color: 'var(--yesson-text-muted)',
             }}
           >
-            Connect with your host admin token or Local IPC above to scan and migrate files on this
-            host.
+            {t('hosting.connectWithYourHostAdminTokenOr')}
           </div>
         ) : (
           <div
@@ -335,7 +354,7 @@ export function StorageMigrationWizard({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Active Storage Driver
+                {t('hosting.activeStorageDriver')}
               </div>
               <div
                 data-testid="storage-active-driver-value"
@@ -349,10 +368,10 @@ export function StorageMigrationWizard({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Active Storage Location
+                {t('hosting.activeStorageLocation')}
               </div>
               <div className="mt-0.5 truncate font-mono">
-                {activeStorage?.redacted_uri ?? 'Connect to inspect'}
+                {activeStorage?.redacted_uri ?? t('hosting.connectToInspect')}
               </div>
             </div>
           </div>
@@ -385,7 +404,9 @@ export function StorageMigrationWizard({
       >
         <div className="flex items-center gap-2">
           <HardDrive size={15} aria-hidden="true" />
-          <h3 className="text-xs font-semibold">Step 1 · Select Destination Storage Provider</h3>
+          <h3 className="text-xs font-semibold">
+            {t('hosting.step1SelectDestinationStorageProvider')}
+          </h3>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -394,7 +415,7 @@ export function StorageMigrationWizard({
               htmlFor={`${idPrefix}-dest-driver`}
               className="mb-1 block text-[11px] font-medium"
             >
-              Destination Driver
+              {t('hosting.destinationDriver')}
             </label>
             <Select
               id={`${idPrefix}-dest-driver`}
@@ -405,15 +426,15 @@ export function StorageMigrationWizard({
               onValueChange={(val) => setDestDriver(val as StorageDriver)}
               options={[
                 { value: 's3', label: 'S3 / SeaweedFS / R2 / Backblaze B2' },
-                { value: 'local-fs', label: 'Local Filesystem' },
-                { value: 'gdrive', label: 'Google Drive' },
+                { value: 'local-fs', label: t('hosting.localFilesystem') },
+                { value: 'gdrive', label: t('hosting.googleDrive') },
               ]}
             />
           </div>
 
           <div>
             <label htmlFor={`${idPrefix}-prefix`} className="mb-1 block text-[11px] font-medium">
-              Blob Prefix
+              {t('hosting.blobPrefix')}
             </label>
             <input
               id={`${idPrefix}-prefix`}
@@ -435,7 +456,7 @@ export function StorageMigrationWizard({
               htmlFor={`${idPrefix}-concurrency`}
               className="mb-1 block text-[11px] font-medium"
             >
-              Stream Concurrency (1–16)
+              {t('hosting.streamConcurrency116')}
             </label>
             <input
               id={`${idPrefix}-concurrency`}
@@ -460,7 +481,7 @@ export function StorageMigrationWizard({
         {destDriver === 'local-fs' && (
           <div>
             <label htmlFor={`${idPrefix}-local-dir`} className="mb-1 block text-[11px] font-medium">
-              Destination Local Directory Path
+              {t('hosting.destinationLocalDirectoryPath')}
             </label>
             <input
               id={`${idPrefix}-local-dir`}
@@ -486,7 +507,7 @@ export function StorageMigrationWizard({
                 htmlFor={`${idPrefix}-s3-bucket`}
                 className="mb-1 block text-[11px] font-medium"
               >
-                S3 Bucket Name
+                {t('hosting.s3BucketName')}
               </label>
               <input
                 id={`${idPrefix}-s3-bucket`}
@@ -509,7 +530,7 @@ export function StorageMigrationWizard({
                 htmlFor={`${idPrefix}-s3-endpoint`}
                 className="mb-1 block text-[11px] font-medium"
               >
-                S3 Endpoint URL (SeaweedFS / R2 / MinIO / Custom)
+                {t('hosting.s3EndpointUrlSeaweedFSR2MinIO')}
               </label>
               <input
                 id={`${idPrefix}-s3-endpoint`}
@@ -532,7 +553,7 @@ export function StorageMigrationWizard({
                 htmlFor={`${idPrefix}-s3-region`}
                 className="mb-1 block text-[11px] font-medium"
               >
-                S3 Region
+                {t('hosting.s3Region')}
               </label>
               <input
                 id={`${idPrefix}-s3-region`}
@@ -556,10 +577,10 @@ export function StorageMigrationWizard({
                   id={`${idPrefix}-s3-path-style`}
                   checked={s3ForcePathStyle}
                   onCheckedChange={setS3ForcePathStyle}
-                  ariaLabel="Force Path-Style URLs"
+                  ariaLabel={t('hosting.forcePathStyleURLs')}
                 />
                 <label htmlFor={`${idPrefix}-s3-path-style`} className="text-xs cursor-pointer">
-                  Force Path-Style URLs (recommended for SeaweedFS / Garage / local S3)
+                  {t('hosting.forcePathStyleURLsRecommendedFor')}
                 </label>
               </div>
             </div>
@@ -569,10 +590,10 @@ export function StorageMigrationWizard({
                 htmlFor={`${idPrefix}-s3-ak`}
                 className="mb-1 flex items-center gap-1 text-[11px] font-medium"
               >
-                <span>Access Key ID</span>
+                <span>{t('hosting.accessKeyId')}</span>
                 <HelpTip
-                  content="Stored encrypted at rest and never written to server logs."
-                  ariaLabel="About Access Key ID security"
+                  content={t('hosting.storedEncryptedAtRestAndNever')}
+                  ariaLabel={t('hosting.aboutAccessKeyIdSecurity')}
                 />
               </label>
               <input
@@ -582,7 +603,7 @@ export function StorageMigrationWizard({
                 autoComplete="off"
                 value={s3AccessKeyId}
                 onChange={(e) => setS3AccessKeyId(e.target.value)}
-                placeholder="Optional if set via env"
+                placeholder={t('hosting.optionalIfSetViaEnv')}
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
@@ -597,10 +618,10 @@ export function StorageMigrationWizard({
                 htmlFor={`${idPrefix}-s3-sk`}
                 className="mb-1 flex items-center gap-1 text-[11px] font-medium"
               >
-                <span>Secret Access Key</span>
+                <span>{t('hosting.secretAccessKey')}</span>
                 <HelpTip
-                  content="Stored encrypted at rest and never written to server logs."
-                  ariaLabel="About Secret Access Key security"
+                  content={t('hosting.storedEncryptedAtRestAndNever')}
+                  ariaLabel={t('hosting.aboutSecretAccessKeySecurity')}
                 />
               </label>
               <input
@@ -610,7 +631,7 @@ export function StorageMigrationWizard({
                 autoComplete="off"
                 value={s3SecretAccessKey}
                 onChange={(e) => setS3SecretAccessKey(e.target.value)}
-                placeholder="Optional if set via env"
+                placeholder={t('hosting.optionalIfSetViaEnv')}
                 className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
@@ -629,7 +650,7 @@ export function StorageMigrationWizard({
                 htmlFor={`${idPrefix}-gd-folder`}
                 className="mb-1 block text-[11px] font-medium"
               >
-                Google Drive Folder ID
+                {t('hosting.googleDriveFolderId')}
               </label>
               <input
                 id={`${idPrefix}-gd-folder`}
@@ -651,10 +672,10 @@ export function StorageMigrationWizard({
                 htmlFor={`${idPrefix}-gd-token`}
                 className="mb-1 flex items-center gap-1 text-[11px] font-medium"
               >
-                <span>OAuth Access Token</span>
+                <span>{t('hosting.oAuthAccessToken')}</span>
                 <HelpTip
-                  content="Stored encrypted at rest and redacted from all logs and responses."
-                  ariaLabel="About OAuth token security"
+                  content={t('hosting.storedEncryptedAtRestAndRedacted')}
+                  ariaLabel={t('hosting.aboutOAuthTokenSecurity')}
                 />
               </label>
               <input
@@ -686,7 +707,7 @@ export function StorageMigrationWizard({
             onClick={() => void handleRunMigration(true)}
           >
             <ScanSearch size={14} aria-hidden="true" />
-            <span>Dry-run scan</span>
+            <span>{t('hosting.dryRunScan')}</span>
           </Button>
 
           <Button
@@ -698,7 +719,9 @@ export function StorageMigrationWizard({
             onClick={() => void handleRunMigration(false)}
           >
             <Play size={14} aria-hidden="true" />
-            <span>{running ? 'Migrating & verifying…' : 'Run verified migration'}</span>
+            <span>
+              {running ? t('hosting.migratingAndVerifying') : t('hosting.runVerifiedMigration')}
+            </span>
           </Button>
 
           <span
@@ -706,10 +729,10 @@ export function StorageMigrationWizard({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <ShieldCheck size={13} aria-hidden="true" />
-            <span>Every transferred file is verified automatically</span>
+            <span>{t('hosting.everyTransferredFileIsVerifiedAutomatically')}</span>
             <HelpTip
-              content="Checks every file's SHA-256 checksum on readback before unlocking storage cutover."
-              ariaLabel="About transfer verification"
+              content={t('hosting.checksEveryFilesSha256Checksum')}
+              ariaLabel={t('hosting.aboutTransferVerification')}
             />
           </span>
         </div>
@@ -728,7 +751,7 @@ export function StorageMigrationWizard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-semibold">
-                Migration Job · <span className="font-mono">{selectedJob.id}</span>
+                {t('hosting.migrationJob')} <span className="font-mono">{selectedJob.id}</span>
               </h3>
               <p className="text-[11px] font-mono" style={{ color: 'var(--yesson-text-muted)' }}>
                 {selectedJob.source_uri_redacted} → {selectedJob.destination_uri_redacted}
@@ -745,12 +768,12 @@ export function StorageMigrationWizard({
               }}
             >
               {selectedJob.dry_run
-                ? 'Dry-Run Scan'
+                ? t('hosting.dryRunScan2')
                 : selectedJob.status === 'running'
-                  ? 'Running…'
+                  ? t('hosting.running')
                   : selectedJob.failed > 0
-                    ? `Failed (${selectedJob.failed})`
-                    : 'Verified Complete'}
+                    ? t('hosting.failedFailed', { failed: selectedJob.failed })
+                    : t('hosting.verifiedComplete')}
             </span>
           </div>
 
@@ -758,7 +781,10 @@ export function StorageMigrationWizard({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
               <span>
-                Progress: {selectedJob.processed_count} / {selectedJob.total_scanned} blob(s)
+                {t('hosting.progressProcessedCountTotalScannedBlob', {
+                  processed_count: selectedJob.processed_count,
+                  total_scanned: selectedJob.total_scanned,
+                })}
               </span>
               <span data-testid="storage-job-percent" className="font-mono font-semibold">
                 {selectedJob.percent}%
@@ -766,7 +792,7 @@ export function StorageMigrationWizard({
             </div>
             <div
               role="progressbar"
-              aria-label="Storage migration progress"
+              aria-label={t('hosting.storageMigrationProgress')}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={selectedJob.percent}
@@ -794,7 +820,7 @@ export function StorageMigrationWizard({
               }}
             >
               <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Scanned
+                {t('hosting.scanned')}
               </div>
               <div data-testid="storage-metric-scanned" className="font-mono font-semibold">
                 {selectedJob.total_scanned}
@@ -808,7 +834,7 @@ export function StorageMigrationWizard({
               }}
             >
               <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                {selectedJob.dry_run ? 'Would Transfer' : 'Migrated'}
+                {selectedJob.dry_run ? t('hosting.wouldTransfer') : t('hosting.migrated')}
               </div>
               <div data-testid="storage-metric-migrated" className="font-mono font-semibold">
                 {selectedJob.migrated}
@@ -822,7 +848,7 @@ export function StorageMigrationWizard({
               }}
             >
               <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Skipped
+                {t('hosting.skipped')}
               </div>
               <div data-testid="storage-metric-skipped" className="font-mono font-semibold">
                 {selectedJob.skipped}
@@ -836,7 +862,7 @@ export function StorageMigrationWizard({
               }}
             >
               <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                SHA-256 Verified
+                {t('hosting.sha256Verified')}
               </div>
               <div data-testid="storage-metric-verified" className="font-mono font-semibold">
                 {selectedJob.verified}
@@ -851,7 +877,7 @@ export function StorageMigrationWizard({
               }}
             >
               <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Failed
+                {t('common.failed')}
               </div>
               <div
                 data-testid="storage-metric-failed"
@@ -871,7 +897,7 @@ export function StorageMigrationWizard({
               }}
             >
               <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Bytes
+                {t('hosting.bytes')}
               </div>
               <div data-testid="storage-metric-bytes" className="font-mono font-semibold">
                 {formatBytes(selectedJob.bytes_transferred)}
@@ -896,8 +922,9 @@ export function StorageMigrationWizard({
               >
                 <ShieldAlert size={14} aria-hidden="true" />
                 <span>
-                  Checksum / Transfer Failures ({selectedJob.failures.length}) — Active Driver
-                  Cutover Hard-Locked
+                  {t('hosting.checksumTransferFailuresCountActiveDriver', {
+                    count: selectedJob.failures.length,
+                  })}
                 </span>
               </div>
               <ul className="space-y-1 font-mono text-[11px]">
@@ -928,7 +955,7 @@ export function StorageMigrationWizard({
                 ) : (
                   <Lock size={14} aria-hidden="true" />
                 )}
-                <span>Step 4 · Active Storage Driver Cutover Lock</span>
+                <span>{t('hosting.step4ActiveStorageDriverCutover')}</span>
               </div>
               <span
                 data-testid="storage-cutover-lock-state"
@@ -942,7 +969,9 @@ export function StorageMigrationWizard({
                     : 'var(--yesson-danger)',
                 }}
               >
-                {selectedJob.cutover_eligible ? 'Unlocked (SHA-256 Verified)' : 'Cutover Locked'}
+                {selectedJob.cutover_eligible
+                  ? t('hosting.unlockedSha256Verified')
+                  : t('hosting.cutoverLocked')}
               </span>
             </div>
 
@@ -956,9 +985,11 @@ export function StorageMigrationWizard({
               </p>
             ) : (
               <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                100% of scanned blobs ({selectedJob.verified}/{selectedJob.total_scanned}) passed
-                SHA-256 readback verification with 0 failures. You may safely switch the active
-                driver to <strong className="font-mono">{selectedJob.destination_driver}</strong>.
+                {t('hosting.100OfScannedBlobsVerifiedTotal', {
+                  verified: selectedJob.verified,
+                  total_scanned: selectedJob.total_scanned,
+                })}{' '}
+                <strong className="font-mono">{selectedJob.destination_driver}</strong>.
               </p>
             )}
 
@@ -973,8 +1004,10 @@ export function StorageMigrationWizard({
                 <CheckCircle2 size={14} aria-hidden="true" />
                 <span>
                   {cuttingOver
-                    ? 'Switching Active Driver…'
-                    : `Cutover Active Driver to ${selectedJob.destination_driver}`}
+                    ? t('hosting.switchingActiveDriver')
+                    : t('hosting.cutoverActiveDriverToDestinationDriver', {
+                        destination_driver: selectedJob.destination_driver,
+                      })}
                 </span>
               </Button>
             </div>
@@ -995,20 +1028,25 @@ export function StorageMigrationWizard({
                 <div className="flex items-center gap-1.5 font-semibold">
                   <CheckCircle2 size={14} aria-hidden="true" />
                   <span>
-                    Active Storage Switched: {cutoverResult.previous_driver} →{' '}
-                    {cutoverResult.active_storage.driver} ({cutoverResult.verified_blob_count}{' '}
-                    verified blobs)
+                    {t('hosting.activeStorageSwitchedPreviousDriverDriver', {
+                      previous_driver: cutoverResult.previous_driver,
+                      driver: cutoverResult.active_storage.driver,
+                      verified_blob_count: cutoverResult.verified_blob_count,
+                    })}
                   </span>
                 </div>
                 <Button
                   type="button"
                   variant="secondary"
                   onClick={() =>
-                    void copyText('Redacted storage .env', cutoverResult.env_snippet_redacted)
+                    void copyText(
+                      t('hosting.redactedStorageEnv'),
+                      cutoverResult.env_snippet_redacted,
+                    )
                   }
                 >
                   <Copy size={12} aria-hidden="true" />
-                  <span>Copy Redacted .env</span>
+                  <span>{t('hosting.copyRedactedEnv')}</span>
                 </Button>
               </div>
               <pre
@@ -1034,7 +1072,7 @@ export function StorageMigrationWizard({
             borderColor: 'var(--yesson-border)',
           }}
         >
-          <h3 className="text-xs font-semibold">Recent Migration Jobs</h3>
+          <h3 className="text-xs font-semibold">{t('hosting.recentMigrationJobs')}</h3>
           <div className="overflow-x-auto">
             <table
               data-testid="storage-jobs-table"
@@ -1042,11 +1080,11 @@ export function StorageMigrationWizard({
             >
               <thead>
                 <tr className="border-b" style={{ borderColor: 'var(--yesson-border)' }}>
-                  <th className="py-1.5 pr-3 font-medium">Job ID</th>
-                  <th className="py-1.5 pr-3 font-medium">Route</th>
-                  <th className="py-1.5 pr-3 font-medium">Mode</th>
-                  <th className="py-1.5 pr-3 font-medium">Verified / Failed</th>
-                  <th className="py-1.5 pr-3 font-medium">Cutover</th>
+                  <th className="py-1.5 pr-3 font-medium">{t('hosting.jobId')}</th>
+                  <th className="py-1.5 pr-3 font-medium">{t('hosting.route')}</th>
+                  <th className="py-1.5 pr-3 font-medium">{t('settings.mode')}</th>
+                  <th className="py-1.5 pr-3 font-medium">{t('hosting.verifiedFailed')}</th>
+                  <th className="py-1.5 pr-3 font-medium">{t('hosting.cutover')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1062,13 +1100,17 @@ export function StorageMigrationWizard({
                       {j.source_driver} → {j.destination_driver}
                     </td>
                     <td className="py-1.5 pr-3 text-[11px]">
-                      {j.dry_run ? 'Dry-run' : 'Verified live'}
+                      {j.dry_run ? t('hosting.dryRun') : t('hosting.verifiedLive')}
                     </td>
                     <td className="py-1.5 pr-3 font-mono text-[11px]">
-                      {j.verified}/{j.total_scanned} · {j.failed} failed
+                      {t('hosting.verifiedTotalScannedFailedFailed', {
+                        verified: j.verified,
+                        total_scanned: j.total_scanned,
+                        failed: j.failed,
+                      })}
                     </td>
                     <td className="py-1.5 pr-3 text-[11px]">
-                      {j.cutover_eligible ? 'Eligible' : 'Locked'}
+                      {j.cutover_eligible ? t('hosting.eligible') : t('common.locked')}
                     </td>
                   </tr>
                 ))}

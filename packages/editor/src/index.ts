@@ -341,3 +341,5 @@ export {
   seedSyntheticDocument,
 } from './factory.js';
 export type { YessonEditorExtensionsOptions } from './factory.js';
+
+export { setEditorLocalization } from './extensions/localization.js';

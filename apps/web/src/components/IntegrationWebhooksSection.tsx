@@ -24,6 +24,8 @@ import {
   rotateWebhookSecret,
   updateIntegrationWebhook,
 } from '../lib/integrations';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 
 export interface IntegrationWebhooksSectionProps {
   workspaceId: string;
@@ -34,13 +36,13 @@ export interface IntegrationWebhooksSectionProps {
   onSecretRevealed: (payload: { label: string; value: string; appName: string }) => void;
 }
 
-const EVENT_LABELS: Record<WebhookEventType, string> = {
-  'page.created': 'Page created',
-  'page.updated': 'Page updated',
-  'page.deleted': 'Page deleted',
-  'database.row.created': 'Database row created',
-  'database.row.updated': 'Database row updated',
-  'comment.created': 'Comment created',
+const EVENT_LABELS: Record<WebhookEventType, MessageKey> = {
+  'page.created': 'connections.pageCreated',
+  'page.updated': 'connections.pageUpdated',
+  'page.deleted': 'connections.pageDeleted',
+  'database.row.created': 'connections.databaseRowCreated',
+  'database.row.updated': 'connections.databaseRowUpdated',
+  'comment.created': 'connections.commentCreated',
 };
 
 function statusBadgeStyle(status: WebhookDelivery['status']): CSSProperties {
@@ -76,6 +78,7 @@ export function IntegrationWebhooksSection({
   isLocalOnlyMode = false,
   onSecretRevealed,
 }: IntegrationWebhooksSectionProps) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [subscriptions, setSubscriptions] = useState<WebhookSubscription[]>([]);
   const [loading, setLoading] = useState(false);
@@ -107,11 +110,11 @@ export function IntegrationWebhooksSection({
       const list = await listIntegrationWebhooks(workspaceId, appId, actorId);
       setSubscriptions(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load webhooks');
+      setError(err instanceof Error ? err.message : t('connections.failedToLoadWebhooks'));
     } finally {
       setLoading(false);
     }
-  }, [workspaceId, appId, actorId, isLocalOnlyMode]);
+  }, [workspaceId, appId, actorId, isLocalOnlyMode, t]);
 
   useEffect(() => {
     if (expanded) {
@@ -130,12 +133,12 @@ export function IntegrationWebhooksSection({
         });
         setDeliveriesBySub((prev) => ({ ...prev, [webhookId]: list }));
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load delivery logs');
+        setError(err instanceof Error ? err.message : t('connections.failedToLoadDeliveryLogs'));
       } finally {
         setLoadingLogsSubId(null);
       }
     },
-    [workspaceId, appId, actorId],
+    [workspaceId, appId, actorId, t],
   );
 
   const handleToggleEvent = (ev: WebhookEventType) => {
@@ -146,11 +149,11 @@ export function IntegrationWebhooksSection({
 
   const handleCreate = async () => {
     if (!url.trim()) {
-      setError('Webhook endpoint URL is required.');
+      setError(t('connections.webhookEndpointUrlIsRequired'));
       return;
     }
     if (selectedEvents.length === 0) {
-      setError('Select at least one webhook event.');
+      setError(t('connections.selectAtLeastOneWebhookEvent'));
       return;
     }
     setSubmitting(true);
@@ -170,13 +173,13 @@ export function IntegrationWebhooksSection({
       setDescription('');
       setShowCreate(false);
       onSecretRevealed({
-        label: 'Webhook signing secret',
+        label: t('connections.webhookSigningSecret'),
         value: res.signing_secret,
         appName,
       });
       await loadSubscriptions();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create webhook');
+      setError(err instanceof Error ? err.message : t('connections.failedToCreateWebhook'));
     } finally {
       setSubmitting(false);
     }
@@ -193,7 +196,7 @@ export function IntegrationWebhooksSection({
       );
       await loadSubscriptions();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update webhook');
+      setError(err instanceof Error ? err.message : t('connections.failedToUpdateWebhook'));
     }
   };
 
@@ -202,13 +205,13 @@ export function IntegrationWebhooksSection({
     try {
       const rotated = await rotateWebhookSecret(workspaceId, appId, sub.id, actorId);
       onSecretRevealed({
-        label: 'Rotated webhook signing secret',
+        label: t('connections.rotatedWebhookSigningSecret'),
         value: rotated.signing_secret,
         appName,
       });
       await loadSubscriptions();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to rotate webhook secret');
+      setError(err instanceof Error ? err.message : t('connections.failedToRotateWebhookSecret'));
     }
   };
 
@@ -219,7 +222,7 @@ export function IntegrationWebhooksSection({
       if (openLogsSubId === sub.id) setOpenLogsSubId(null);
       await loadSubscriptions();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete webhook');
+      setError(err instanceof Error ? err.message : t('connections.failedToDeleteWebhook'));
     }
   };
 
@@ -238,7 +241,7 @@ export function IntegrationWebhooksSection({
       await redeliverWebhookDelivery(workspaceId, appId, webhookId, deliveryId, actorId);
       await loadDeliveries(webhookId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to queue redelivery');
+      setError(err instanceof Error ? err.message : t('connections.failedToQueueRedelivery'));
     }
   };
 
@@ -257,7 +260,7 @@ export function IntegrationWebhooksSection({
         >
           {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           <Webhook size={12} />
-          <span>Outbound Webhooks</span>
+          <span>{t('connections.outboundWebhooks')}</span>
           {expanded && <span className="opacity-65">({subscriptions.length})</span>}
         </button>
 
@@ -269,7 +272,7 @@ export function IntegrationWebhooksSection({
             onClick={() => setShowCreate((prev) => !prev)}
           >
             <Plus size={11} className="mr-1" />
-            Add webhook
+            {t('connections.addWebhook')}
           </Button>
         )}
       </div>
@@ -296,7 +299,7 @@ export function IntegrationWebhooksSection({
           }}
         >
           <div className="space-y-1">
-            <label className="block text-[11px] font-medium">Endpoint URL</label>
+            <label className="block text-[11px] font-medium">{t('common.endpointUrl')}</label>
             <input
               type="url"
               value={url}
@@ -309,26 +312,28 @@ export function IntegrationWebhooksSection({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[11px] font-medium">Description (optional)</label>
+            <label className="block text-[11px] font-medium">
+              {t('connections.descriptionOptional')}
+            </label>
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Sync page updates to external worker"
+              placeholder={t('connections.syncPageUpdatesToExternalWorker')}
               className="w-full rounded border bg-transparent px-2 py-1 text-[11px] outline-none"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
           </div>
 
           <div className="space-y-1">
-            <div className="text-[11px] font-medium">Subscribed events</div>
+            <div className="text-[11px] font-medium">{t('connections.subscribedEvents')}</div>
             <div className="grid grid-cols-2 gap-2">
               {WEBHOOK_EVENT_TYPES.map((ev) => (
                 <Checkbox
                   key={ev}
                   checked={selectedEvents.includes(ev)}
                   onCheckedChange={() => handleToggleEvent(ev)}
-                  label={<span className="text-xs">{EVENT_LABELS[ev]}</span>}
+                  label={<span className="text-xs">{t(EVENT_LABELS[ev])}</span>}
                 />
               ))}
             </div>
@@ -336,7 +341,7 @@ export function IntegrationWebhooksSection({
 
           <div className="flex justify-end gap-1.5">
             <Button size="sm" variant="secondary" onClick={() => setShowCreate(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               size="sm"
@@ -345,7 +350,7 @@ export function IntegrationWebhooksSection({
               data-testid={`webhook-create-submit-${appId}`}
               onClick={() => void handleCreate()}
             >
-              {submitting ? 'Creating…' : 'Create webhook'}
+              {submitting ? t('common.creating') : t('connections.createWebhook')}
             </Button>
           </div>
         </div>
@@ -354,11 +359,11 @@ export function IntegrationWebhooksSection({
       {expanded &&
         (loading ? (
           <div className="text-[11px] py-1" style={{ color: 'var(--yesson-text-muted)' }}>
-            Loading webhooks…
+            {t('connections.loadingWebhooks')}
           </div>
         ) : subscriptions.length === 0 ? (
           <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            No outbound webhooks configured for this integration.
+            {t('connections.noOutboundWebhooksConfiguredForThis')}
           </div>
         ) : (
           <div className="space-y-2">
@@ -387,7 +392,7 @@ export function IntegrationWebhooksSection({
                               color: 'var(--yesson-status-warn-fg)',
                             }}
                           >
-                            Paused
+                            {t('automations.paused')}
                           </span>
                         )}
                       </div>
@@ -410,7 +415,9 @@ export function IntegrationWebhooksSection({
                           className="text-[10px] font-mono ml-1"
                           style={{ color: 'var(--yesson-text-muted)' }}
                         >
-                          secret: {sub.secret_prefix}…
+                          {t('connections.secretSecretPrefix', {
+                            secret_prefix: sub.secret_prefix,
+                          })}
                         </span>
                       </div>
                     </div>
@@ -422,13 +429,13 @@ export function IntegrationWebhooksSection({
                         data-testid={`webhook-logs-btn-${sub.id}`}
                         onClick={() => handleToggleLogs(sub.id)}
                       >
-                        {logsOpen ? 'Hide logs' : 'Deliveries'}
+                        {logsOpen ? t('connections.hideLogs') : t('connections.deliveries')}
                       </Button>
-                      <Tooltip content="Rotate signing secret" side="bottom">
+                      <Tooltip content={t('connections.rotateSigningSecret')} side="bottom">
                         <Button
                           size="sm"
                           variant="secondary"
-                          aria-label="Rotate signing secret"
+                          aria-label={t('connections.rotateSigningSecret')}
                           onClick={() => void handleRotate(sub)}
                         >
                           <RefreshCw size={11} />
@@ -439,13 +446,13 @@ export function IntegrationWebhooksSection({
                         variant="secondary"
                         onClick={() => void handleToggleActive(sub)}
                       >
-                        {sub.is_active ? 'Pause' : 'Resume'}
+                        {sub.is_active ? t('graph.pause') : t('common.resume')}
                       </Button>
-                      <Tooltip content="Delete webhook" side="bottom">
+                      <Tooltip content={t('connections.deleteWebhook')} side="bottom">
                         <Button
                           size="sm"
                           variant="secondary"
-                          aria-label="Delete webhook"
+                          aria-label={t('connections.deleteWebhook')}
                           onClick={() => void handleDelete(sub)}
                         >
                           <Trash2 size={11} />
@@ -462,7 +469,7 @@ export function IntegrationWebhooksSection({
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-[10px] font-semibold uppercase tracking-wide opacity-70">
-                          Delivery Log ({deliveries.length})
+                          {t('connections.deliveryLogCount', { count: deliveries.length })}
                         </span>
                         <button
                           type="button"
@@ -470,17 +477,17 @@ export function IntegrationWebhooksSection({
                           style={{ color: 'var(--yesson-text-muted)' }}
                           onClick={() => void loadDeliveries(sub.id)}
                         >
-                          Refresh
+                          {t('common.refresh')}
                         </button>
                       </div>
 
                       {loadingLogsSubId === sub.id ? (
                         <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                          Loading deliveries…
+                          {t('connections.loadingDeliveries')}
                         </div>
                       ) : deliveries.length === 0 ? (
                         <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                          No deliveries recorded yet.
+                          {t('connections.noDeliveriesRecordedYet')}
                         </div>
                       ) : (
                         <div className="overflow-x-auto">
@@ -490,13 +497,13 @@ export function IntegrationWebhooksSection({
                                 className="border-b text-[10px] uppercase tracking-wide opacity-70"
                                 style={{ borderColor: 'var(--yesson-border)' }}
                               >
-                                <th className="py-1 pr-2">Status</th>
-                                <th className="py-1 pr-2">Event</th>
+                                <th className="py-1 pr-2">{t('common.status')}</th>
+                                <th className="py-1 pr-2">{t('audit.event')}</th>
                                 <th className="py-1 pr-2">HTTP</th>
-                                <th className="py-1 pr-2">Attempts</th>
-                                <th className="py-1 pr-2">Duration</th>
-                                <th className="py-1 pr-2">Details</th>
-                                <th className="py-1 text-right">Action</th>
+                                <th className="py-1 pr-2">{t('connections.attempts')}</th>
+                                <th className="py-1 pr-2">{t('connections.duration')}</th>
+                                <th className="py-1 pr-2">{t('connections.details')}</th>
+                                <th className="py-1 text-right">{t('search.action')}</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -531,17 +538,20 @@ export function IntegrationWebhooksSection({
                                     title={d.last_error ?? d.last_response_preview ?? ''}
                                     style={{ color: 'var(--yesson-text-muted)' }}
                                   >
-                                    {d.last_error ?? d.last_response_preview ?? 'OK'}
+                                    {d.last_error ?? d.last_response_preview ?? t('connections.ok')}
                                   </td>
                                   <td className="py-1 text-right">
-                                    <Tooltip content="Queue redelivery" side="bottom">
+                                    <Tooltip
+                                      content={t('connections.queueRedelivery')}
+                                      side="bottom"
+                                    >
                                       <button
                                         type="button"
                                         className="inline-flex items-center gap-1 text-[10px] hover:underline cursor-pointer"
                                         onClick={() => void handleRedeliver(sub.id, d.id)}
                                       >
                                         <RotateCcw size={10} />
-                                        Redeliver
+                                        {t('connections.redeliver')}
                                       </button>
                                     </Tooltip>
                                   </td>

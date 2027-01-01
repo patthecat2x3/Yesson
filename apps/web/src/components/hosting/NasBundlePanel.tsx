@@ -22,6 +22,7 @@ import {
   type NasTlsMode,
   testHostConnection,
 } from '../../lib/hosting';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 export interface NasBundlePanelProps {
   defaultTestUrl: string;
@@ -31,6 +32,7 @@ export interface NasBundlePanelProps {
 type BundlePreviewTab = 'env' | 'compose' | 'caddy' | 'garage';
 
 export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps) {
+  const { t } = useI18n();
   const idPrefix = useId();
   const [config, setConfig] = useState<NasBundleConfig>(() => createDefaultNasBundleConfig());
   const [activeFileTab, setActiveFileTab] = useState<BundlePreviewTab>('compose');
@@ -38,7 +40,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
   const [testingConnection, setTestingConnection] = useState(false);
   const [connectionResult, setConnectionResult] = useState<HostConnectionTestResult | null>(null);
 
-  const bundle = useMemo(() => generateNasDeploymentBundle(config), [config]);
+  const bundle = useMemo(() => generateNasDeploymentBundle(config, t), [config, t]);
 
   const effectiveTab: BundlePreviewTab =
     activeFileTab === 'garage' && !bundle.garageToml ? 'compose' : activeFileTab;
@@ -80,15 +82,15 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
         garageRpcSecret: generateRandomHex(32),
       },
     }));
-    onNotify('Regenerated fresh security keys');
+    onNotify(t('hosting.regeneratedFreshSecurityKeys'));
   };
 
   const handleCopy = async (text: string, label: string) => {
     try {
       await navigator.clipboard?.writeText(text);
-      onNotify(`${label} copied`);
+      onNotify(t('hosting.labelCopied', { label }));
     } catch {
-      onNotify(`Unable to copy ${label}`);
+      onNotify(t('hosting.unableToCopyLabel', { label }));
     }
   };
 
@@ -99,7 +101,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
     if (bundle.garageToml) {
       downloadTextFile('garage.toml', bundle.garageToml);
     }
-    onNotify('Downloaded NAS deployment bundle files');
+    onNotify(t('hosting.downloadedNasDeploymentBundleFiles'));
   };
 
   const handleRunConnectionTest = async () => {
@@ -126,11 +128,10 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
           <div className="space-y-1">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <Server size={16} aria-hidden="true" />
-              Docker Stack Configuration
+              {t('hosting.dockerStackConfiguration')}
             </h2>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-              Generate a production Docker Compose stack with Caddy HTTPS and optional S3 storage
-              for Synology, TrueNAS, Unraid, or any internal Linux server.
+              {t('hosting.generateAProductionDockerComposeStack')}
             </p>
           </div>
 
@@ -142,7 +143,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
             onClick={handleRegenerateSecrets}
           >
             <KeyRound size={13} aria-hidden="true" />
-            <span>Regenerate secrets</span>
+            <span>{t('hosting.regenerateSecrets')}</span>
           </Button>
         </div>
 
@@ -151,7 +152,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor={`${idPrefix}-nas-domain`} className="mb-1 block text-xs font-medium">
-                Primary domain / LAN hostname
+                {t('hosting.primaryDomainLanHostname')}
               </label>
               <Input
                 id={`${idPrefix}-nas-domain`}
@@ -169,10 +170,10 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                 htmlFor={`${idPrefix}-nas-usercontent-domain`}
                 className="mb-1 flex items-center gap-1 text-xs font-medium"
               >
-                <span>File &amp; media domain</span>
+                <span>{t('hosting.fileAndMediaDomain')}</span>
                 <HelpTip
-                  content="Serves uploaded files from a separate origin so user attachments stay isolated from workspace cookies."
-                  ariaLabel="About isolated file domain"
+                  content={t('hosting.servesUploadedFilesFromASeparate')}
+                  ariaLabel={t('hosting.aboutIsolatedFileDomain')}
                 />
               </label>
               <Input
@@ -192,7 +193,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label htmlFor={`${idPrefix}-nas-tls`} className="mb-1 block text-xs font-medium">
-                HTTPS / TLS mode
+                {t('hosting.httpsTlsMode')}
               </label>
               <Select
                 id={`${idPrefix}-nas-tls`}
@@ -204,16 +205,16 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                   setConfig((prev) => ({ ...prev, tlsMode: val as NasTlsMode }))
                 }
                 options={[
-                  { value: 'internal', label: 'Caddy Local CA' },
-                  { value: 'acme', label: 'Automatic Let’s Encrypt' },
-                  { value: 'custom_cert', label: 'Custom TLS certificate' },
+                  { value: 'internal', label: t('hosting.caddyLocalCa') },
+                  { value: 'acme', label: t('hosting.automaticLetsEncrypt') },
+                  { value: 'custom_cert', label: t('hosting.customTlsCertificate') },
                 ]}
               />
             </div>
 
             <div>
               <label htmlFor={`${idPrefix}-nas-storage`} className="mb-1 block text-xs font-medium">
-                File storage
+                {t('hosting.fileStorage')}
               </label>
               <Select
                 id={`${idPrefix}-nas-storage`}
@@ -228,7 +229,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                   }))
                 }
                 options={[
-                  { value: 'local-fs', label: 'Local Docker volume' },
+                  { value: 'local-fs', label: t('hosting.localDockerVolume') },
                   { value: 'seaweedfs', label: 'SeaweedFS S3' },
                   { value: 'garage', label: 'Garage S3' },
                 ]}
@@ -237,7 +238,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
 
             <div>
               <label htmlFor={`${idPrefix}-nas-preset`} className="mb-1 block text-xs font-medium">
-                Security preset
+                {t('security.securityPreset')}
               </label>
               <Select
                 id={`${idPrefix}-nas-preset`}
@@ -252,10 +253,10 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                   }))
                 }
                 options={[
-                  { value: 'low', label: 'Low' },
-                  { value: 'medium', label: 'Medium (Default)' },
-                  { value: 'high', label: 'High' },
-                  { value: 'extreme', label: 'Extreme' },
+                  { value: 'low', label: t('security.level.low') },
+                  { value: 'medium', label: t('hosting.mediumDefault') },
+                  { value: 'high', label: t('security.level.high') },
+                  { value: 'extreme', label: t('security.level.extreme') },
                 ]}
               />
             </div>
@@ -264,7 +265,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor={`${idPrefix}-nas-http`} className="mb-1 block text-xs font-medium">
-                HTTP port
+                {t('hosting.httpPort')}
               </label>
               <Input
                 id={`${idPrefix}-nas-http`}
@@ -281,7 +282,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
             </div>
             <div>
               <label htmlFor={`${idPrefix}-nas-https`} className="mb-1 block text-xs font-medium">
-                HTTPS port
+                {t('hosting.httpsPort')}
               </label>
               <Input
                 id={`${idPrefix}-nas-https`}
@@ -302,7 +303,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
         {config.tlsMode === 'acme' && (
           <div className="max-w-md">
             <label htmlFor={`${idPrefix}-acme-email`} className="mb-1 block text-xs font-medium">
-              ACME Certificate Email (Let’s Encrypt)
+              {t('hosting.acmeCertificateEmailLetsEncrypt')}
             </label>
             <input
               id={`${idPrefix}-acme-email`}
@@ -327,29 +328,29 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
           style={{ borderColor: 'var(--yesson-border-subtle)' }}
         >
           <SettingRow
-            title="Enable Valkey cache"
-            description="Optional for multi-server deployments. Leave off on a single NAS to save memory."
+            title={t('hosting.enableValkeyCache')}
+            description={t('hosting.optionalForMultiServerDeploymentsLeave')}
             control={
               <Switch
                 checked={config.enableValkey}
                 onCheckedChange={(checked) =>
                   setConfig((prev) => ({ ...prev, enableValkey: checked }))
                 }
-                ariaLabel="Enable Valkey cache"
+                ariaLabel={t('hosting.enableValkeyCache')}
                 data-testid="nas-valkey-switch"
               />
             }
           />
           <SettingRow
-            title="Enable remote AI access (MCP)"
-            description="Lets external AI assistants connect securely with workspace permissions."
+            title={t('hosting.enableRemoteAiAccessMcp')}
+            description={t('hosting.letsExternalAiAssistantsConnectSecurely')}
             control={
               <Switch
                 checked={config.enableMcp}
                 onCheckedChange={(checked) =>
                   setConfig((prev) => ({ ...prev, enableMcp: checked }))
                 }
-                ariaLabel="Enable remote MCP"
+                ariaLabel={t('hosting.enableRemoteMcp')}
                 data-testid="nas-mcp-switch"
               />
             }
@@ -387,7 +388,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Tabs
             variant="segmented"
-            ariaLabel="Generated NAS bundle files"
+            ariaLabel={t('hosting.generatedNasBundleFiles')}
             value={effectiveTab}
             onValueChange={(val) => setActiveFileTab(val as BundlePreviewTab)}
             options={[
@@ -418,7 +419,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
               onClick={() => void handleCopy(activeFileInfo.content, activeFileInfo.filename)}
             >
               <Copy size={13} className="mr-1.5" aria-hidden="true" />
-              Copy File
+              {t('hosting.copyFile')}
             </Button>
             <Button
               type="button"
@@ -427,7 +428,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
               onClick={() => downloadTextFile(activeFileInfo.filename, activeFileInfo.content)}
             >
               <Download size={13} className="mr-1.5" aria-hidden="true" />
-              Download {activeFileInfo.filename}
+              {t('hosting.downloadFilename', { filename: activeFileInfo.filename })}
             </Button>
             <Button
               type="button"
@@ -436,7 +437,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
               onClick={handleDownloadAll}
             >
               <Download size={13} className="mr-1.5" aria-hidden="true" />
-              Download All
+              {t('hosting.downloadAll')}
             </Button>
           </div>
         </div>
@@ -463,7 +464,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
         >
           <div className="min-w-0 flex-1">
             <span className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-              Launch Command
+              {t('hosting.launchCommand')}
             </span>
             <code
               data-testid="nas-launch-command"
@@ -475,10 +476,10 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
           <Button
             type="button"
             variant="secondary"
-            onClick={() => void handleCopy(bundle.commands.up, 'Launch command')}
+            onClick={() => void handleCopy(bundle.commands.up, t('hosting.launchCommand2'))}
           >
             <Copy size={12} className="mr-1.5" aria-hidden="true" />
-            Copy
+            {t('common.copy')}
           </Button>
         </div>
       </section>
@@ -494,16 +495,15 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
       >
         <div className="flex items-center gap-2">
           <PlugZap size={16} aria-hidden="true" />
-          <h3 className="text-sm font-semibold">Live NAS / Server Connection Tester</h3>
+          <h3 className="text-sm font-semibold">{t('hosting.liveNasServerConnectionTester')}</h3>
         </div>
         <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-          Verify live server reachability, latency, PostgreSQL/storage readiness, and HTTPS posture
-          before connecting clients.
+          {t('hosting.verifyLiveServerReachabilityLatencyPostgreSQL')}
         </p>
 
         <div className="flex flex-col gap-2 sm:flex-row">
           <label htmlFor={`${idPrefix}-test-url`} className="sr-only">
-            Target NAS or server URL
+            {t('hosting.targetNasOrServerUrl')}
           </label>
           <input
             id={`${idPrefix}-test-url`}
@@ -526,7 +526,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
             disabled={testingConnection}
             onClick={() => void handleRunConnectionTest()}
           >
-            {testingConnection ? 'Testing…' : 'Test Connection'}
+            {testingConnection ? t('hosting.testing') : t('hosting.testConnection')}
           </Button>
         </div>
 
@@ -548,8 +548,13 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
               )}
               <span>
                 {connectionResult.ok
-                  ? `Connected to ${connectionResult.normalizedUrl} (${connectionResult.latencyMs} ms)`
-                  : `Connection failed: ${connectionResult.error ?? 'Unreachable'}`}
+                  ? t('hosting.connectedToNormalizedUrlLatencyMsMs', {
+                      normalizedUrl: connectionResult.normalizedUrl,
+                      latencyMs: connectionResult.latencyMs,
+                    })
+                  : t('hosting.connectionFailedError', {
+                      error: connectionResult.error ?? t('hosting.unreachable'),
+                    })}
               </span>
             </div>
 
@@ -559,14 +564,14 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
                 <span>
-                  Status:{' '}
+                  {t('hosting.status')}{' '}
                   <strong style={{ color: 'var(--yesson-text)' }}>
                     {connectionResult.healthStatus ?? 'ok'}
                   </strong>
                 </span>
                 {connectionResult.version && (
                   <span>
-                    Version:{' '}
+                    {t('hosting.version')}{' '}
                     <strong style={{ color: 'var(--yesson-text)' }}>
                       {connectionResult.version}
                     </strong>
@@ -582,7 +587,7 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                 )}
                 {connectionResult.services.storage && (
                   <span>
-                    Storage:{' '}
+                    {t('hosting.storage')}{' '}
                     <strong style={{ color: 'var(--yesson-text)' }}>
                       {connectionResult.services.storage}
                     </strong>
@@ -591,8 +596,8 @@ export function NasBundlePanel({ defaultTestUrl, onNotify }: NasBundlePanelProps
                 <span className="inline-flex items-center gap-1">
                   <ShieldCheck size={12} aria-hidden="true" />
                   {connectionResult.pwaAndWebauthnReady
-                    ? 'Secure Origin (PWA & Passkeys OK)'
-                    : 'Plain HTTP (HTTPS recommended)'}
+                    ? t('hosting.secureOriginPwaAndPasskeysOk')
+                    : t('hosting.plainHttpHttpsRecommended')}
                 </span>
               </div>
             )}

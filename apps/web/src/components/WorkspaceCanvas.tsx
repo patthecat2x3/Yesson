@@ -196,7 +196,7 @@ export function WorkspaceCanvas({
           </div>
         </main>
       ) : (
-        <main aria-label="Page editor">
+        <main aria-label={t('editor.pageEditor')}>
           <PageEditorHost {...editorHostShared} page={activePage} role="primary" />
         </main>
       )}

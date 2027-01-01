@@ -4,7 +4,6 @@ import { FolderPlus, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import {
   type ClientPropertyDef,
-  FILTER_OPERATOR_LABELS,
   getOperatorsForPropertyType,
   getSelectOptions,
   getStatusConfig,
@@ -12,6 +11,7 @@ import {
   isFilterCondition,
   isOrFilter,
 } from './types';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 interface FilterGroupNode {
   combinator: 'and' | 'or';
@@ -95,6 +95,7 @@ function FilterGroupEditor({
   onChange,
   onRemoveSelf,
 }: FilterGroupEditorProps) {
+  const { t } = useI18n();
   const defaultProp = properties[0];
 
   const updateChild = (idx: number, nextChild: FilterCondition | FilterGroupNode) => {
@@ -153,28 +154,30 @@ function FilterGroupEditor({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs">
-          <span style={{ color: 'var(--yesson-text-muted)' }}>Match</span>
+          <span style={{ color: 'var(--yesson-text-muted)' }}>{t('databases.match')}</span>
           <Select
-            aria-label="Filter group combinator"
+            aria-label={t('databases.filterGroupCombinator')}
             data-testid={`filter-combinator-${pathPrefix}`}
             value={group.combinator}
             onValueChange={(v) => onChange({ ...group, combinator: v === 'or' ? 'or' : 'and' })}
             options={[
-              { value: 'and', label: 'AND' },
-              { value: 'or', label: 'OR' },
+              { value: 'and', label: t('databases.and') },
+              { value: 'or', label: t('databases.or') },
             ]}
             className="h-7 min-w-[76px] text-xs font-semibold uppercase"
           />
-          <span style={{ color: 'var(--yesson-text-muted)' }}>of the following rules:</span>
+          <span style={{ color: 'var(--yesson-text-muted)' }}>
+            {t('databases.ofTheFollowingRules')}
+          </span>
         </div>
         {onRemoveSelf && (
-          <Tooltip content="Remove group" side="top">
+          <Tooltip content={t('databases.removeGroup')} side="top">
             <button
               type="button"
               onClick={onRemoveSelf}
               className="rounded p-1 yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-danger)' }}
-              aria-label="Remove group"
+              aria-label={t('databases.removeGroup')}
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -221,11 +224,11 @@ function FilterGroupEditor({
                 className="w-10 text-center text-[11px] font-medium uppercase"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                {idx === 0 ? 'Where' : group.combinator}
+                {idx === 0 ? t('databases.where') : group.combinator}
               </span>
 
               <Select
-                aria-label="Filter property"
+                aria-label={t('databases.filterProperty')}
                 data-testid={`filter-prop-${childPath}`}
                 value={child.property_id}
                 onValueChange={(nextPropId) => {
@@ -244,7 +247,7 @@ function FilterGroupEditor({
               />
 
               <Select
-                aria-label="Filter operator"
+                aria-label={t('databases.filterOperator')}
                 data-testid={`filter-op-${childPath}`}
                 value={child.operator}
                 onValueChange={(op) =>
@@ -255,7 +258,7 @@ function FilterGroupEditor({
                 }
                 options={operators.map((op) => ({
                   value: op,
-                  label: FILTER_OPERATOR_LABELS[op],
+                  label: t(`databases.operator.${op}`),
                 }))}
                 className="h-7 min-w-[120px] text-xs"
               />
@@ -264,13 +267,13 @@ function FilterGroupEditor({
                 <>
                   {prop.type === 'checkbox' ? (
                     <Select
-                      aria-label="Filter checkbox value"
+                      aria-label={t('databases.filterCheckboxValue')}
                       data-testid={`filter-val-${childPath}`}
                       value={String(child.value ?? 'true')}
                       onValueChange={(v) => updateChild(idx, { ...child, value: v === 'true' })}
                       options={[
-                        { value: 'true', label: 'Checked' },
-                        { value: 'false', label: 'Unchecked' },
+                        { value: 'true', label: t('databases.checked') },
+                        { value: 'false', label: t('databases.unchecked') },
                       ]}
                       className="h-7 min-w-[110px] text-xs"
                     />
@@ -278,11 +281,11 @@ function FilterGroupEditor({
                       child.operator === 'status_group_does_not_equal') &&
                     statusCfg ? (
                     <Select
-                      aria-label="Filter status group"
+                      aria-label={t('databases.filterStatusGroup')}
                       data-testid={`filter-val-${childPath}`}
                       value={String(child.value ?? '')}
                       onValueChange={(v) => updateChild(idx, { ...child, value: v })}
-                      placeholder="Choose group..."
+                      placeholder={t('databases.chooseGroup')}
                       options={statusCfg.groups.map((g) => ({ value: g.key, label: g.name }))}
                       className="h-7 min-w-[130px] text-xs"
                     />
@@ -291,11 +294,11 @@ function FilterGroupEditor({
                       prop.type === 'multi_select') &&
                     selectOpts.length > 0 ? (
                     <Select
-                      aria-label="Filter option value"
+                      aria-label={t('databases.filterOptionValue')}
                       data-testid={`filter-val-${childPath}`}
                       value={String(child.value ?? '')}
                       onValueChange={(v) => updateChild(idx, { ...child, value: v })}
-                      placeholder="Choose option..."
+                      placeholder={t('databases.chooseOption')}
                       options={selectOpts.map((opt) => ({ value: opt.id, label: opt.name }))}
                       className="h-7 min-w-[130px] text-xs"
                     />
@@ -315,7 +318,7 @@ function FilterGroupEditor({
                               : e.target.value,
                         })
                       }
-                      placeholder="Value..."
+                      placeholder={t('databases.value2')}
                       className="yesson-input-shell h-7 min-w-[120px] flex-1 rounded-[6px] border px-2 text-xs outline-none"
                       style={{
                         borderColor: 'var(--yesson-control-border)',
@@ -327,13 +330,13 @@ function FilterGroupEditor({
                 </>
               )}
 
-              <Tooltip content="Remove rule" side="top" className="ml-auto">
+              <Tooltip content={t('databases.removeRule')} side="top" className="ml-auto">
                 <button
                   type="button"
                   onClick={() => removeChild(idx)}
                   className="rounded p-1 yesson-hover cursor-pointer"
                   style={{ color: 'var(--yesson-danger)' }}
-                  aria-label="Remove rule"
+                  aria-label={t('databases.removeRule')}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -352,7 +355,7 @@ function FilterGroupEditor({
           style={{ color: 'var(--yesson-text-muted)' }}
         >
           <Plus className="h-3.5 w-3.5" />
-          Add filter rule
+          {t('databases.addFilterRule')}
         </button>
         {depth < 3 && (
           <button
@@ -363,7 +366,7 @@ function FilterGroupEditor({
             style={{ color: 'var(--yesson-accent)' }}
           >
             <FolderPlus className="h-3.5 w-3.5" />
-            Add filter group
+            {t('databases.addFilterGroup')}
           </button>
         )}
       </div>
@@ -379,6 +382,7 @@ export interface FilterModalProps {
 }
 
 export function FilterModal({ filter, properties, onApply, onClose }: FilterModalProps) {
+  const { t } = useI18n();
   const defaultPropId = properties[0]?.id ?? '';
   const [root, setRoot] = useState<FilterGroupNode>(() => normalizeToGroup(filter, defaultPropId));
 
@@ -388,15 +392,15 @@ export function FilterModal({ filter, properties, onApply, onClose }: FilterModa
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title="Advanced Filter Groups"
+      title={t('databases.advancedFilterGroups')}
       data-testid="advanced-filter-modal"
       className="max-h-[85vh] w-full max-w-2xl overflow-auto p-4"
     >
       <div className="mb-3 flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-semibold">Advanced Filter Groups</h3>
+          <h3 className="text-sm font-semibold">{t('databases.advancedFilterGroups')}</h3>
           <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-            Combine rules with nested AND / OR logic groups.
+            {t('databases.combineRulesWithNestedAndOr')}
           </p>
         </div>
         <button
@@ -404,7 +408,7 @@ export function FilterModal({ filter, properties, onApply, onClose }: FilterModa
           onClick={onClose}
           className="rounded p-1 yesson-hover cursor-pointer"
           style={{ color: 'var(--yesson-text-muted)' }}
-          aria-label="Close filter modal"
+          aria-label={t('databases.closeFilterModal')}
         >
           <X className="h-4 w-4" />
         </button>
@@ -430,11 +434,11 @@ export function FilterModal({ filter, properties, onApply, onClose }: FilterModa
             onClose();
           }}
         >
-          Clear all filters
+          {t('databases.clearAllFilters')}
         </Button>
         <div className="flex items-center gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             type="button"
@@ -446,7 +450,7 @@ export function FilterModal({ filter, properties, onApply, onClose }: FilterModa
               onClose();
             }}
           >
-            Apply filters
+            {t('databases.applyFilters')}
           </Button>
         </div>
       </div>

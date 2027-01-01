@@ -114,7 +114,7 @@ export function MiniCalendarGrid({
   selectedIso: string;
   onSelectDateIso: (isoDate: string) => void;
 }) {
-  const { formatPrefs, locale, startOfWeek, timezone } = useI18n();
+  const { formatPrefs, locale, startOfWeek, timezone, t } = useI18n();
   const initialDate = useMemo(() => {
     const parts = selectedIso.slice(0, 10).split('-').map(Number);
     if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
@@ -150,7 +150,7 @@ export function MiniCalendarGrid({
         <div className="flex items-center gap-0.5">
           <button
             type="button"
-            aria-label="Previous month"
+            aria-label={t('common.previousMonth')}
             className="flex h-6 w-6 items-center justify-center rounded yesson-hover cursor-pointer"
             onClick={() => setViewMonth(new Date(year, month - 1, 1))}
           >
@@ -158,7 +158,7 @@ export function MiniCalendarGrid({
           </button>
           <button
             type="button"
-            aria-label="Next month"
+            aria-label={t('databases.operator.next_month')}
             className="flex h-6 w-6 items-center justify-center rounded yesson-hover cursor-pointer"
             onClick={() => setViewMonth(new Date(year, month + 1, 1))}
           >
@@ -224,7 +224,11 @@ export function buildMentionOptions(
   const normQ = normalizeForSearch(rawQuery);
 
   const matchingPages = pages.filter(
-    (p) => !normQ || normalizeForSearch(p.title || 'Untitled').includes(normQ),
+    (p) =>
+      !normQ ||
+      normalizeForSearch(p.title || translate(formatPrefs.locale, 'common.untitled')).includes(
+        normQ,
+      ),
   );
 
   if (mentionState.trigger === '[[') {
@@ -318,6 +322,7 @@ export function MentionPopover({
   onMentionPerson,
 }: MentionPopoverProps) {
   const i18n = useI18n();
+  const { t } = i18n;
   const { formatPrefs, timezone } = i18n;
   const portalId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -459,7 +464,7 @@ export function MentionPopover({
     const label = remindNote.trim() ? `${remindNote.trim()} · ${when}` : when;
 
     const created = onScheduleReminder({
-      title: remindNote.trim() || `Reminder (${when})`,
+      title: remindNote.trim() || t('editor.reminderWhen', { when }),
       remindAtIso: iso,
       blockUuid,
     });
@@ -510,11 +515,11 @@ export function MentionPopover({
 
   options.forEach((opt, idx) => {
     if (opt.kind === 'date' || opt.kind === 'remind_trigger') {
-      pushToSection('Date', opt, idx);
+      pushToSection(t('databases.propertyType.date'), opt, idx);
     } else if (opt.kind === 'person') {
-      pushToSection('People', opt, idx);
+      pushToSection(t('settings.people'), opt, idx);
     } else {
-      pushToSection('Link to page', opt, idx);
+      pushToSection(t('editor.linkToPage'), opt, idx);
     }
   });
 
@@ -523,7 +528,7 @@ export function MentionPopover({
       ref={rootRef}
       data-testid="mention-popover"
       role="listbox"
-      aria-label={mentionState.trigger === '[[' ? 'Link to page' : 'Mention'}
+      aria-label={mentionState.trigger === '[[' ? t('editor.linkToPage') : t('editor.mention')}
       className="yesson-animate-popover-in fixed z-[var(--yesson-z-popover,65)] w-[296px] overflow-y-auto rounded-[10px] border p-1.5 text-xs"
       style={{
         top: pos.top,
@@ -544,14 +549,14 @@ export function MentionPopover({
       {remindPickerOpen ? (
         <div data-testid="mention-remind-picker" className="p-1.5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold">Date & Reminder</span>
+            <span className="text-[11px] font-semibold">{t('editor.dateAndReminder')}</span>
             <button
               type="button"
               className="text-[11px] hover:underline cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
               onClick={() => setRemindPickerOpen(false)}
             >
-              Back
+              {t('topbar.back')}
             </button>
           </div>
 
@@ -585,7 +590,7 @@ export function MentionPopover({
 
           <label className="block space-y-1">
             <span className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-              Remind at (date & time)
+              {t('editor.remindAtDateAndTime')}
             </span>
             <input
               type="datetime-local"
@@ -599,14 +604,14 @@ export function MentionPopover({
 
           <label className="block space-y-1">
             <span className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-              Note (optional)
+              {t('editor.noteOptional')}
             </span>
             <input
               type="text"
               data-testid="mention-remind-note"
               value={remindNote}
               onChange={(e) => setRemindNote(e.target.value)}
-              placeholder="Follow up on spec…"
+              placeholder={t('editor.followUpOnSpec')}
               className="w-full rounded-[6px] border bg-transparent px-2 py-1 text-xs outline-none focus:border-[#2383e2]"
               style={{ borderColor: 'var(--yesson-border)' }}
               onKeyDown={(e) => {
@@ -627,7 +632,7 @@ export function MentionPopover({
                 editor.commands.dismissMentionSuggestion();
               }}
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -640,13 +645,13 @@ export function MentionPopover({
               onClick={() => confirmReminder()}
             >
               <Bell size={11} />
-              Set reminder
+              {t('editor.setReminder')}
             </button>
           </div>
         </div>
       ) : options.length === 0 ? (
         <div className="px-2 py-4 text-center" style={{ color: 'var(--yesson-text-muted)' }}>
-          No matches
+          {t('editor.noMatches')}
         </div>
       ) : (
         <div className="space-y-1.5">
@@ -697,7 +702,7 @@ export function MentionPopover({
                             <FileText size={13} className="opacity-60 shrink-0" />
                           )}
                           <span className="flex-1 truncate font-normal">
-                            {opt.page.title || 'Untitled'}
+                            {opt.page.title || t('common.untitled')}
                           </span>
                         </>
                       )}
@@ -705,7 +710,7 @@ export function MentionPopover({
                         <>
                           <FilePlus2 size={14} className="text-[#2383e2] shrink-0" />
                           <span className="flex-1 truncate font-medium text-[#2383e2]">
-                            Create new page “{opt.title}”
+                            {t('editor.createNewPageTitle', { title: opt.title })}
                           </span>
                         </>
                       )}
@@ -738,7 +743,7 @@ export function MentionPopover({
                             style={{ color: 'var(--yesson-status-warn-fg)' }}
                           />
                           <span className="flex-1 truncate font-normal">
-                            Remind — Set date & time
+                            {t('editor.remindSetDateAndTime')}
                           </span>
                         </>
                       )}
@@ -782,6 +787,7 @@ export function MentionDateEditPopover({
   onClose: () => void;
 }) {
   const i18n = useI18n();
+  const { t } = i18n;
   const { formatPrefs, timezone } = i18n;
   const portalId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -845,7 +851,7 @@ export function MentionDateEditPopover({
       const iso = resolveRemindAtIso(remindDateTime, timezone);
       const label = formatDateTime(iso, formatPrefs);
       const created = onScheduleReminder?.({
-        title: `Reminder (${label})`,
+        title: t('editor.reminderLabel', { label }),
         remindAtIso: iso,
         blockUuid: null,
       });
@@ -864,7 +870,7 @@ export function MentionDateEditPopover({
       ref={rootRef}
       data-testid="mention-date-edit-popover"
       role="dialog"
-      aria-label="Edit date or reminder"
+      aria-label={t('editor.editDateOrReminder')}
       className="fixed z-[var(--yesson-z-popover,65)] w-[276px] rounded-[10px] border p-2.5 text-xs space-y-2.5"
       style={{
         top: pos.top,
@@ -889,7 +895,7 @@ export function MentionDateEditPopover({
           }}
           onClick={() => setMode('date')}
         >
-          Date
+          {t('databases.propertyType.date')}
         </button>
         <button
           type="button"
@@ -900,7 +906,7 @@ export function MentionDateEditPopover({
           }}
           onClick={() => setMode('reminder')}
         >
-          Remind
+          {t('common.remind')}
         </button>
       </div>
 
@@ -951,7 +957,7 @@ export function MentionDateEditPopover({
           className="rounded-[6px] px-2.5 py-1 text-[11px] yesson-hover cursor-pointer"
           onClick={onClose}
         >
-          Cancel
+          {t('common.cancel')}
         </button>
         <button
           type="button"
@@ -963,7 +969,7 @@ export function MentionDateEditPopover({
           }}
           onClick={handleSave}
         >
-          Save
+          {t('common.save')}
         </button>
       </div>
     </div>,

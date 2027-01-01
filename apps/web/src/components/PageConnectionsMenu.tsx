@@ -8,6 +8,7 @@ import {
   listIntegrations,
   listPageConnections,
 } from '../lib/integrations';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface PageConnectionsMenuProps {
   workspaceId: string;
@@ -28,6 +29,7 @@ export function PageConnectionsMenu({
   onOpenManageSettings,
   onCloseMenu,
 }: PageConnectionsMenuProps) {
+  const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [allApps, setAllApps] = useState<IntegrationApp[]>([]);
   const [connections, setConnections] = useState<PageConnection[]>([]);
@@ -53,11 +55,11 @@ export function PageConnectionsMenu({
       setAllApps(apps);
       setConnections(conns);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load connections');
+      setError(err instanceof Error ? err.message : t('connections.unableToLoadConnections'));
     } finally {
       setLoading(false);
     }
-  }, [workspaceId, pageId, actorId, isLocalOnlyMode]);
+  }, [workspaceId, pageId, actorId, isLocalOnlyMode, t]);
 
   useEffect(() => {
     void load();
@@ -89,7 +91,7 @@ export function PageConnectionsMenu({
       );
       setConnections(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to connect integration');
+      setError(err instanceof Error ? err.message : t('connections.failedToConnectIntegration'));
     } finally {
       setBusyId(null);
     }
@@ -103,7 +105,7 @@ export function PageConnectionsMenu({
       await disconnectIntegrationFromPage(workspaceId, pageId, appId, actorId);
       setConnections((prev) => prev.filter((c) => c.integration_app_id !== appId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to disconnect integration');
+      setError(err instanceof Error ? err.message : t('connections.failedToDisconnectIntegration'));
     } finally {
       setBusyId(null);
     }
@@ -122,7 +124,7 @@ export function PageConnectionsMenu({
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search connections…"
+          placeholder={t('connections.searchConnections')}
           className="w-full bg-transparent text-xs outline-none"
         />
       </div>
@@ -140,15 +142,13 @@ export function PageConnectionsMenu({
           style={{ color: 'var(--yesson-text-muted)' }}
         >
           <div className="font-medium" style={{ color: 'var(--yesson-text)' }}>
-            No connections in Local-Only mode
+            {t('connections.noConnectionsInLocalOnlyMode')}
           </div>
-          <p className="leading-snug">
-            Connect a self-hosted Yesson server to manage API and OAuth integrations.
-          </p>
+          <p className="leading-snug">{t('connections.connectASelfHostedYessonServer')}</p>
         </div>
       ) : loading ? (
         <div className="px-2 py-2 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-          Loading connections…
+          {t('connections.loadingConnections')}
         </div>
       ) : (
         <>
@@ -159,7 +159,7 @@ export function PageConnectionsMenu({
                 className="px-1.5 text-[10px] font-semibold uppercase tracking-wide"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Connected
+                {t('connections.connected')}
               </div>
               {connections.map((conn) => (
                 <div
@@ -184,11 +184,11 @@ export function PageConnectionsMenu({
                       {conn.level.replace('_', ' ')}
                     </span>
                     {canManage && (
-                      <Tooltip content="Disconnect integration" side="bottom">
+                      <Tooltip content={t('connections.disconnectIntegration')} side="bottom">
                         <button
                           type="button"
                           data-testid={`page-connection-disconnect-${conn.integration_app_id}`}
-                          aria-label="Disconnect integration"
+                          aria-label={t('connections.disconnectIntegration')}
                           disabled={busyId === conn.integration_app_id}
                           onClick={() => void handleDisconnect(conn.integration_app_id)}
                           className="rounded p-0.5 yesson-hover cursor-pointer"
@@ -209,7 +209,7 @@ export function PageConnectionsMenu({
               className="px-1.5 text-[10px] font-semibold uppercase tracking-wide"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Add connection
+              {t('connections.addConnection')}
             </div>
             {availableApps.length === 0 ? (
               <div
@@ -217,8 +217,8 @@ export function PageConnectionsMenu({
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
                 {allApps.length === 0
-                  ? 'No integrations created yet.'
-                  : 'No matching integrations available.'}
+                  ? t('connections.noIntegrationsCreatedYet')
+                  : t('connections.noMatchingIntegrationsAvailable')}
               </div>
             ) : (
               availableApps.map((app) => (
@@ -238,7 +238,7 @@ export function PageConnectionsMenu({
                     className="text-[10px] shrink-0"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    {app.kind === 'internal' ? 'Internal' : 'OAuth'}
+                    {app.kind === 'internal' ? t('connections.internal') : 'OAuth'}
                   </span>
                 </button>
               ))
@@ -260,7 +260,7 @@ export function PageConnectionsMenu({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <Settings size={12} />
-            Manage connections
+            {t('connections.manageConnections')}
           </button>
         </div>
       )}

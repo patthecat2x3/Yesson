@@ -3,6 +3,7 @@ import { FileText, Search } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { WorkspacePageSummary } from './BlockActionMenu';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 interface LinkToPagePickerPopoverProps {
   position: { top: number; left: number };
@@ -23,6 +24,7 @@ export function LinkToPagePickerPopover({
   onSelectPage,
   onClose,
 }: LinkToPagePickerPopoverProps) {
+  const { t } = useI18n();
   const portalId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -54,8 +56,8 @@ export function LinkToPagePickerPopover({
     const others = pages.filter((p) => p.id !== currentPageId);
     const pool = others.length > 0 ? others : [...pages];
     if (!q) return pool;
-    return pool.filter((p) => (p.title || 'Untitled').toLowerCase().includes(q));
-  }, [currentPageId, pages, query]);
+    return pool.filter((p) => (p.title || t('common.untitled')).toLowerCase().includes(q));
+  }, [currentPageId, pages, query, t]);
 
   useEffect(() => {
     setSelectedIdx((prev) => Math.min(prev, Math.max(0, filtered.length - 1)));
@@ -85,7 +87,7 @@ export function LinkToPagePickerPopover({
       ref={rootRef}
       data-testid="link-to-page-picker"
       role="dialog"
-      aria-label="Link to page"
+      aria-label={t('editor.linkToPage')}
       className="fixed z-[var(--yesson-z-popover,65)] w-[288px] rounded-[10px] border p-2 text-xs space-y-2"
       style={{
         top: pos.top,
@@ -128,7 +130,7 @@ export function LinkToPagePickerPopover({
               onClose();
             }
           }}
-          placeholder="Search pages to link..."
+          placeholder={t('editor.searchPagesToLink')}
           className="min-w-0 flex-1 bg-transparent text-xs outline-none"
         />
       </div>
@@ -136,7 +138,7 @@ export function LinkToPagePickerPopover({
       <div className="max-h-52 overflow-y-auto space-y-0.5">
         {filtered.length === 0 ? (
           <div className="px-2 py-4 text-center" style={{ color: 'var(--yesson-text-muted)' }}>
-            No matching pages
+            {t('editor.noMatchingPages')}
           </div>
         ) : (
           filtered.map((p, idx) => (
@@ -157,7 +159,7 @@ export function LinkToPagePickerPopover({
               ) : (
                 <FileText size={14} className="shrink-0 opacity-60" />
               )}
-              <span className="min-w-0 flex-1 truncate">{p.title || 'Untitled'}</span>
+              <span className="min-w-0 flex-1 truncate">{p.title || t('common.untitled')}</span>
             </button>
           ))
         )}

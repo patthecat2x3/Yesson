@@ -55,6 +55,7 @@ export function DatePickerPopover({
     locale,
     startOfWeek: preferredStartOfWeek,
     timezone: userTimezone,
+    t,
   } = useI18n();
   const startOfWeek = startOfWeekProp ?? preferredStartOfWeek;
   const todayIso = getTodayIso(userTimezone);
@@ -195,7 +196,7 @@ export function DatePickerPopover({
       side="bottom"
       align="start"
       data-testid={testId}
-      ariaLabel="Date picker"
+      ariaLabel={t('databases.datePicker')}
       className="w-[284px] p-2.5 overflow-y-auto"
     >
       {/* Top date/time inputs */}
@@ -287,11 +288,11 @@ export function DatePickerPopover({
               className="rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Today
+              {t('common.today')}
             </button>
             <button
               type="button"
-              aria-label="Previous month"
+              aria-label={t('common.previousMonth')}
               onClick={() => {
                 if (viewMonth === 0) {
                   setViewYear((y) => y - 1);
@@ -306,7 +307,7 @@ export function DatePickerPopover({
             </button>
             <button
               type="button"
-              aria-label="Next month"
+              aria-label={t('databases.operator.next_month')}
               onClick={() => {
                 if (viewMonth === 11) {
                   setViewYear((y) => y + 1);
@@ -375,10 +376,10 @@ export function DatePickerPopover({
       {/* Options: End date, Include time, Date format & timezone, Remind, Clear */}
       <div className="space-y-2 pt-2">
         <div className="flex items-center justify-between text-xs">
-          <span>End date</span>
+          <span>{t('databases.endDate')}</span>
           <Switch
             data-testid="date-picker-end-toggle"
-            ariaLabel="End date"
+            ariaLabel={t('databases.endDate')}
             checked={hasEndDate}
             onCheckedChange={(checked) => {
               setHasEndDate(checked);
@@ -390,10 +391,10 @@ export function DatePickerPopover({
         </div>
 
         <div className="flex items-center justify-between text-xs">
-          <span>Include time</span>
+          <span>{t('databases.includeTime')}</span>
           <Switch
             data-testid="date-picker-time-toggle"
-            ariaLabel="Include time"
+            ariaLabel={t('databases.includeTime')}
             checked={includeTime}
             onCheckedChange={(checked) => {
               setIncludeTime(checked);
@@ -404,11 +405,11 @@ export function DatePickerPopover({
 
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="truncate" style={{ color: 'var(--yesson-text-muted)' }}>
-            Date format
+            {t('databases.dateFormat')}
           </span>
           <Select
             data-testid="date-picker-format-select"
-            ariaLabel="Date format"
+            ariaLabel={t('databases.dateFormat')}
             value={format}
             onValueChange={(next) => {
               const typed = next as NonNullable<DatePropertyValue['format']>;
@@ -416,11 +417,11 @@ export function DatePickerPopover({
               emit({ format: typed });
             }}
             options={[
-              { value: 'full', label: 'Full date' },
-              { value: 'mdy', label: 'Month/Day/Year' },
-              { value: 'dmy', label: 'Day/Month/Year' },
-              { value: 'ymd', label: 'Year/Month/Day' },
-              { value: 'relative', label: 'Relative' },
+              { value: 'full', label: t('databases.fullDate') },
+              { value: 'mdy', label: t('databases.monthDayYear') },
+              { value: 'dmy', label: t('databases.dayMonthYear') },
+              { value: 'ymd', label: t('databases.yearMonthDay') },
+              { value: 'relative', label: t('databases.operator.relative') },
             ]}
             className="h-6 text-[11px]"
           />
@@ -428,11 +429,11 @@ export function DatePickerPopover({
 
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="truncate" style={{ color: 'var(--yesson-text-muted)' }}>
-            Timezone
+            {t('databases.timezone')}
           </span>
           <Select
             data-testid="date-picker-tz-select"
-            ariaLabel="Timezone"
+            ariaLabel={t('databases.timezone')}
             value={timezone}
             onValueChange={(next) => {
               setTimezone(next);
@@ -462,11 +463,11 @@ export function DatePickerPopover({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <Calendar className="h-3 w-3" />
-            Remind
+            {t('common.remind')}
           </span>
           <Select
             data-testid="date-picker-remind-select"
-            ariaLabel="Remind"
+            ariaLabel={t('common.remind')}
             value={remind}
             onValueChange={(next) => {
               const typed = next as NonNullable<DatePropertyValue['remind']>;
@@ -474,11 +475,11 @@ export function DatePickerPopover({
               emit({ remind: typed });
             }}
             options={[
-              { value: 'none', label: 'None' },
-              { value: 'at_time', label: 'On day (9:00 AM)' },
-              { value: '1d', label: '1 day before' },
-              { value: '2d', label: '2 days before' },
-              { value: '1w', label: '1 week before' },
+              { value: 'none', label: t('databases.none') },
+              { value: 'at_time', label: t('databases.onDay900Am') },
+              { value: '1d', label: t('databases.1DayBefore') },
+              { value: '2d', label: t('databases.2DaysBefore') },
+              { value: '1w', label: t('databases.1WeekBefore') },
             ]}
             className="h-6 text-[11px]"
           />
@@ -498,7 +499,7 @@ export function DatePickerPopover({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <Trash2 className="h-3.5 w-3.5" />
-            Clear
+            {t('share.clear')}
           </button>
         </div>
       </div>

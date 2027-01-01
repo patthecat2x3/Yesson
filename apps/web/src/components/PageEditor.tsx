@@ -20,6 +20,8 @@ import {
   getMentionSuggestionState,
   getMultiBlockSelectionState,
   getSlashMenuState,
+  SLASH_MENU_COMMANDS,
+  setEditorLocalization,
   type JSONContent,
   type MentionKind,
   type MentionSuggestionState,
@@ -85,7 +87,7 @@ import { PageHistoryDrawer } from './PageHistoryDrawer';
 import { MobileEditorToolbar } from './MobileEditorToolbar';
 import { SelectionToolbar } from './SelectionToolbar';
 import { useResponsiveViewport } from '../hooks/useResponsiveViewport';
-import { orderSlashItemsByCategory, SlashMenuPopover } from './SlashMenuPopover';
+import { getSlashItemText, orderSlashItemsByCategory, SlashMenuPopover } from './SlashMenuPopover';
 import { DatabaseBlockPortals } from '../features/databases/DatabaseBlockPortals';
 import { ButtonBlockPortals } from './ButtonBlockPortals';
 import { EmptyRowTemplatePicker, RowPropertyStack } from '../features/databases/RowPropertyStack';
@@ -441,7 +443,18 @@ export function PageEditor({
   deferEmptyContentSeed = false,
   deferEditorMount = false,
 }: PageEditorProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t, tSource } = useI18n();
+  // Read by the mount/load effect, which must not rerun when the language changes
+  const tRef = useRef(t);
+  tRef.current = t;
+  useEffect(() => {
+    setEditorLocalization({
+      translateText: tSource,
+      commandLabels: new Map(
+        SLASH_MENU_COMMANDS.map((c) => [c.id, getSlashItemText(c, t, tSource).label]),
+      ),
+    });
+  }, [t, tSource]);
   const canEdit = canEditWithLevel(permissionLevel);
   const canComment = canCommentWithLevel(permissionLevel);
   const canAcceptSuggestions = canAcceptSuggestionsWithLevel(permissionLevel);
@@ -898,7 +911,7 @@ export function PageEditor({
         body: JSON.stringify({ url }),
       });
       if (!res.ok) {
-        throw new Error(`Unfurl failed (${res.status})`);
+        throw new Error(t('editor.unfurlFailedStatus', { status: String(res.status) }));
       }
       return (await res.json()) as {
         url: string;
@@ -910,7 +923,7 @@ export function PageEditor({
         oembed: { embed_url?: string | null; title?: string | null; height?: number | null } | null;
       };
     },
-    [apiBaseUrl],
+    [apiBaseUrl, t],
   );
 
   const refreshColumnDividers = useCallback((ed: Editor) => {
@@ -1154,7 +1167,7 @@ export function PageEditor({
         element: el,
         editorProps: {
           attributes: {
-            'aria-label': 'Page content',
+            'aria-label': tRef.current('databases.pageContent'),
             'aria-multiline': 'true',
           },
         },
@@ -1566,8 +1579,8 @@ export function PageEditor({
       };
     }
     triggerDownload(`${slug}.md`, md, 'text/markdown;charset=utf-8');
-    showToast(`Exported ${slug}.md`);
-  }, [editor, getCurrentMarkdown, pageTitle, showToast]);
+    showToast(t('editor.exportedSlugMd', { slug }));
+  }, [editor, getCurrentMarkdown, pageTitle, showToast, t]);
 
   const handleExportHtml = useCallback(() => {
     if (!editor) return;
@@ -1595,21 +1608,21 @@ export function PageEditor({
       };
     }
     triggerDownload(`${slug}.html`, result.html, 'text/html;charset=utf-8');
-    showToast(`Exported ${slug}.html`);
-  }, [editor, pageCover, pageIcon, pageSettings, pageTitle, showToast, theme]);
+    showToast(t('editor.exportedSlugHtml', { slug }));
+  }, [editor, pageCover, pageIcon, pageSettings, pageTitle, showToast, theme, t]);
 
   const handleCopyPageLink = useCallback(() => {
     const url = `${window.location.origin}${window.location.pathname}?page=${encodeURIComponent(pageId)}`;
     void navigator.clipboard?.writeText(url);
-    showToast('Copied page link');
-  }, [pageId, showToast]);
+    showToast(t('editor.copiedPageLink'));
+  }, [pageId, showToast, t]);
 
   const handleCopyPageContents = useCallback(() => {
     if (!editor) return;
     const md = docToMarkdown(editor.getJSON());
     void navigator.clipboard?.writeText(md);
-    showToast('Copied page contents');
-  }, [editor, showToast]);
+    showToast(t('editor.copiedPageContents'));
+  }, [editor, showToast, t]);
 
   // Local Ctrl+F fallback ONLY when PageEditor is mounted standalone without App-managed editorHandleRef (BUG-023)
   useEffect(() => {
@@ -1664,7 +1677,7 @@ export function PageEditor({
             icon: '📄',
           })
           .run();
-        showToast('Created sub-page');
+        showToast(t('editor.createdSubPage'));
         return true;
       }
 
@@ -1712,7 +1725,7 @@ export function PageEditor({
           ? (viewSlug as CollectionViewType)
           : 'table';
         const col = dbStore.createCollection({
-          title: `${niceLabel} Database`,
+          title: t('editor.niceLabelDatabase', { niceLabel }),
           isInline: true,
           initialViewType,
         });
@@ -1754,6 +1767,7 @@ export function PageEditor({
       showToast,
       slashPos.left,
       slashPos.top,
+      t,
     ],
   );
 
@@ -1783,9 +1797,9 @@ export function PageEditor({
         if (e.key.toLowerCase() === 'x' && !effectiveReadOnly) {
           editor.commands.deleteBlocksByIds(multiSel.selectedBlockIds);
           editor.commands.clearBlockSelection();
-          showToast(`Cut ${blocksJson.length} block${blocksJson.length > 1 ? 's' : ''}`);
+          showToast(t('editor.count2', { count: blocksJson.length }));
         } else {
-          showToast(`Copied ${blocksJson.length} block${blocksJson.length > 1 ? 's' : ''}`);
+          showToast(t('editor.count3', { count: blocksJson.length }));
         }
       }
       return;
@@ -2165,10 +2179,11 @@ export function PageEditor({
       : [draggedBlockId];
 
     const firstLoc = findBlockById(editor.state, activeIds[0]!);
-    const rawPreviewText = firstLoc?.node.textContent.trim() || firstLoc?.node.type.name || 'Block';
+    const rawPreviewText =
+      firstLoc?.node.textContent.trim() || firstLoc?.node.type.name || t('comments.block');
     const ghostLabel =
       activeIds.length > 1
-        ? `${activeIds.length} blocks`
+        ? t('editor.countBlocks', { count: activeIds.length })
         : rawPreviewText.length > 36
           ? `${rawPreviewText.slice(0, 36)}…`
           : rawPreviewText;
@@ -2622,7 +2637,7 @@ export function PageEditor({
     const { title, childBlocks } = extractBlockChildrenForPage(editor.state, blockId);
     const newPageId = onCreateChildPage?.(title, childBlocks);
     editor.commands.turnBlockIntoPage(blockId, newPageId);
-    showToast(`Turned into page "${title}"`);
+    showToast(t('editor.turnedIntoPageTitle', { title }));
   };
 
   const handleMoveBlocksToPage = (blockIds: readonly string[], targetPageId: string) => {
@@ -2638,14 +2653,14 @@ export function PageEditor({
       onMoveBlocksToPage?.(targetPageId, extracted);
       editor.commands.deleteBlocksByIds(blockIds);
       editor.commands.clearBlockSelection();
-      showToast(`Moved ${extracted.length} block${extracted.length > 1 ? 's' : ''} to page`);
+      showToast(t('editor.count4', { count: extracted.length }));
     }
   };
 
   const handleCopyBlockLink = (blockId: string) => {
     const url = `${window.location.origin}${window.location.pathname}#block-${blockId}`;
     void navigator.clipboard?.writeText(url);
-    showToast(`Copied link to block`);
+    showToast(t('editor.copiedLinkToBlock'));
   };
 
   useEffect(() => {
@@ -2701,7 +2716,7 @@ export function PageEditor({
           );
           const newPageId = onCreateChildPage?.(blockTitle, childBlocks);
           editor.commands.turnBlockIntoPage(firstId, newPageId);
-          showToast(`Turned into page "${blockTitle}"`);
+          showToast(t('editor.turnedIntoPageBlockTitle', { blockTitle }));
           return true;
         }
 
@@ -2727,7 +2742,9 @@ export function PageEditor({
         const ok = editor.commands.duplicateBlocksByIds(blockIds);
         if (ok) {
           showToast(
-            blockIds.length > 1 ? `Duplicated ${blockIds.length} blocks` : 'Duplicated block',
+            blockIds.length > 1
+              ? t('editor.duplicatedCountBlocks', { count: blockIds.length })
+              : t('editor.duplicatedBlock'),
           );
         }
         return ok;
@@ -2741,7 +2758,11 @@ export function PageEditor({
           } else {
             editor.chain().focus().setBackgroundColor(last.value).run();
           }
-          showToast(`Applied last color (${last.value.replace('_background', ' highlight')})`);
+          showToast(
+            t('editor.appliedLastColorValue', {
+              value: last.value.replace('_background', ' highlight'),
+            }),
+          );
           return true;
         }
 
@@ -2762,7 +2783,11 @@ export function PageEditor({
         } else {
           editor.commands.setBlocksColor(blockIds, { backgroundColor: last.value });
         }
-        showToast(`Applied last color (${last.value.replace('_background', ' highlight')})`);
+        showToast(
+          t('editor.appliedLastColorValue', {
+            value: last.value.replace('_background', ' highlight'),
+          }),
+        );
         return true;
       },
       toggleAllToggles: () => {
@@ -2784,7 +2809,7 @@ export function PageEditor({
           tr.setNodeMarkup(item.pos, undefined, { ...item.attrs, open: nextOpen });
         }
         editor.view.dispatch(tr);
-        showToast(nextOpen ? 'Expanded all toggles' : 'Collapsed all toggles');
+        showToast(nextOpen ? t('editor.expandedAllToggles') : t('editor.collapsedAllToggles'));
         return true;
       },
       dismissTopOverlay: () => {
@@ -2887,6 +2912,7 @@ export function PageEditor({
     setHistoryOpen,
     showToast,
     slashState.active,
+    t,
   ]);
 
   useEffect(() => {
@@ -2958,7 +2984,7 @@ export function PageEditor({
             ref={titleRef}
             rows={1}
             maxLength={MAX_PAGE_TITLE_LENGTH}
-            aria-label="Page title"
+            aria-label={t('editor.pageTitle')}
             data-testid="page-title-input"
             value={titleDraft}
             disabled={effectiveReadOnly}
@@ -2987,7 +3013,7 @@ export function PageEditor({
                 }
               }
             }}
-            placeholder="New page"
+            placeholder={t('common.newPage')}
             className="yesson-title-input mb-2 block w-full resize-none overflow-hidden bg-transparent text-[28px] sm:text-[40px] font-bold leading-[1.2] tracking-[-0.02em] outline-none disabled:opacity-80"
           />
         </PageChrome>
@@ -3012,10 +3038,10 @@ export function PageEditor({
                     sourcePageId: copiedSyncSourcePageId ?? null,
                   })
                   .run();
-                showToast('Inserted synced block copy');
+                showToast(t('editor.insertedSyncedBlockCopy'));
               }}
             >
-              ⇄ Paste synced block
+              {t('editor.pasteSyncedBlock')}
             </button>
           </div>
         )}
@@ -3032,7 +3058,8 @@ export function PageEditor({
             }}
           >
             <span>
-              <strong>Suggesting mode active</strong> — edits are tracked as suggestions for review.
+              <strong>{t('editor.suggestingModeActive')}</strong>{' '}
+              {t('editor.editsAreTrackedAsSuggestionsFor')}
             </span>
           </div>
         )}
@@ -3124,11 +3151,11 @@ export function PageEditor({
               left: hoveredBlock.left,
             }}
           >
-            <Tooltip content="Click to add below · Alt+click to add above" side="bottom">
+            <Tooltip content={t('editor.clickToAddBelowAltClick')} side="bottom">
               <button
                 type="button"
                 data-testid="block-gutter-plus"
-                aria-label="Add block"
+                aria-label={t('editor.addBlock')}
                 className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-pointer transition-opacity"
                 style={{ color: 'var(--yesson-text-muted)' }}
                 onMouseDown={(e) => e.preventDefault()}
@@ -3145,11 +3172,11 @@ export function PageEditor({
                 <Plus size={15} strokeWidth={1.85} />
               </button>
             </Tooltip>
-            <Tooltip content="Drag to move or create columns · Click to open menu" side="bottom">
+            <Tooltip content={t('editor.dragToMoveOrCreateColumns')} side="bottom">
               <button
                 type="button"
                 data-testid="block-gutter-drag"
-                aria-label="Drag block or open menu"
+                aria-label={t('editor.dragBlockOrOpenMenu')}
                 className="flex h-6 w-5 items-center justify-center rounded-[4px] opacity-55 yesson-hover hover:opacity-100 cursor-grab active:cursor-grabbing transition-opacity"
                 style={{ color: 'var(--yesson-text-muted)' }}
                 onPointerDown={handleDragHandlePointerDown}
@@ -3197,7 +3224,7 @@ export function PageEditor({
                 color: 'var(--yesson-accent-fg)',
               }}
             >
-              Drop file to insert
+              {t('editor.dropFileToInsert')}
             </span>
           </div>
         )}
@@ -3232,7 +3259,7 @@ export function PageEditor({
             key={`col-div-${div.columnListPos}-${div.leftColIndex}-${idx}`}
             data-testid={`column-resize-divider-${idx}`}
             data-resizing={resizingDividerIdx === idx ? 'true' : 'false'}
-            title="Drag to resize columns"
+            title={t('editor.dragToResizeColumns')}
             className="yesson-column-divider"
             style={{
               top: div.top,
@@ -3335,14 +3362,14 @@ export function PageEditor({
               editor.commands.acceptSuggestion(s.id);
               knownSuggestionIdsRef.current.delete(s.id);
               onSuggestionAction?.('accepted', s);
-              showToast('Accepted suggested edit');
+              showToast(t('editor.acceptedSuggestedEdit'));
             }}
             onReject={(s) => {
               if (!editor || !canAcceptSuggestions) return;
               editor.commands.rejectSuggestion(s.id);
               knownSuggestionIdsRef.current.delete(s.id);
               onSuggestionAction?.('rejected', s);
-              showToast('Rejected suggested edit');
+              showToast(t('editor.rejectedSuggestedEdit'));
             }}
           />
         </div>
@@ -3357,7 +3384,7 @@ export function PageEditor({
               registry={syncedBlockRegistry}
               onCopyAndSync={(gid) => {
                 onCopyAndSync?.(gid);
-                showToast('Copied synced block reference — switch page to paste');
+                showToast(t('editor.copiedSyncedBlockReferenceSwitchPage'));
               }}
               onToast={showToast}
             />
@@ -3405,7 +3432,7 @@ export function PageEditor({
           <>
             <div data-testid="empty-page-quick-chips" className="mt-4 select-none space-y-2 pt-2">
               <div className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Get started with
+                {t('editor.getStartedWith')}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {onCreateFullPageDatabase && (
@@ -3423,7 +3450,7 @@ export function PageEditor({
                     }}
                   >
                     <Database size={14} className="opacity-75" />
-                    <span>Database</span>
+                    <span>{t('common.database')}</span>
                   </button>
                 )}
                 {onOpenTemplates && (
@@ -3438,7 +3465,7 @@ export function PageEditor({
                     onClick={onOpenTemplates}
                   >
                     <LayoutTemplate size={14} className="opacity-75" />
-                    <span>Templates</span>
+                    <span>{t('nav.templates')}</span>
                   </button>
                 )}
                 {onOpenImport && (
@@ -3453,7 +3480,7 @@ export function PageEditor({
                     onClick={onOpenImport}
                   >
                     <Upload size={14} className="opacity-75" />
-                    <span>Import</span>
+                    <span>{t('common.import')}</span>
                   </button>
                 )}
               </div>
@@ -3588,7 +3615,8 @@ export function PageEditor({
             canComment && onRequestInlineComment
               ? (blockId) => {
                   const loc = findBlockById(editor.state, blockId);
-                  const quotedText = loc?.node.textContent.trim().slice(0, 120) || 'Block';
+                  const quotedText =
+                    loc?.node.textContent.trim().slice(0, 120) || t('comments.block');
                   onRequestInlineComment(
                     {
                       anchorType: 'block',
@@ -3620,7 +3648,7 @@ export function PageEditor({
               remindAtIso,
               blockUuid,
             }) ?? { id: `rem-${Date.now()}` };
-            showToast(`Reminder updated: ${title}`);
+            showToast(t('editor.reminderUpdatedTitle', { title }));
             return created;
           }}
           onClose={() => setEditingMention(null)}
@@ -3651,7 +3679,7 @@ export function PageEditor({
           openRemindNonce={openRemindNonce}
           onCreateAndLinkPage={(title) => {
             const newId = onCreateChildPage?.(title) ?? `page-${Date.now()}`;
-            showToast(`Created and linked “${title}”`);
+            showToast(t('editor.createdAndLinkedTitle', { title }));
             return { id: newId, title, icon: '📄' };
           }}
           onScheduleReminder={({ title, remindAtIso, blockUuid }) => {
@@ -3661,7 +3689,7 @@ export function PageEditor({
               remindAtIso,
               blockUuid,
             }) ?? { id: `rem-${Date.now()}` };
-            showToast(`Reminder scheduled: ${title}`);
+            showToast(t('editor.reminderScheduledTitle', { title }));
             return created;
           }}
           onMentionPerson={(person, blockUuid) => {
@@ -3725,7 +3753,9 @@ export function PageEditor({
           onSaveSnapshot={(label) => {
             if (!editor) return;
             onSaveSnapshot?.(docToMarkdown(editor.getJSON()), label);
-            showToast(label ? `Saved checkpoint "${label}"` : 'Saved page snapshot');
+            showToast(
+              label ? t('editor.savedCheckpointLabel', { label }) : t('editor.savedPageSnapshot'),
+            );
           }}
           onRestoreSnapshot={(snap) => {
             if (editor && !editor.isDestroyed) {
@@ -3733,7 +3763,7 @@ export function PageEditor({
             }
             onRestoreSnapshot?.(snap);
             setHistoryOpen(false);
-            showToast(`Restored snapshot v${snap.version}`);
+            showToast(t('editor.restoredSnapshotVVersion', { version: snap.version }));
           }}
           onSwitchToUpdates={
             onOpenUpdates

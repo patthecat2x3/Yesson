@@ -5,6 +5,7 @@ import type { CollaborationController } from '../hooks/useCollaborationControlle
 import type { OverlayManager } from '../hooks/useOverlayManager';
 import type { PagesController } from '../hooks/usePagesController';
 import type { WorkspaceStore } from '../hooks/useWorkspaceStore';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { getBacklinksForPage } from '../lib/link-graph';
 import { getRealtimeWsUrl, usePageRealtime } from '../lib/realtime';
 import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
@@ -49,6 +50,7 @@ export function PageEditorHost({
   isOffline,
   onToggleTheme,
 }: PageEditorHostProps) {
+  const { t } = useI18n();
   const dbStore = useDatabaseStore();
 
   const isPrimary = role === 'primary';
@@ -289,18 +291,18 @@ export function PageEditorHost({
           .join(' → ');
         const summary =
           action === 'created'
-            ? `Suggested edit${snippet ? `: ${snippet}` : ''}`
+            ? t('editor.suggestedEditValue', { value: snippet ? `: ${snippet}` : '' })
             : action === 'accepted'
-              ? `Accepted suggested edit${snippet ? `: ${snippet}` : ''}`
-              : `Rejected suggested edit${snippet ? `: ${snippet}` : ''}`;
+              ? t('editor.acceptedSuggestedEditValue', { value: snippet ? `: ${snippet}` : '' })
+              : t('editor.rejectedSuggestedEditValue', { value: snippet ? `: ${snippet}` : '' });
         collab.recordPageActivity(page.id, 'suggestion', `suggestion.${action}`, summary);
         collab.pushCollaborationNotification(
           'suggestion',
           action === 'created'
-            ? `New suggested edit by ${s.authorName}`
+            ? t('editor.newSuggestedEditByAuthorName', { authorName: s.authorName })
             : action === 'accepted'
-              ? `Suggested edit accepted by ${collab.currentUser.name}`
-              : `Suggested edit rejected by ${collab.currentUser.name}`,
+              ? t('editor.suggestedEditAcceptedByName', { name: collab.currentUser.name })
+              : t('editor.suggestedEditRejectedByName', { name: collab.currentUser.name }),
           summary,
           page.id,
           s.blockId,

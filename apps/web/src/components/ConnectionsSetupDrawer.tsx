@@ -2,6 +2,7 @@ import { AdvancedDisclosure, Button, HelpTip } from '@yesson/ui';
 import { Check, Copy, Globe, KeyRound, Laptop, Network, ShieldCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import { getServerRootUrl } from '../lib/server-config';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export type ConnectivityTierId = 'remote_mcp' | 'openapi_actions' | 'local_bridge';
 
@@ -31,6 +32,7 @@ function resolveDisplayOrigins(): { apiOrigin: string; mcpOrigin: string } {
 }
 
 export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawerProps) {
+  const { t } = useI18n();
   const [activeTier, setActiveTier] = useState<ConnectivityTierId>('remote_mcp');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -70,7 +72,7 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
     <div
       data-testid="connections-setup-drawer"
       role="region"
-      aria-label="External AI and client connectivity setup"
+      aria-label={t('connections.externalAiAndClientConnectivitySetup')}
       className="rounded-lg border p-3.5 space-y-3"
       style={{
         borderColor: 'var(--yesson-border)',
@@ -81,20 +83,20 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 font-semibold text-[13px]">
             <Network size={14} />
-            <span>Connect AI Assistants &amp; External Tools</span>
+            <span>{t('connections.connectAiAssistantsAndExternalTools')}</span>
             <HelpTip
-              content="All connection methods enforce page-level permissions, read-only OAuth defaults, and hide private pages completely."
-              ariaLabel="About connection security"
+              content={t('connections.allConnectionMethodsEnforcePageLevel')}
+              ariaLabel={t('connections.aboutConnectionSecurity')}
             />
           </div>
           <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Choose how your external AI assistant or app connects to Yesson.
+            {t('connections.chooseHowYourExternalAiAssistant')}
           </p>
         </div>
         <button
           type="button"
           data-testid="connections-setup-drawer-close"
-          aria-label="Close connectivity setup"
+          aria-label={t('connections.closeConnectivitySetup')}
           onClick={onClose}
           className="rounded p-1 transition-colors"
           style={{ color: 'var(--yesson-text-muted)' }}
@@ -109,20 +111,20 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
           [
             {
               id: 'remote_mcp',
-              label: 'Public HTTPS Remote MCP',
-              sub: 'Claude Web · ChatGPT Connectors',
+              label: t('connections.publicHttpsRemoteMcp'),
+              sub: t('connections.claudeWebChatGPTConnectors'),
               icon: Globe,
             },
             {
               id: 'openapi_actions',
-              label: 'OpenAPI Actions / Extensions',
-              sub: 'REST fallback without remote MCP',
+              label: t('connections.openAPIActionsExtensions'),
+              sub: t('connections.restFallbackWithoutRemoteMcp'),
               icon: KeyRound,
             },
             {
               id: 'local_bridge',
-              label: 'Local / LAN Bridge',
-              sub: 'yesson mcp stdio + Secure Tunnel',
+              label: t('connections.localLanBridge'),
+              sub: t('connections.yessonMcpStdioSecureTunnel'),
               icon: Laptop,
             },
           ] as const
@@ -159,14 +161,14 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
       {activeTier === 'remote_mcp' && (
         <div data-testid="connectivity-panel-remote-mcp" className="space-y-2.5 text-[11px]">
           <p style={{ color: 'var(--yesson-text-muted)' }}>
-            For <strong>Claude Web</strong>, <strong>ChatGPT Custom Connectors</strong>, and web AI
-            assistants. Requires an HTTPS server address (available when hosting online or via a
-            secure tunnel).
+            {t('connections.for')} <strong>Claude Web</strong>,{' '}
+            <strong>{t('connections.chatGPTCustomConnectors')}</strong>
+            {t('connections.andWebAiAssistantsRequiresAn')}
           </p>
 
           <div className="space-y-0.5">
             <div className="text-[10px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-              MCP Server URL
+              {t('connections.mcpServerUrl')}
             </div>
             <div className="flex items-center gap-1.5">
               <code
@@ -181,7 +183,7 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
               <Button
                 size="sm"
                 variant="secondary"
-                aria-label="Copy MCP Server URL"
+                aria-label={t('connections.copyMcpServerUrl')}
                 onClick={() => copyText('mcp-url', mcpEndpoint)}
               >
                 {copiedId === 'mcp-url' ? <Check size={11} /> : <Copy size={11} />}
@@ -189,17 +191,17 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
             </div>
           </div>
 
-          <AdvancedDisclosure label="OAuth discovery endpoints">
+          <AdvancedDisclosure label={t('connections.oAuthDiscoveryEndpoints')}>
             <div className="space-y-1.5">
               {[
                 {
                   id: 'protected-resource',
-                  label: 'Protected resource metadata',
+                  label: t('connections.protectedResourceMetadata'),
                   value: rfc9728Url,
                 },
                 {
                   id: 'auth-server',
-                  label: 'Authorization server metadata',
+                  label: t('connections.authorizationServerMetadata'),
                   value: rfc8414Url,
                 },
               ].map((row) => (
@@ -223,7 +225,7 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
                     <Button
                       size="sm"
                       variant="secondary"
-                      aria-label={`Copy ${row.label}`}
+                      aria-label={t('connections.copyLabel', { label: row.label })}
                       onClick={() => copyText(row.id, row.value)}
                     >
                       {copiedId === row.id ? <Check size={11} /> : <Copy size={11} />}
@@ -244,8 +246,8 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
           >
             <ShieldCheck size={13} className="shrink-0 mt-0.5" />
             <span>
-              <strong>Read-only by default:</strong> New external OAuth apps can search and read
-              shared pages only. Write access requires explicit opt-in.
+              <strong>{t('connections.readOnlyByDefault')}</strong>{' '}
+              {t('connections.newExternalOAuthAppsCanSearch')}
             </span>
           </div>
         </div>
@@ -255,13 +257,13 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
       {activeTier === 'openapi_actions' && (
         <div data-testid="connectivity-panel-openapi-actions" className="space-y-2.5 text-[11px]">
           <p style={{ color: 'var(--yesson-text-muted)' }}>
-            Fallback for web platforms, Custom GPT Actions, or enterprise extensions that consume an{' '}
-            <strong>OpenAPI 3.1</strong> specification without arbitrary remote MCP support.
+            {t('connections.fallbackForWebPlatformsCustomGpt')} <strong>OpenAPI 3.1</strong>{' '}
+            {t('connections.specificationWithoutArbitraryRemoteMcpSupport')}
           </p>
 
           <div className="space-y-0.5">
             <div className="text-[10px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-              OpenAPI 3.1 Specification URL
+              {t('connections.openAPI31SpecificationUrl')}
             </div>
             <div className="flex items-center gap-1.5">
               <code
@@ -276,7 +278,7 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
               <Button
                 size="sm"
                 variant="secondary"
-                aria-label="Copy OpenAPI URL"
+                aria-label={t('connections.copyOpenAPIUrl')}
                 onClick={() => copyText('openapi-url', openApiUrl)}
               >
                 {copiedId === 'openapi-url' ? <Check size={11} /> : <Copy size={11} />}
@@ -292,18 +294,13 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
             }}
           >
             <div className="font-sans font-semibold text-[11px] mb-1">
-              Bot-ACL Retrieval Endpoints (require <code>read_retrieval</code> +{' '}
+              {t('connections.botAclRetrievalEndpointsRequire')} <code>read_retrieval</code> +{' '}
               <code>Notion-Version: 2026-12-01</code>)
             </div>
-            <div>POST /v1/retrieval/search — Hybrid / lexical cited chunk search</div>
-            <div>
-              GET /v1/retrieval/pages/&#123;id&#125;/outline — Compact heading tree &amp; token
-              estimate
-            </div>
-            <div>
-              GET /v1/retrieval/blocks/&#123;id&#125;/window — Bounded surrounding blocks window
-            </div>
-            <div>GET /v1/retrieval/graph — 1–3 hop backlinks &amp; relation graph</div>
+            <div>{t('connections.postV1RetrievalSearchHybridLexical')}</div>
+            <div>{t('connections.getV1RetrievalPagesAnd123')}</div>
+            <div>{t('connections.getV1RetrievalBlocksAnd123')}</div>
+            <div>{t('connections.getV1RetrievalGraph13')}</div>
           </div>
         </div>
       )}
@@ -312,8 +309,10 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
       {activeTier === 'local_bridge' && (
         <div data-testid="connectivity-panel-local-bridge" className="space-y-2.5 text-[11px]">
           <p style={{ color: 'var(--yesson-text-muted)' }}>
-            For <strong>Claude Desktop</strong>, <strong>Cursor</strong>, <strong>Codex</strong>,
-            and <strong>Gemini CLI</strong> on your computer. Works offline with no router setup.
+            {t('connections.for')} <strong>Claude Desktop</strong>, <strong>Cursor</strong>,{' '}
+            <strong>Codex</strong>
+            {t('connections.and')} <strong>Gemini CLI</strong>{' '}
+            {t('connections.onYourComputerWorksOfflineWith')}
           </p>
 
           <div className="space-y-1">
@@ -322,7 +321,7 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
                 className="text-[10px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Desktop MCP configuration
+                {t('connections.desktopMcpConfiguration')}
               </span>
               <Button
                 size="sm"
@@ -334,7 +333,7 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
                 ) : (
                   <Copy size={11} className="mr-1" />
                 )}
-                Copy JSON
+                {t('connections.copyJson')}
               </Button>
             </div>
             <pre
@@ -357,9 +356,9 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
             }}
           >
             <div>
-              <strong>Optional secure tunnel:</strong> To reach a home server from Claude Web or
-              ChatGPT without opening router ports, generate a <strong>Cloudflare Tunnel</strong> or{' '}
-              <strong>Tailscale Funnel</strong> config in the{' '}
+              <strong>{t('connections.optionalSecureTunnel')}</strong>{' '}
+              {t('connections.toReachAHomeServerFrom')} <strong>Cloudflare Tunnel</strong>{' '}
+              {t('connections.or')} <strong>Tailscale Funnel</strong> {t('connections.configInThe')}{' '}
               <a href="/hosting" className="underline">
                 Hosting Portal
               </a>

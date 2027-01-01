@@ -738,11 +738,23 @@ body,
   user-select: none;
 }
 
+:root:lang(vi) .yesson-editor .ProseMirror .yesson-toggle-summary[data-empty='true']::before {
+  content: 'Mục thu gọn';
+}
+
 .yesson-editor
   .ProseMirror
   details[data-type='toggle-heading']
   .yesson-toggle-summary[data-empty='true']::before {
   content: 'Toggle heading';
+}
+
+:root:lang(vi)
+  .yesson-editor
+  .ProseMirror
+  details[data-type='toggle-heading']
+  .yesson-toggle-summary[data-empty='true']::before {
+  content: 'Tiêu đề thu gọn';
 }
 
 /* Collapse body children smoothly when data-open="false" while keeping toggleSummary visible */
@@ -1515,6 +1527,14 @@ body,
   color: var(--yesson-text-faint);
   pointer-events: none;
   user-select: none;
+}
+
+:root:lang(vi)
+  .yesson-editor
+  .ProseMirror
+  .yesson-tab-panel[data-empty='true']
+  > p:only-child::before {
+  content: 'Tab trống. Nhấp hoặc thả khối vào đây.';
 }
 
 /* Media NodeView static fallback toggle + hover left/right pill resize handles */

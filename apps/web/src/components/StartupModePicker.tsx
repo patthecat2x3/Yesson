@@ -23,8 +23,8 @@ import {
   desktopTestServer,
 } from '../lib/desktop-bridge';
 import { useI18n } from '../lib/i18n/I18nProvider';
-import { translate } from '../lib/i18n/translate';
-import { DEFAULT_LOCALE, type Translate } from '../lib/i18n/types';
+import { translateDefault } from '../lib/i18n/translate';
+import type { Translate } from '../lib/i18n/types';
 import {
   type ServerProfile,
   formatServerDisplayLabel,
@@ -50,7 +50,6 @@ export interface StartupModePickerProps {
  * Extracts a normalized HTTP(S) server URL (and optional WS URL) from a pasted string or QR payload.
  * Supports plain URLs (`https://notes.example.com`) and JSON QR payloads (`{"url":"...","wsUrl":"..."}`).
  */
-const translateDefault: Translate = (key, params) => translate(DEFAULT_LOCALE, key, params);
 
 export function parseServerConnectPayload(
   raw: string,

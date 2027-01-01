@@ -22,6 +22,7 @@ import {
   saveGDriveConfig,
   testGDriveConnectivity,
 } from '../../lib/hosting';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 export interface GoogleDriveWizardPanelProps {
   auth: HostPortalAuthConfig;
@@ -36,6 +37,7 @@ export function GoogleDriveWizardPanel({
   canCallHostAdmin,
   onNotify,
 }: GoogleDriveWizardPanelProps) {
+  const { t } = useI18n();
   const idPrefix = useId();
 
   const [config, setConfig] = useState<GDriveConfigResponse | null>(null);
@@ -109,12 +111,12 @@ export function GoogleDriveWizardPanel({
           ? `HTTP ${err.status}: ${err.message}`
           : err instanceof Error
             ? err.message
-            : 'Unable to load Google Drive configuration',
+            : t('hosting.unableToLoadGoogleDriveConfiguration'),
       );
     } finally {
       setLoading(false);
     }
-  }, [auth, canCallHostAdmin, serverBaseUrl, applyServerConfig]);
+  }, [auth, canCallHostAdmin, serverBaseUrl, applyServerConfig, t]);
 
   useEffect(() => {
     void loadConfig();
@@ -123,7 +125,7 @@ export function GoogleDriveWizardPanel({
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     if (!canCallHostAdmin) {
-      setError('Authenticate to the Host Control Plane above to save encrypted credentials.');
+      setError(t('hosting.authenticateToTheHostControlPlane'));
       return;
     }
     setSaving(true);
@@ -173,7 +175,9 @@ export function GoogleDriveWizardPanel({
       setRcloneS3SecretAccessKey('');
       setCryptPassword('');
       onNotify(
-        `Google Drive settings saved (${updated.secret_keys_configured.length} encrypted secret(s))`,
+        t('hosting.googleDriveSettingsSavedCountEncrypted', {
+          count: updated.secret_keys_configured.length,
+        }),
       );
     } catch (err) {
       setError(
@@ -181,7 +185,7 @@ export function GoogleDriveWizardPanel({
           ? `HTTP ${err.status}: ${err.message}`
           : err instanceof Error
             ? err.message
-            : 'Failed to save Google Drive configuration',
+            : t('hosting.failedToSaveGoogleDriveConfiguration'),
       );
     } finally {
       setSaving(false);
@@ -190,7 +194,7 @@ export function GoogleDriveWizardPanel({
 
   const handleTestConnectivity = async () => {
     if (!canCallHostAdmin) {
-      setError('Connect your host above before running a live connectivity & storage test.');
+      setError(t('hosting.connectYourHostAboveBeforeRunning'));
       return;
     }
     setTesting(true);
@@ -213,8 +217,8 @@ export function GoogleDriveWizardPanel({
       setLastTest(tested);
       onNotify(
         tested.ok
-          ? `Google Drive connectivity test passed (${tested.latency_ms} ms)`
-          : 'Google Drive connectivity test reported an error — inspect diagnostics below',
+          ? t('hosting.googleDriveConnectivityTestPassedLatency', { latency_ms: tested.latency_ms })
+          : t('hosting.googleDriveConnectivityTestReportedAn'),
       );
     } catch (err) {
       setError(
@@ -222,7 +226,7 @@ export function GoogleDriveWizardPanel({
           ? `HTTP ${err.status}: ${err.message}`
           : err instanceof Error
             ? err.message
-            : 'Connectivity test request failed',
+            : t('hosting.connectivityTestRequestFailed'),
       );
     } finally {
       setTesting(false);
@@ -232,9 +236,9 @@ export function GoogleDriveWizardPanel({
   const copySnippet = async (label: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      onNotify(`Copied ${label}`);
+      onNotify(t('hosting.copiedLabel', { label }));
     } catch {
-      onNotify(`Unable to access clipboard — select and copy ${label} manually`);
+      onNotify(t('hosting.unableToAccessClipboardSelectAnd', { label }));
     }
   };
 
@@ -279,12 +283,14 @@ export function GoogleDriveWizardPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <HardDrive size={16} aria-hidden="true" />
-            <h2 className="text-sm font-semibold">Google Drive Attachments &amp; Backups</h2>
+            <h2 className="text-sm font-semibold">
+              {t('hosting.googleDriveAttachmentsAndBackups')}
+            </h2>
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="neutral" data-testid="gdrive-zero-casa-badge">
               <ShieldCheck size={11} aria-hidden="true" />
-              <span>Private OAuth</span>
+              <span>{t('hosting.privateOAuth')}</span>
             </Badge>
             {canCallHostAdmin && (
               <Button
@@ -296,20 +302,18 @@ export function GoogleDriveWizardPanel({
                 onClick={() => void loadConfig()}
               >
                 <RefreshCw size={12} aria-hidden="true" />
-                <span>{loading ? 'Loading…' : 'Refresh'}</span>
+                <span>{loading ? t('hosting.loading') : t('common.refresh')}</span>
               </Button>
             )}
           </div>
         </div>
 
         <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-          Store uploaded attachments and encrypted nightly backups on Google Drive while keeping
-          your live PostgreSQL database on your local SSD, NAS, or VPS.
+          {t('hosting.storeUploadedAttachmentsAndEncryptedNightly')}
         </p>
 
-        <Callout variant="neutral" title="How storage is split">
-          Attachments and encrypted backups sync to Google Drive, while live workspace pages and
-          databases stay on PostgreSQL for fast queries and real-time sync.
+        <Callout variant="neutral" title={t('hosting.howStorageIsSplit')}>
+          {t('hosting.attachmentsAndEncryptedBackupsSyncTo')}
         </Callout>
       </section>
 
@@ -338,13 +342,17 @@ export function GoogleDriveWizardPanel({
         }}
       >
         <div className="space-y-1">
-          <h3 className="text-xs font-semibold">1. Choose connection method</h3>
+          <h3 className="text-xs font-semibold">{t('hosting.1ChooseConnectionMethod')}</h3>
           <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-            Both options use your own Google account and encrypt saved credentials at rest.
+            {t('hosting.bothOptionsUseYourOwnGoogle')}
           </p>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2" role="radiogroup" aria-label="Google Drive mode">
+        <div
+          className="grid gap-3 md:grid-cols-2"
+          role="radiogroup"
+          aria-label={t('hosting.googleDriveMode')}
+        >
           <button
             type="button"
             role="radio"
@@ -360,12 +368,11 @@ export function GoogleDriveWizardPanel({
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold">Direct Google OAuth</span>
-              <Badge variant="neutral">Native</Badge>
+              <span className="text-xs font-semibold">{t('hosting.directGoogleOAuth')}</span>
+              <Badge variant="neutral">{t('hosting.native')}</Badge>
             </div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-              Connect directly to Google Drive API v3 using your own Google Cloud OAuth Client ID,
-              Client Secret, and Refresh Token.
+              {t('hosting.connectDirectlyToGoogleDriveApi')}
             </p>
           </button>
 
@@ -384,12 +391,11 @@ export function GoogleDriveWizardPanel({
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold">Local rclone S3 Bridge</span>
-              <Badge variant="neutral">No app OAuth</Badge>
+              <span className="text-xs font-semibold">{t('hosting.localRcloneS3Bridge')}</span>
+              <Badge variant="neutral">{t('hosting.noAppOAuth')}</Badge>
             </div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-              Expose Google Drive locally as an S3 endpoint using rclone and connect Yesson over
-              loopback.
+              {t('hosting.exposeGoogleDriveLocallyAsAn')}
             </p>
           </button>
         </div>
@@ -410,7 +416,7 @@ export function GoogleDriveWizardPanel({
               onClick={() => setShowGuide((prev) => !prev)}
               className="flex w-full items-center justify-between px-3 py-2 text-xs font-medium cursor-pointer"
             >
-              <span>Step-by-step: Create your own Google Cloud OAuth credentials</span>
+              <span>{t('hosting.stepByStepCreateYourOwn')}</span>
               {showGuide ? (
                 <ChevronDown size={14} aria-hidden="true" />
               ) : (
@@ -426,25 +432,25 @@ export function GoogleDriveWizardPanel({
                 }}
               >
                 <li>
-                  Open Google Cloud Console, create a personal project (e.g.{' '}
-                  <code className="font-mono">yesson-personal-drive</code>), and enable the{' '}
-                  <strong>Google Drive API</strong>.
+                  {t('hosting.openGoogleCloudConsoleCreateA')}{' '}
+                  <code className="font-mono">yesson-personal-drive</code>
+                  {t('hosting.andEnableThe')} <strong>Google Drive API</strong>.
                 </li>
                 <li>
-                  Configure OAuth Consent Screen (Internal for Google Workspace, or External with
-                  your own email added as a Test User) requesting only{' '}
+                  {t('hosting.configureOAuthConsentScreenInternalFor')}{' '}
                   <code className="font-mono">https://www.googleapis.com/auth/drive.file</code>.
                 </li>
                 <li>
-                  Under <strong>Credentials → Create OAuth Client ID</strong>, create a Desktop App
-                  client and copy its <strong>Client ID</strong> and <strong>Client Secret</strong>.
+                  {t('hosting.under')} <strong>Credentials → Create OAuth Client ID</strong>
+                  {t('hosting.createADesktopAppClientAnd')}{' '}
+                  <strong>{t('security.clientId')}</strong> {t('hosting.and')}{' '}
+                  <strong>Client Secret</strong>.
                 </li>
                 <li>
-                  Authorize once (via{' '}
-                  <code className="font-mono">rclone authorize &quot;drive&quot;</code> or Google
-                  OAuth Playground with your own client) to obtain your{' '}
-                  <strong>Refresh Token</strong>, create a dedicated Drive folder, and paste its
-                  Folder ID below.
+                  {t('hosting.authorizeOnceVia')}{' '}
+                  <code className="font-mono">rclone authorize &quot;drive&quot;</code>{' '}
+                  {t('hosting.orGoogleOAuthPlaygroundWithYour')} <strong>Refresh Token</strong>
+                  {t('hosting.createADedicatedDriveFolderAnd')}
                 </li>
               </ol>
             )}
@@ -458,13 +464,13 @@ export function GoogleDriveWizardPanel({
               data-testid="gdrive-tier2-checkbox"
               checked={tier2Enabled}
               onCheckedChange={setTier2Enabled}
-              label="Store attachments on Google Drive"
+              label={t('hosting.storeAttachmentsOnGoogleDrive')}
             />
             <Checkbox
               data-testid="gdrive-tier3-checkbox"
               checked={tier3Enabled}
               onCheckedChange={setTier3Enabled}
-              label="Sync encrypted nightly backups & Markdown mirror"
+              label={t('hosting.syncEncryptedNightlyBackupsAndMarkdown')}
             />
           </div>
 
@@ -475,7 +481,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-folder-id`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Google Drive Target Folder ID
+                  {t('hosting.googleDriveTargetFolderId')}
                 </label>
                 <input
                   id={`${idPrefix}-folder-id`}
@@ -483,7 +489,7 @@ export function GoogleDriveWizardPanel({
                   type="text"
                   value={folderId}
                   onChange={(e) => setFolderId(e.target.value)}
-                  placeholder="root or 1AbCdEfGhIjKlMnOpQrStUv"
+                  placeholder={t('hosting.rootOr1AbCdEfGhIjKlMnOpQrStUv')}
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
@@ -498,7 +504,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-client-id`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  BYO Google OAuth Client ID
+                  {t('hosting.byoGoogleOAuthClientId')}
                 </label>
                 <input
                   id={`${idPrefix}-client-id`}
@@ -522,10 +528,10 @@ export function GoogleDriveWizardPanel({
                   className="mb-1 block text-[11px] font-medium"
                 >
                   <span className="inline-flex items-center gap-1">
-                    <span>OAuth Client Secret (Encrypted at rest)</span>
+                    <span>{t('hosting.oAuthClientSecretEncryptedAtRest')}</span>
                     <HelpTip
-                      content="Write-only secret stored encrypted on your server and never displayed again."
-                      ariaLabel="About OAuth client secret storage"
+                      content={t('hosting.writeOnlySecretStoredEncryptedOn')}
+                      ariaLabel={t('hosting.aboutOAuthClientSecretStorage')}
                     />
                   </span>
                 </label>
@@ -538,7 +544,7 @@ export function GoogleDriveWizardPanel({
                   onChange={(e) => setOauthClientSecret(e.target.value)}
                   placeholder={
                     config?.secret_keys_configured.includes('client_secret')
-                      ? '•••••••• (encrypted in keyring — leave blank to keep)'
+                      ? t('hosting.encryptedInKeyringLeaveBlankTo')
                       : 'GOCSPX-...'
                   }
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
@@ -556,10 +562,10 @@ export function GoogleDriveWizardPanel({
                   className="mb-1 block text-[11px] font-medium"
                 >
                   <span className="inline-flex items-center gap-1">
-                    <span>OAuth Refresh Token (Encrypted at rest)</span>
+                    <span>{t('hosting.oAuthRefreshTokenEncryptedAtRest')}</span>
                     <HelpTip
-                      content="Write-only token stored encrypted on your server and never displayed again."
-                      ariaLabel="About OAuth refresh token storage"
+                      content={t('hosting.writeOnlyTokenStoredEncryptedOn')}
+                      ariaLabel={t('hosting.aboutOAuthRefreshTokenStorage')}
                     />
                   </span>
                 </label>
@@ -572,7 +578,7 @@ export function GoogleDriveWizardPanel({
                   onChange={(e) => setOauthRefreshToken(e.target.value)}
                   placeholder={
                     config?.secret_keys_configured.includes('refresh_token')
-                      ? '•••••••• (encrypted in keyring — leave blank to keep)'
+                      ? t('hosting.encryptedInKeyringLeaveBlankTo')
                       : '1//0g...'
                   }
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
@@ -589,7 +595,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-access-token`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Optional Direct Access Token (short-lived override)
+                  {t('hosting.optionalDirectAccessTokenShortLived')}
                 </label>
                 <input
                   id={`${idPrefix}-access-token`}
@@ -598,7 +604,7 @@ export function GoogleDriveWizardPanel({
                   autoComplete="off"
                   value={oauthAccessToken}
                   onChange={(e) => setOauthAccessToken(e.target.value)}
-                  placeholder="Optional Bearer token if not using refresh token flow"
+                  placeholder={t('hosting.optionalBearerTokenIfNotUsing')}
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
@@ -621,7 +627,7 @@ export function GoogleDriveWizardPanel({
                   ) : (
                     <ChevronRight size={12} aria-hidden="true" />
                   )}
-                  <span>Advanced OAuth &amp; Drive API URL overrides</span>
+                  <span>{t('hosting.advancedOAuthAndDriveApiUrl')}</span>
                 </button>
                 {showAdvancedEndpoints && (
                   <div className="mt-2 grid gap-2.5 md:grid-cols-3">
@@ -630,7 +636,7 @@ export function GoogleDriveWizardPanel({
                         htmlFor={`${idPrefix}-token-url`}
                         className="mb-1 block text-[11px] font-medium"
                       >
-                        OAuth Token URL
+                        {t('hosting.oAuthTokenUrl')}
                       </label>
                       <input
                         id={`${idPrefix}-token-url`}
@@ -652,7 +658,7 @@ export function GoogleDriveWizardPanel({
                         htmlFor={`${idPrefix}-api-url`}
                         className="mb-1 block text-[11px] font-medium"
                       >
-                        Drive API Base URL
+                        {t('hosting.driveApiBaseUrl')}
                       </label>
                       <input
                         id={`${idPrefix}-api-url`}
@@ -674,7 +680,7 @@ export function GoogleDriveWizardPanel({
                         htmlFor={`${idPrefix}-upload-url`}
                         className="mb-1 block text-[11px] font-medium"
                       >
-                        Drive Upload Base URL
+                        {t('hosting.driveUploadBaseUrl')}
                       </label>
                       <input
                         id={`${idPrefix}-upload-url`}
@@ -702,7 +708,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-s3-endpoint`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  <code className="font-mono">rclone serve s3</code> Endpoint URL
+                  <code className="font-mono">rclone serve s3</code> {t('common.endpointUrl')}
                 </label>
                 <input
                   id={`${idPrefix}-s3-endpoint`}
@@ -725,7 +731,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-s3-bucket`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Bucket / Drive Subfolder Name
+                  {t('hosting.bucketDriveSubfolderName')}
                 </label>
                 <input
                   id={`${idPrefix}-s3-bucket`}
@@ -745,7 +751,9 @@ export function GoogleDriveWizardPanel({
 
               <div>
                 <label htmlFor={`${idPrefix}-s3-ak`} className="mb-1 block text-[11px] font-medium">
-                  Bridge Access Key ID (<code className="font-mono">--auth-key</code>, Encrypted)
+                  {t('hosting.bridgeAccessKeyId')}
+                  <code className="font-mono">--auth-key</code>
+                  {t('hosting.encrypted')}
                 </label>
                 <input
                   id={`${idPrefix}-s3-ak`}
@@ -756,8 +764,8 @@ export function GoogleDriveWizardPanel({
                   onChange={(e) => setRcloneS3AccessKeyId(e.target.value)}
                   placeholder={
                     config?.secret_keys_configured.includes('rclone_s3_access_key_id')
-                      ? '•••••••• (encrypted in keyring)'
-                      : 'Local rclone S3 access key'
+                      ? t('hosting.encryptedInKeyring')
+                      : t('hosting.localRcloneS3AccessKey')
                   }
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
@@ -770,8 +778,9 @@ export function GoogleDriveWizardPanel({
 
               <div>
                 <label htmlFor={`${idPrefix}-s3-sk`} className="mb-1 block text-[11px] font-medium">
-                  Bridge Secret Access Key (<code className="font-mono">--auth-key</code>,
-                  Encrypted)
+                  {t('hosting.bridgeSecretAccessKey')}
+                  <code className="font-mono">--auth-key</code>
+                  {t('hosting.encrypted')}
                 </label>
                 <input
                   id={`${idPrefix}-s3-sk`}
@@ -782,8 +791,8 @@ export function GoogleDriveWizardPanel({
                   onChange={(e) => setRcloneS3SecretAccessKey(e.target.value)}
                   placeholder={
                     config?.secret_keys_configured.includes('rclone_s3_secret_access_key')
-                      ? '•••••••• (encrypted in keyring)'
-                      : 'Local rclone S3 secret key'
+                      ? t('hosting.encryptedInKeyring')
+                      : t('hosting.localRcloneS3SecretKey')
                   }
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
@@ -806,11 +815,12 @@ export function GoogleDriveWizardPanel({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-xs font-semibold">
-                2. Encrypted <code className="font-mono">rclone</code> Backups &amp; Obsidian Mirror
+                {t('hosting.2Encrypted')} <code className="font-mono">rclone</code>{' '}
+                {t('hosting.backupsAndObsidianMirror')}
               </h4>
               <span className="inline-flex items-center gap-1 text-[11px]">
                 <Lock size={11} aria-hidden="true" />
-                Client-side encrypted before upload
+                {t('hosting.clientSideEncryptedBeforeUpload')}
               </span>
             </div>
 
@@ -820,7 +830,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-remote-name`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  rclone Remote Name
+                  {t('hosting.rcloneRemoteName')}
                 </label>
                 <input
                   id={`${idPrefix}-remote-name`}
@@ -842,7 +852,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-backup-path`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Encrypted Backups Path on Drive
+                  {t('hosting.encryptedBackupsPathOnDrive')}
                 </label>
                 <input
                   id={`${idPrefix}-backup-path`}
@@ -864,7 +874,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-crypt-pw`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  <code className="font-mono">rclone crypt</code> Passphrase (Write-Only)
+                  <code className="font-mono">rclone crypt</code> {t('hosting.passphraseWriteOnly')}
                 </label>
                 <input
                   id={`${idPrefix}-crypt-pw`}
@@ -875,8 +885,8 @@ export function GoogleDriveWizardPanel({
                   onChange={(e) => setCryptPassword(e.target.value)}
                   placeholder={
                     config?.secret_keys_configured.includes('crypt_password')
-                      ? '•••••••• (encrypted in keyring)'
-                      : 'Strong passphrase for backup encryption'
+                      ? t('hosting.encryptedInKeyring')
+                      : t('hosting.strongPassphraseForBackupEncryption')
                   }
                   className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
                   style={{
@@ -894,19 +904,19 @@ export function GoogleDriveWizardPanel({
                   data-testid="gdrive-crypt-checkbox"
                   checked={encryptWithCrypt}
                   onCheckedChange={setEncryptWithCrypt}
-                  label="Encrypt Drive backups and mirror with rclone crypt"
+                  label={t('hosting.encryptDriveBackupsAndMirrorWith')}
                 />
                 <Checkbox
                   data-testid="gdrive-obsidian-mirror-checkbox"
                   checked={obsidianMirrorEnabled}
                   onCheckedChange={setObsidianMirrorEnabled}
-                  label="Sync nightly Obsidian-compatible Markdown mirror to Drive"
+                  label={t('hosting.syncNightlyObsidianCompatibleMarkdownMirror')}
                 />
                 <Checkbox
                   data-testid="gdrive-sync-dr-remote-checkbox"
                   checked={syncDrRemote}
                   onCheckedChange={setSyncDrRemote}
-                  label="Auto-sync this remote into Backups & Recovery"
+                  label={t('hosting.autoSyncThisRemoteIntoBackups')}
                 />
               </div>
 
@@ -915,7 +925,7 @@ export function GoogleDriveWizardPanel({
                   htmlFor={`${idPrefix}-mirror-path`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Obsidian Mirror Path on Drive
+                  {t('hosting.obsidianMirrorPathOnDrive')}
                 </label>
                 <input
                   id={`${idPrefix}-mirror-path`}
@@ -939,7 +949,9 @@ export function GoogleDriveWizardPanel({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <KeyRound size={12} aria-hidden="true" />
-              <span style={{ color: 'var(--yesson-text-muted)' }}>Encrypted in Keyring:</span>
+              <span style={{ color: 'var(--yesson-text-muted)' }}>
+                {t('hosting.encryptedInKeyring2')}
+              </span>
               {config && config.secret_keys_configured.length > 0 ? (
                 config.secret_keys_configured.map((keyName) => (
                   <span
@@ -955,7 +967,9 @@ export function GoogleDriveWizardPanel({
                   </span>
                 ))
               ) : (
-                <span style={{ color: 'var(--yesson-text-muted)' }}>None saved yet</span>
+                <span style={{ color: 'var(--yesson-text-muted)' }}>
+                  {t('hosting.noneSavedYet')}
+                </span>
               )}
             </div>
 
@@ -966,7 +980,7 @@ export function GoogleDriveWizardPanel({
                 data-testid="gdrive-save-btn"
                 disabled={!canCallHostAdmin || saving}
               >
-                {saving ? 'Encrypting & Saving…' : 'Save Encrypted Config'}
+                {saving ? t('hosting.encryptingAndSaving') : t('hosting.saveEncryptedConfig')}
               </Button>
               <Button
                 type="button"
@@ -975,7 +989,9 @@ export function GoogleDriveWizardPanel({
                 disabled={!canCallHostAdmin || testing}
                 onClick={() => void handleTestConnectivity()}
               >
-                {testing ? 'Testing Drive & Quota…' : 'Test Live Connectivity & Quota'}
+                {testing
+                  ? t('hosting.testingDriveAndQuota')
+                  : t('hosting.testLiveConnectivityAndQuota')}
               </Button>
             </div>
           </div>
@@ -986,7 +1002,7 @@ export function GoogleDriveWizardPanel({
       {lastTest && (
         <section
           data-testid="gdrive-test-result"
-          aria-label="Google Drive connectivity and quota result"
+          aria-label={t('hosting.googleDriveConnectivityAndQuotaResult')}
           className="rounded-lg border p-4 space-y-3"
           style={{
             backgroundColor: 'var(--yesson-bg-elevated)',
@@ -1001,12 +1017,17 @@ export function GoogleDriveWizardPanel({
                 <AlertTriangle size={16} aria-hidden="true" />
               )}
               <h3 className="text-xs font-semibold">
-                Live Connectivity & Quota Probe:{' '}
-                <span data-testid="gdrive-test-status">{lastTest.ok ? 'PASS' : 'FAIL'}</span>
+                {t('hosting.liveConnectivityAndQuotaProbe')}{' '}
+                <span data-testid="gdrive-test-status">
+                  {lastTest.ok ? t('common.pass') : t('hosting.fail')}
+                </span>
               </h3>
             </div>
             <span className="text-[11px] font-mono" style={{ color: 'var(--yesson-text-muted)' }}>
-              {lastTest.mode} · {lastTest.latency_ms} ms · Zero CASA Verified
+              {t('hosting.modeLatencyMsMsZeroCasa', {
+                mode: lastTest.mode,
+                latency_ms: lastTest.latency_ms,
+              })}
             </span>
           </div>
 
@@ -1027,10 +1048,10 @@ export function GoogleDriveWizardPanel({
               }}
             >
               <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Connected Account
+                {t('hosting.connectedAccount')}
               </div>
               <div data-testid="gdrive-test-email" className="font-mono text-xs mt-0.5 truncate">
-                {lastTest.account_email ?? 'Local rclone bridge'}
+                {lastTest.account_email ?? t('hosting.localRcloneBridge')}
               </div>
             </div>
 
@@ -1042,7 +1063,7 @@ export function GoogleDriveWizardPanel({
               }}
             >
               <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Target Folder / Bucket
+                {t('hosting.targetFolderBucket')}
               </div>
               <div data-testid="gdrive-test-folder" className="font-mono text-xs mt-0.5 truncate">
                 {lastTest.folder_name ?? lastTest.folder_id ?? '—'}
@@ -1057,14 +1078,14 @@ export function GoogleDriveWizardPanel({
               }}
             >
               <div className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Write Permission
+                {t('hosting.writePermission')}
               </div>
               <div className="font-mono text-xs mt-0.5">
                 {lastTest.folder_writable === true
-                  ? 'Writable (OK)'
+                  ? t('hosting.writableOk')
                   : lastTest.folder_writable === false
-                    ? 'Denied'
-                    : 'N/A'}
+                    ? t('hosting.denied')
+                    : t('hosting.nA')}
               </div>
             </div>
           </div>
@@ -1079,20 +1100,24 @@ export function GoogleDriveWizardPanel({
               }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium">Google Drive Storage Quota</span>
+                <span className="font-medium">{t('hosting.googleDriveStorageQuota')}</span>
                 <span data-testid="gdrive-quota-summary" className="font-mono text-[11px]">
-                  {formatBytes(lastTest.quota.usage_bytes)} used /{' '}
-                  {formatBytes(lastTest.quota.limit_bytes)} total (
-                  {formatBytes(lastTest.quota.free_bytes)} free
-                  {lastTest.quota.used_percent !== null ? ` · ${lastTest.quota.used_percent}%` : ''}
-                  )
+                  {t('hosting.usageBytesUsedLimitBytesTotal', {
+                    usage_bytes: formatBytes(lastTest.quota.usage_bytes),
+                    limit_bytes: formatBytes(lastTest.quota.limit_bytes),
+                    free_bytes: formatBytes(lastTest.quota.free_bytes),
+                    value:
+                      lastTest.quota.used_percent !== null
+                        ? ` · ${lastTest.quota.used_percent}%`
+                        : '',
+                  })}
                 </span>
               </div>
               <div
                 className="h-2 w-full overflow-hidden rounded-full"
                 style={{ backgroundColor: 'var(--yesson-border)' }}
                 role="progressbar"
-                aria-label="Google Drive storage quota used percentage"
+                aria-label={t('hosting.googleDriveStorageQuotaUsedPercentage')}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(lastTest.quota.used_percent ?? 0)}
@@ -1109,8 +1134,18 @@ export function GoogleDriveWizardPanel({
                 className="flex flex-wrap gap-4 text-[11px]"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                <span>In Drive: {formatBytes(lastTest.quota.usage_in_drive_bytes)}</span>
-                <span>In Trash: {formatBytes(lastTest.quota.usage_in_drive_trash_bytes)}</span>
+                <span>
+                  {t('hosting.inDriveUsageInDriveBytes', {
+                    usage_in_drive_bytes: formatBytes(lastTest.quota.usage_in_drive_bytes),
+                  })}
+                </span>
+                <span>
+                  {t('hosting.inTrashUsageInDriveTrash', {
+                    usage_in_drive_trash_bytes: formatBytes(
+                      lastTest.quota.usage_in_drive_trash_bytes,
+                    ),
+                  })}
+                </span>
               </div>
             </div>
           )}
@@ -1128,7 +1163,7 @@ export function GoogleDriveWizardPanel({
         <div className="flex items-center gap-2">
           <Terminal size={15} aria-hidden="true" />
           <h3 className="text-xs font-semibold">
-            3. Copy-Ready Production Configuration & Commands (All Secrets Redacted)
+            {t('hosting.3CopyReadyProductionConfigurationAnd')}
           </h3>
         </div>
 
@@ -1137,22 +1172,22 @@ export function GoogleDriveWizardPanel({
             [
               {
                 id: 'env',
-                title: 'Yesson .env Tier-2 BlobStore Config',
+                title: t('hosting.yessonEnvTier2BlobStoreConfig'),
                 text: previewSnippets.env_snippet_redacted,
               },
               {
                 id: 'rclone-s3',
-                title: 'rclone serve s3 gdrive: Bridge Command',
+                title: t('hosting.rcloneServeS3GdriveBridgeCommand'),
                 text: previewSnippets.rclone_serve_s3_command,
               },
               {
                 id: 'rclone-conf',
-                title: 'Tier-3 rclone.conf (gdrive + rclone crypt)',
+                title: t('hosting.tier3RcloneConfGdriveRclone'),
                 text: previewSnippets.rclone_crypt_config_redacted,
               },
               {
                 id: 'backup-mirror',
-                title: 'Nightly Encrypted Backup + Obsidian Mirror Command',
+                title: t('hosting.nightlyEncryptedBackupObsidianMirrorCommand'),
                 text: previewSnippets.backup_and_mirror_command,
               },
             ] as const
@@ -1178,7 +1213,7 @@ export function GoogleDriveWizardPanel({
                   }}
                 >
                   <Copy size={11} aria-hidden="true" />
-                  <span>Copy</span>
+                  <span>{t('common.copy')}</span>
                 </button>
               </div>
               <pre
@@ -1205,14 +1240,17 @@ export function GoogleDriveWizardPanel({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold">
-              SHA-256 Verified Migration (<code className="font-mono">local-fs</code> → Google
-              Drive)
+              {t('hosting.sha256VerifiedMigration')}
+              <code className="font-mono">local-fs</code> {t('hosting.googleDrive2')}
             </span>
             <button
               type="button"
               data-testid="gdrive-copy-migrate"
               onClick={() =>
-                void copySnippet('migration command', previewSnippets.storage_migrate_command)
+                void copySnippet(
+                  t('hosting.migrationCommand'),
+                  previewSnippets.storage_migrate_command,
+                )
               }
               className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
               style={{
@@ -1221,7 +1259,7 @@ export function GoogleDriveWizardPanel({
               }}
             >
               <Copy size={11} aria-hidden="true" />
-              <span>Copy</span>
+              <span>{t('common.copy')}</span>
             </button>
           </div>
           <pre

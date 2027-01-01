@@ -10,6 +10,7 @@ import { Code2, Download, FileCode2, Maximize2, Pencil, Upload, X } from 'lucide
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { findBlockPosById, useBlockPortalHosts } from './useBlockPortals';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 interface SingleHtmlBlockViewProps {
   editor: Editor;
@@ -19,6 +20,7 @@ interface SingleHtmlBlockViewProps {
 }
 
 function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlockViewProps) {
+  const { t } = useI18n();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogTab, setDialogTab] = useState<'write' | 'upload'>('write');
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
@@ -34,7 +36,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
 
   const loc = findBlockPosById(editor, 'htmlBlock', blockId);
   const html = String(loc?.node.attrs['html'] ?? '');
-  const title = String(loc?.node.attrs['title'] ?? 'HTML Block');
+  const title = String(loc?.node.attrs['title'] ?? t('editor.htmlBlock'));
   const viewMode = (loc?.node.attrs['viewMode'] as HtmlBlockViewMode | undefined) ?? 'preview';
   const height = Number(loc?.node.attrs['height'] ?? 360);
   const preset = String(loc?.node.attrs['preset'] ?? '');
@@ -66,7 +68,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
     if (pos === null) return;
     editor.commands.updateHtmlBlock(pos, {
       html: nextHtml,
-      ...(nextTitle !== undefined ? { title: nextTitle.trim() || 'HTML Block' } : {}),
+      ...(nextTitle !== undefined ? { title: nextTitle.trim() || t('editor.htmlBlock') } : {}),
       ...(nextPreset !== undefined ? { preset: nextPreset } : {}),
     });
   };
@@ -76,13 +78,13 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
     const reader = new FileReader();
     reader.onload = () => {
       const content = typeof reader.result === 'string' ? reader.result : '';
-      const cleanName = file.name.replace(/\.(html|htm)$/i, '') || 'HTML Block';
+      const cleanName = file.name.replace(/\.(html|htm)$/i, '') || t('editor.htmlBlock');
       setDraftTitle(cleanName);
       setDraftHtml(content);
       setDraftPreset('');
       commitHtml(content, cleanName, '');
       setDialogOpen(false);
-      onToast?.(`Loaded ${file.name}`);
+      onToast?.(t('editor.loadedName', { name: file.name }));
     };
     reader.readAsText(file);
   };
@@ -167,10 +169,10 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium" style={{ color: 'var(--yesson-text)' }}>
-                  Create or upload HTML
+                  {t('editor.createOrUploadHtml')}
                 </div>
                 <div className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Upload an .html file or write interactive HTML, CSS &amp; JS in a strict sandbox
+                  {t('editor.uploadAnHtmlFileOrWrite')}
                 </div>
               </div>
             </button>
@@ -229,7 +231,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                     ))}
                   </div>
 
-                  <Tooltip content="Edit or replace HTML" side="top">
+                  <Tooltip content={t('editor.editOrReplaceHtml')} side="top">
                     <button
                       type="button"
                       data-testid="html-edit-btn"
@@ -238,16 +240,16 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
                       <Pencil className="h-3 w-3" />
-                      <span>Edit</span>
+                      <span>{t('databases.edit')}</span>
                     </button>
                   </Tooltip>
 
-                  <Tooltip content="Expand full screen" side="top">
+                  <Tooltip content={t('editor.expandFullScreen')} side="top">
                     <button
                       type="button"
                       data-testid="html-fullscreen-btn"
                       onClick={() => setFullscreenOpen(true)}
-                      aria-label="Expand full screen"
+                      aria-label={t('editor.expandFullScreen')}
                       className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
@@ -255,12 +257,12 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                     </button>
                   </Tooltip>
 
-                  <Tooltip content="Download .html" side="top">
+                  <Tooltip content={t('editor.downloadHtml')} side="top">
                     <button
                       type="button"
                       data-testid="html-download-btn"
                       onClick={handleDownload}
-                      aria-label="Download .html"
+                      aria-label={t('editor.downloadHtml')}
                       className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
@@ -311,7 +313,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
               <div
                 data-testid="html-resize-handle"
                 onPointerDown={handleHeightResize}
-                title="Drag to resize height (160px–1200px)"
+                title={t('editor.dragToResizeHeight160px1200px')}
                 className="flex h-3 w-full cursor-ns-resize items-center justify-center border-t transition-colors yesson-hover"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
@@ -331,7 +333,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
       <Dialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        title="Add / Edit HTML"
+        title={t('editor.addEditHtml')}
         data-testid="html-block-dialog"
         className="max-w-2xl"
       >
@@ -341,7 +343,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
         >
           <div className="flex items-center gap-2">
             <FileCode2 className="h-4 w-4 text-[#2383e2]" />
-            <span className="text-sm font-semibold">Add / Edit HTML</span>
+            <span className="text-sm font-semibold">{t('editor.addEditHtml')}</span>
           </div>
           <button
             type="button"
@@ -369,7 +371,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                 : { borderColor: 'transparent', color: 'var(--yesson-text-muted)' }
             }
           >
-            Write / Paste HTML
+            {t('editor.writePasteHtml')}
           </button>
           <button
             type="button"
@@ -382,7 +384,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                 : { borderColor: 'transparent', color: 'var(--yesson-text-muted)' }
             }
           >
-            Upload .html file
+            {t('editor.uploadHtmlFile')}
           </button>
         </div>
 
@@ -409,9 +411,9 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
               }}
             >
               <Upload className="h-6 w-6 opacity-60" />
-              <div className="text-sm font-medium">Drag and drop an .html file here</div>
+              <div className="text-sm font-medium">{t('editor.dragAndDropAnHtmlFile')}</div>
               <div className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Runs inside an isolated sandbox with zero host cookie or DOM access
+                {t('editor.runsInsideAnIsolatedSandboxWith')}
               </div>
               <input
                 ref={fileInputRef}
@@ -430,7 +432,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                   color: 'var(--yesson-accent-fg)',
                 }}
               >
-                Choose .html file
+                {t('editor.chooseHtmlFile')}
               </button>
             </div>
           ) : (
@@ -440,14 +442,14 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                   className="mb-1 block text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Block title
+                  {t('editor.blockTitle')}
                 </label>
                 <input
                   type="text"
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
                   data-testid="html-title-input"
-                  placeholder="Interactive widget title"
+                  placeholder={t('editor.interactiveWidgetTitle')}
                   className="w-full rounded-[6px] border px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
@@ -463,7 +465,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                   className="mb-1.5 text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Starter presets
+                  {t('editor.starterPresets')}
                 </div>
                 <div className="flex flex-wrap gap-1.5" data-testid="html-preset-list">
                   {HTML_BLOCK_PRESETS.map((p) => (
@@ -501,7 +503,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                   className="mb-1 block text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  HTML / CSS / JS source
+                  {t('editor.htmlCssJsSource')}
                 </label>
                 <textarea
                   rows={10}
@@ -529,7 +531,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                     color: 'var(--yesson-text)',
                   }}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -544,7 +546,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
                     color: 'var(--yesson-accent-fg)',
                   }}
                 >
-                  Save HTML
+                  {t('editor.saveHtml')}
                 </button>
               </div>
             </>
@@ -574,7 +576,7 @@ function SingleHtmlBlockView({ editor, blockId, hostEl, onToast }: SingleHtmlBlo
           </button>
         </div>
         <iframe
-          title={`${title} (full screen)`}
+          title={t('editor.titleFullScreen', { title })}
           srcDoc={html}
           sandbox={HTML_BLOCK_IFRAME_SANDBOX}
           referrerPolicy={HTML_BLOCK_IFRAME_REFERRER}

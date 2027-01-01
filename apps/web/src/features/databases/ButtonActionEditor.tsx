@@ -6,6 +6,7 @@ import type {
 import { Select } from '@yesson/ui';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import type { ClientCollection } from './types';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 export interface ButtonActionEditorProps {
   collection: ClientCollection;
@@ -96,6 +97,7 @@ export function ButtonActionEditor({
   onChange,
   disabled = false,
 }: ButtonActionEditorProps) {
+  const { t } = useI18n();
   const editableProps = collection.properties.filter(
     (p) => p.type !== 'formula' && p.type !== 'rollup' && p.type !== 'button',
   );
@@ -121,7 +123,7 @@ export function ButtonActionEditor({
   const allRowOptions = allCollections.flatMap((col) =>
     col.rows.map((r) => ({
       id: r.id,
-      label: `${col.title || 'Database'} / ${r.title || 'Untitled'}`,
+      label: `${col.title || t('common.database')} / ${r.title || t('common.untitled')}`,
     })),
   );
 
@@ -129,14 +131,14 @@ export function ButtonActionEditor({
     <div data-testid="button-action-editor" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-          Steps ({actions.length})
+          {t('common.stepsCount', { count: actions.length })}
         </span>
         <Select
-          aria-label="Add button step"
+          aria-label={t('databases.addButtonStep')}
           data-testid="button-action-add-select"
           disabled={disabled}
           value=""
-          placeholder="+ Add step…"
+          placeholder={t('databases.addStep')}
           onValueChange={(nextType) => {
             if (!nextType) return;
             onChange([
@@ -145,13 +147,13 @@ export function ButtonActionEditor({
             ]);
           }}
           options={[
-            { value: 'edit_property', label: 'Edit property' },
-            { value: 'add_page', label: 'Add page to database' },
-            { value: 'edit_pages', label: 'Edit pages in database' },
-            { value: 'send_notification', label: 'Send notification' },
-            { value: 'send_webhook', label: 'Send webhook' },
-            { value: 'show_confirmation', label: 'Show confirmation' },
-            { value: 'open_page', label: 'Open page' },
+            { value: 'edit_property', label: t('automations.editProperty') },
+            { value: 'add_page', label: t('automations.addPageToDatabase') },
+            { value: 'edit_pages', label: t('automations.editPagesInDatabase') },
+            { value: 'send_notification', label: t('automations.sendNotification') },
+            { value: 'send_webhook', label: t('automations.sendWebhook') },
+            { value: 'show_confirmation', label: t('databases.showConfirmation') },
+            { value: 'open_page', label: t('inbox.openPage') },
           ]}
           className="h-7 min-w-[140px] text-[11px]"
         />
@@ -162,7 +164,7 @@ export function ButtonActionEditor({
           className="rounded-[6px] border border-dashed px-2.5 py-2 text-[11px]"
           style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text-muted)' }}
         >
-          No steps configured yet. Add a step above to define what happens when clicked.
+          {t('databases.noStepsConfiguredYetAddA')}
         </div>
       )}
 
@@ -184,7 +186,7 @@ export function ButtonActionEditor({
               <div className="flex items-center gap-0.5">
                 <button
                   type="button"
-                  aria-label="Move step up"
+                  aria-label={t('databases.moveStepUp')}
                   data-testid={`button-action-move-up-${idx}`}
                   disabled={disabled || idx === 0}
                   onClick={() => moveAt(idx, -1)}
@@ -195,7 +197,7 @@ export function ButtonActionEditor({
                 </button>
                 <button
                   type="button"
-                  aria-label="Move step down"
+                  aria-label={t('databases.moveStepDown')}
                   data-testid={`button-action-move-down-${idx}`}
                   disabled={disabled || idx === actions.length - 1}
                   onClick={() => moveAt(idx, 1)}
@@ -206,7 +208,7 @@ export function ButtonActionEditor({
                 </button>
                 <button
                   type="button"
-                  aria-label="Remove step"
+                  aria-label={t('databases.removeStep')}
                   data-testid={`button-action-remove-${idx}`}
                   disabled={disabled}
                   onClick={() => removeAt(idx)}
@@ -233,7 +235,7 @@ export function ButtonActionEditor({
                     <div key={aIdx} className="space-y-1">
                       <div className="flex items-center gap-1">
                         <Select
-                          aria-label="Target property"
+                          aria-label={t('automations.targetProperty')}
                           data-testid={`button-action-edit-prop-${idx}-${aIdx}`}
                           disabled={disabled}
                           value={asgn.property}
@@ -242,7 +244,7 @@ export function ButtonActionEditor({
                           className="h-6 min-w-0 flex-1 text-[11px]"
                         />
                         <Select
-                          aria-label="Value mode"
+                          aria-label={t('automations.valueMode')}
                           data-testid={`button-action-edit-mode-${idx}-${aIdx}`}
                           disabled={disabled}
                           value={asgn.value.mode}
@@ -257,15 +259,15 @@ export function ButtonActionEditor({
                             patchAssignment({ value: nextSpec });
                           }}
                           options={[
-                            { value: 'static', label: 'Static' },
-                            { value: 'dynamic', label: 'Dynamic' },
-                            { value: 'formula', label: 'Formula' },
+                            { value: 'static', label: t('databases.static') },
+                            { value: 'dynamic', label: t('databases.dynamic') },
+                            { value: 'formula', label: t('databases.propertyType.formula') },
                           ]}
                           className="h-6 min-w-[82px] text-[11px]"
                         />
                         <button
                           type="button"
-                          aria-label="Remove assignment"
+                          aria-label={t('databases.removeAssignment')}
                           disabled={disabled || action.assignments.length <= 1}
                           onClick={() =>
                             updateAt(idx, {
@@ -281,7 +283,7 @@ export function ButtonActionEditor({
                       </div>
                       {asgn.value.mode === 'dynamic' ? (
                         <Select
-                          aria-label="Dynamic token"
+                          aria-label={t('automations.dynamicToken')}
                           disabled={disabled}
                           value={asgn.value.token}
                           onValueChange={(val) =>
@@ -328,7 +330,7 @@ export function ButtonActionEditor({
                               value: { mode: 'static', value: e.target.value },
                             })
                           }
-                          placeholder="Value"
+                          placeholder={t('automations.value')}
                           className="h-6 w-full rounded border px-1.5 text-[11px]"
                           style={{
                             backgroundColor: 'var(--yesson-bg)',
@@ -360,7 +362,7 @@ export function ButtonActionEditor({
                   className="inline-flex items-center gap-0.5 text-[11px] font-medium cursor-pointer"
                   style={{ color: 'var(--yesson-accent)' }}
                 >
-                  <Plus className="h-3 w-3" /> Add property
+                  <Plus className="h-3 w-3" /> {t('automations.addProperty')}
                 </button>
               </div>
             )}
@@ -368,13 +370,13 @@ export function ButtonActionEditor({
             {action.type === 'add_page' && (
               <div className="space-y-1.5">
                 <Select
-                  aria-label="Target database"
+                  aria-label={t('automations.targetDatabase')}
                   disabled={disabled}
                   value={action.target_collection_id ?? collection.id}
                   onValueChange={(val) => updateAt(idx, { ...action, target_collection_id: val })}
                   options={allCollections.map((c) => ({
                     value: c.id,
-                    label: c.title || 'Untitled Database',
+                    label: c.title || t('databases.untitledDatabase'),
                   }))}
                   className="h-6 w-full text-[11px]"
                 />
@@ -383,7 +385,7 @@ export function ButtonActionEditor({
                   disabled={disabled}
                   value={action.title ?? ''}
                   onChange={(e) => updateAt(idx, { ...action, title: e.target.value })}
-                  placeholder="New page title"
+                  placeholder={t('common.newPageTitle')}
                   className="h-6 w-full rounded border px-1.5 text-[11px]"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
@@ -406,7 +408,7 @@ export function ButtonActionEditor({
                 return (
                   <div className="space-y-1.5">
                     <Select
-                      aria-label="Target database"
+                      aria-label={t('automations.targetDatabase')}
                       disabled={disabled}
                       value={action.target_collection_id ?? collection.id}
                       onValueChange={(nextColId) => {
@@ -433,14 +435,14 @@ export function ButtonActionEditor({
                       }}
                       options={allCollections.map((c) => ({
                         value: c.id,
-                        label: c.title || 'Untitled Database',
+                        label: c.title || t('databases.untitledDatabase'),
                       }))}
                       className="h-6 w-full text-[11px]"
                     />
                     {action.assignments.map((asgn, aIdx) => (
                       <div key={aIdx} className="flex items-center gap-1">
                         <Select
-                          aria-label="Target property"
+                          aria-label={t('automations.targetProperty')}
                           disabled={disabled}
                           value={asgn.property}
                           onValueChange={(val) =>
@@ -469,7 +471,7 @@ export function ButtonActionEditor({
                               ),
                             })
                           }
-                          placeholder="Value"
+                          placeholder={t('automations.value')}
                           className="h-6 min-w-0 flex-1 rounded border px-1.5 text-[11px]"
                           style={{
                             backgroundColor: 'var(--yesson-bg)',
@@ -489,7 +491,7 @@ export function ButtonActionEditor({
                   disabled={disabled}
                   value={action.title}
                   onChange={(e) => updateAt(idx, { ...action, title: e.target.value })}
-                  placeholder="Notification title"
+                  placeholder={t('automations.notificationTitle')}
                   className="h-6 w-full rounded border px-1.5 text-[11px]"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
@@ -501,7 +503,7 @@ export function ButtonActionEditor({
                   disabled={disabled}
                   value={action.message ?? ''}
                   onChange={(e) => updateAt(idx, { ...action, message: e.target.value })}
-                  placeholder="Notification message"
+                  placeholder={t('databases.notificationMessage')}
                   className="h-6 w-full rounded border px-1.5 text-[11px]"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
@@ -531,7 +533,7 @@ export function ButtonActionEditor({
                   disabled={disabled}
                   value={action.secret ?? ''}
                   onChange={(e) => updateAt(idx, { ...action, secret: e.target.value })}
-                  placeholder="HMAC-SHA256 secret (optional)"
+                  placeholder={t('databases.hmacSha256SecretOptional')}
                   className="h-6 w-full rounded border px-1.5 font-mono text-[11px]"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
@@ -548,7 +550,7 @@ export function ButtonActionEditor({
                   disabled={disabled}
                   value={action.title}
                   onChange={(e) => updateAt(idx, { ...action, title: e.target.value })}
-                  placeholder="Confirmation title"
+                  placeholder={t('databases.confirmationTitle')}
                   className="h-6 w-full rounded border px-1.5 text-[11px]"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
@@ -560,7 +562,7 @@ export function ButtonActionEditor({
                   disabled={disabled}
                   value={action.message ?? ''}
                   onChange={(e) => updateAt(idx, { ...action, message: e.target.value })}
-                  placeholder="Confirmation message"
+                  placeholder={t('common.confirmationMessage')}
                   className="h-6 w-full rounded border px-1.5 text-[11px]"
                   style={{
                     backgroundColor: 'var(--yesson-bg)',
@@ -575,7 +577,7 @@ export function ButtonActionEditor({
               <div className="space-y-1">
                 <div className="grid grid-cols-2 gap-1">
                   <Select
-                    aria-label="Open page target"
+                    aria-label={t('databases.openPageTarget')}
                     data-testid={`button-action-open-target-${idx}`}
                     disabled={disabled}
                     value={action.target === 'new_page' ? '__new_page__' : (action.page_id ?? '')}
@@ -587,13 +589,13 @@ export function ButtonActionEditor({
                       }
                     }}
                     options={[
-                      { value: '__new_page__', label: 'New page created above' },
+                      { value: '__new_page__', label: t('common.newPageCreatedAbove') },
                       ...allRowOptions.map((opt) => ({ value: opt.id, label: opt.label })),
                     ]}
                     className="h-6 w-full text-[11px]"
                   />
                   <Select
-                    aria-label="Open page mode"
+                    aria-label={t('databases.openPageMode')}
                     data-testid={`button-action-open-peek-${idx}`}
                     disabled={disabled}
                     value={action.peek ?? 'side'}
@@ -604,9 +606,9 @@ export function ButtonActionEditor({
                       })
                     }
                     options={[
-                      { value: 'side', label: 'Side peek' },
-                      { value: 'center', label: 'Center peek' },
-                      { value: 'full', label: 'Full page' },
+                      { value: 'side', label: t('databases.sidePeek') },
+                      { value: 'center', label: t('databases.centerPeek') },
+                      { value: 'full', label: t('databases.fullPage') },
                     ]}
                     className="h-6 w-full text-[11px]"
                   />

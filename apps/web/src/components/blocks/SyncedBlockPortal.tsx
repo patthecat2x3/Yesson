@@ -9,6 +9,7 @@ import { ChevronDown, Copy, MoreHorizontal, RefreshCw, Unlink } from 'lucide-rea
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { findBlockPosById, useBlockPortalHosts } from './useBlockPortals';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 interface SingleSyncedBlockPillProps {
   editor: Editor;
@@ -29,6 +30,7 @@ function SingleSyncedBlockPill({
   onCopyAndSync,
   onToast,
 }: SingleSyncedBlockPillProps) {
+  const { t } = useI18n();
   const [statusOpen, setStatusOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const statusBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -63,9 +65,9 @@ function SingleSyncedBlockPill({
         <span>
           {isOriginal
             ? refCount > 1
-              ? `Editing original (${refCount})`
-              : 'Editing original'
-            : `Synced copy (${refCount})`}
+              ? t('editor.editingOriginalRefCount', { refCount })
+              : t('editor.editingOriginal')
+            : t('editor.syncedCopyRefCount', { refCount })}
         </span>
         <ChevronDown className="h-3 w-3 opacity-75" />
       </button>
@@ -76,14 +78,14 @@ function SingleSyncedBlockPill({
         onClick={() => {
           onCopyAndSync?.(syncGroupId);
           void navigator.clipboard?.writeText(`yesson-sync://${syncGroupId}`).catch(() => {});
-          onToast?.('Copied synced block reference');
+          onToast?.(t('editor.copiedSyncedBlockReference'));
         }}
         className="inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 yesson-hover cursor-pointer"
         style={{ color: 'var(--yesson-text-muted)' }}
-        title="Copy and sync to another page"
+        title={t('editor.copyAndSyncToAnotherPage')}
       >
         <Copy className="h-3 w-3" />
-        <span>Copy and sync</span>
+        <span>{t('editor.copyAndSync')}</span>
       </button>
 
       <button
@@ -93,7 +95,7 @@ function SingleSyncedBlockPill({
         onClick={() => setMoreOpen((v) => !v)}
         className="inline-flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover cursor-pointer"
         style={{ color: 'var(--yesson-text-muted)' }}
-        title="Synced block options"
+        title={t('editor.syncedBlockOptions')}
       >
         <MoreHorizontal className="h-3.5 w-3.5" />
       </button>
@@ -104,11 +106,9 @@ function SingleSyncedBlockPill({
         anchorRef={statusBtnRef}
         side="bottom"
         align="end"
-        ariaLabel="Synced block instances"
+        ariaLabel={t('editor.syncedBlockInstances')}
       >
-        <DropdownMenuLabel>
-          Synced in {refCount} {refCount === 1 ? 'location' : 'locations'}
-        </DropdownMenuLabel>
+        <DropdownMenuLabel>{t('editor.syncedInCountCount', { count: refCount })}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           icon={<Unlink className="h-3.5 w-3.5" />}
@@ -118,7 +118,7 @@ function SingleSyncedBlockPill({
             setStatusOpen(false);
           }}
         >
-          Unsync this copy
+          {t('editor.unsyncThisCopy')}
         </DropdownMenuItem>
         <DropdownMenuItem
           destructive
@@ -129,7 +129,7 @@ function SingleSyncedBlockPill({
             setStatusOpen(false);
           }}
         >
-          Unsync all
+          {t('editor.unsyncAll')}
         </DropdownMenuItem>
       </DropdownMenu>
 
@@ -139,7 +139,7 @@ function SingleSyncedBlockPill({
         anchorRef={moreBtnRef}
         side="bottom"
         align="end"
-        ariaLabel="More synced block actions"
+        ariaLabel={t('editor.moreSyncedBlockActions')}
       >
         <DropdownMenuItem
           icon={<Copy className="h-3.5 w-3.5" />}
@@ -148,7 +148,7 @@ function SingleSyncedBlockPill({
             setMoreOpen(false);
           }}
         >
-          Copy and sync
+          {t('editor.copyAndSync')}
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={<Unlink className="h-3.5 w-3.5" />}
@@ -158,7 +158,7 @@ function SingleSyncedBlockPill({
             setMoreOpen(false);
           }}
         >
-          Unsync
+          {t('editor.unsync')}
         </DropdownMenuItem>
         <DropdownMenuItem
           destructive
@@ -168,7 +168,7 @@ function SingleSyncedBlockPill({
             setMoreOpen(false);
           }}
         >
-          Unsync all
+          {t('editor.unsyncAll')}
         </DropdownMenuItem>
       </DropdownMenu>
     </div>,

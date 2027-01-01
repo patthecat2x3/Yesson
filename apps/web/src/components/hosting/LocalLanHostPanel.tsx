@@ -30,6 +30,8 @@ import {
   buildLanHttpsGuide,
   renderLanQrSvg,
 } from '../../lib/hosting';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../lib/i18n/types';
 
 export interface LocalLanHostPanelProps {
   isDesktop: boolean;
@@ -39,10 +41,16 @@ export interface LocalLanHostPanelProps {
   onNotify: (message: string) => void;
 }
 
-const LAN_TLS_TABS: ReadonlyArray<{ id: LanTlsPath; label: string }> = [
-  { id: 'caddy_local_ca', label: 'Caddy Local CA' },
-  { id: 'custom_tls_cert', label: 'Custom TLS Cert' },
-  { id: 'tailscale_wireguard', label: 'Tailscale / WireGuard' },
+const LAN_ACTION_LABELS = {
+  start: { done: 'hosting.lanHostStarted', failed: 'hosting.failedToStartLanHost' },
+  stop: { done: 'hosting.lanHostStoppedNotice', failed: 'hosting.failedToStopLanHost' },
+  restart: { done: 'hosting.lanHostRestarted', failed: 'hosting.failedToRestartLanHost' },
+} as const;
+
+const LAN_TLS_TABS: ReadonlyArray<{ id: LanTlsPath; label: MessageKey }> = [
+  { id: 'caddy_local_ca', label: 'hosting.caddyLocalCa' },
+  { id: 'custom_tls_cert', label: 'hosting.customTlsCert' },
+  { id: 'tailscale_wireguard', label: 'hosting.tailscaleWireguard' },
 ];
 
 export function LocalLanHostPanel({
@@ -52,6 +60,7 @@ export function LocalLanHostPanel({
   onDesktopStatusChanged,
   onNotify,
 }: LocalLanHostPanelProps) {
+  const { t } = useI18n();
   const idPrefix = useId();
   const [selectedTlsPath, setSelectedTlsPath] = useState<LanTlsPath>('caddy_local_ca');
   const [lanHostname, setLanHostname] = useState('yesson.local');
@@ -113,19 +122,26 @@ export function LocalLanHostPanel({
   const primaryConnectUrl = connectUrls[0] ?? `https://${detectedLanIps[0]}`;
   const qrSvg = useMemo(() => renderLanQrSvg(primaryConnectUrl), [primaryConnectUrl]);
 
-  const firewallItems = useMemo(() => buildFirewallChecklist(effectivePort, 443), [effectivePort]);
+  const firewallItems = useMemo(
+    () => buildFirewallChecklist(effectivePort, 443, t),
+    [effectivePort, t],
+  );
   const completedFirewallCount = firewallItems.filter((item) => checkedFirewallIds[item.id]).length;
 
   const httpsGuide = useMemo(
     () =>
-      buildLanHttpsGuide(selectedTlsPath, {
-        lanIp: detectedLanIps[0] ?? '192.168.1.42',
-        domain: lanHostname,
-        port: effectivePort,
-        certPath: customCertPath,
-        keyPath: customKeyPath,
-      }),
-    [selectedTlsPath, detectedLanIps, lanHostname, effectivePort, customCertPath, customKeyPath],
+      buildLanHttpsGuide(
+        selectedTlsPath,
+        {
+          lanIp: detectedLanIps[0] ?? '192.168.1.42',
+          domain: lanHostname,
+          port: effectivePort,
+          certPath: customCertPath,
+          keyPath: customKeyPath,
+        },
+        t,
+      ),
+    [selectedTlsPath, detectedLanIps, lanHostname, effectivePort, customCertPath, customKeyPath, t],
   );
 
   const pwaReady = desktopHostStatus
@@ -149,35 +165,31 @@ export function LocalLanHostPanel({
           });
           const snap = await hostStart();
           if (snap) onDesktopStatusChanged?.(snap);
-          setLifecycleNotice('Local network host started with account sign-in required.');
+          setLifecycleNotice(t('hosting.localNetworkHostStartedWithAccount'));
         } else if (action === 'stop') {
           const snap = await hostStop();
           if (snap) onDesktopStatusChanged?.(snap);
-          setLifecycleNotice('Local LAN host stopped cleanly.');
+          setLifecycleNotice(t('hosting.localLanHostStoppedCleanly'));
         } else {
           const snap = await hostRestart();
           if (snap) onDesktopStatusChanged?.(snap);
-          setLifecycleNotice('Local LAN host restarted.');
+          setLifecycleNotice(t('hosting.localLanHostRestarted'));
         }
       } else {
         if (action === 'start') {
           setWebSimRunning(true);
-          setLifecycleNotice(
-            'Local network mode ready. In the desktop app, this button starts and stops the bundled local database and server for your private network with sign-in required.',
-          );
+          setLifecycleNotice(t('hosting.localNetworkModeReadyInThe'));
         } else if (action === 'stop') {
           setWebSimRunning(false);
-          setLifecycleNotice(
-            'LAN exposure paused in local host view. Use Tauri Desktop or "docker compose stop" on remote servers to halt the process.',
-          );
+          setLifecycleNotice(t('hosting.lanExposurePausedInLocalHost'));
         } else {
           setWebSimRunning(true);
-          setLifecycleNotice('LAN host configuration refreshed.');
+          setLifecycleNotice(t('hosting.lanHostConfigurationRefreshed'));
         }
       }
-      onNotify(`LAN host ${action} completed`);
+      onNotify(t(LAN_ACTION_LABELS[action].done));
     } catch (err) {
-      setLifecycleNotice(err instanceof Error ? err.message : `Failed to ${action} LAN host`);
+      setLifecycleNotice(err instanceof Error ? err.message : t(LAN_ACTION_LABELS[action].failed));
     } finally {
       setLifecycleBusy(false);
     }
@@ -197,9 +209,9 @@ export function LocalLanHostPanel({
   const handleCopy = async (text: string, label: string) => {
     try {
       await navigator.clipboard?.writeText(text);
-      onNotify(`${label} copied`);
+      onNotify(t('hosting.labelCopied', { label }));
     } catch {
-      onNotify(`Unable to copy ${label}`);
+      onNotify(t('hosting.unableToCopyLabel', { label }));
     }
   };
 
@@ -217,7 +229,7 @@ export function LocalLanHostPanel({
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <Wifi size={18} aria-hidden="true" />
-              <h2 className="text-base font-semibold">Local / LAN Host</h2>
+              <h2 className="text-base font-semibold">{t('hosting.localLanHost')}</h2>
               <span
                 data-testid="lan-host-running-badge"
                 className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium"
@@ -232,12 +244,11 @@ export function LocalLanHostPanel({
                   style={{ backgroundColor: isRunning ? '#16a34a' : '#737373' }}
                   aria-hidden="true"
                 />
-                {isRunning ? 'LAN Host Running' : 'LAN Host Stopped'}
+                {isRunning ? t('hosting.lanHostRunning') : t('hosting.lanHostStopped')}
               </span>
             </div>
             <p className="text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
-              Share Yesson from this computer to phones, tablets, and laptops on your private home
-              or office network. Account sign-in is always required.
+              {t('hosting.shareYessonFromThisComputerTo')}
             </p>
           </div>
 
@@ -251,7 +262,7 @@ export function LocalLanHostPanel({
                 onClick={() => void handleToggleHost('start')}
               >
                 <Play size={14} className="mr-1.5" aria-hidden="true" />
-                Start LAN Host
+                {t('hosting.startLanHost')}
               </Button>
             ) : (
               <>
@@ -263,7 +274,7 @@ export function LocalLanHostPanel({
                   onClick={() => void handleToggleHost('restart')}
                 >
                   <RotateCw size={14} className="mr-1.5" aria-hidden="true" />
-                  Restart
+                  {t('hosting.restart')}
                 </Button>
                 <Button
                   type="button"
@@ -278,7 +289,7 @@ export function LocalLanHostPanel({
                   }}
                 >
                   <Square size={13} className="mr-1.5" aria-hidden="true" />
-                  Stop LAN Host
+                  {t('hosting.stopLanHost')}
                 </Button>
               </>
             )}
@@ -295,7 +306,7 @@ export function LocalLanHostPanel({
         >
           <span className="inline-flex items-center gap-1.5 font-medium">
             <Lock size={13} aria-hidden="true" />
-            <span>Sign-in required for all network devices</span>
+            <span>{t('hosting.signInRequiredForAllNetwork')}</span>
           </span>
           <span aria-hidden="true">·</span>
           <span data-testid="lan-pwa-readiness-status" className="inline-flex items-center gap-1.5">
@@ -305,8 +316,8 @@ export function LocalLanHostPanel({
               <ShieldAlert size={13} aria-hidden="true" />
             )}
             {pwaReady
-              ? 'HTTPS / Secure Context ready for Mobile PWA & Passkeys'
-              : 'Plain HTTP detected — configure HTTPS-on-LAN below for Mobile PWA & Passkeys'}
+              ? t('hosting.httpsSecureContextReadyForMobile')
+              : t('hosting.plainHttpDetectedConfigureHttpsOn')}
           </span>
         </div>
 
@@ -338,7 +349,7 @@ export function LocalLanHostPanel({
         >
           <div className="flex items-center gap-2">
             <QrCode size={16} aria-hidden="true" />
-            <h3 className="text-sm font-semibold">LAN IP &amp; Scannable QR Code</h3>
+            <h3 className="text-sm font-semibold">{t('hosting.lanIpAndScannableQrCode')}</h3>
           </div>
 
           <div className="flex flex-col items-start gap-4 sm:flex-row">
@@ -354,14 +365,14 @@ export function LocalLanHostPanel({
                   className="flex h-[184px] w-[184px] items-center justify-center text-xs"
                   style={{ color: '#37352f' }}
                 >
-                  Enter a valid LAN URL
+                  {t('hosting.enterAValidLanUrl')}
                 </div>
               )}
             </div>
 
             <div className="min-w-0 flex-1 space-y-3">
               <div>
-                <p className="text-xs font-medium">Primary LAN Connect URL</p>
+                <p className="text-xs font-medium">{t('hosting.primaryLanConnectUrl')}</p>
                 <div className="mt-1 flex items-center gap-2">
                   <code
                     data-testid="lan-primary-url"
@@ -377,7 +388,7 @@ export function LocalLanHostPanel({
                     type="button"
                     variant="secondary"
                     data-testid="lan-copy-url-btn"
-                    onClick={() => void handleCopy(primaryConnectUrl, 'LAN URL')}
+                    onClick={() => void handleCopy(primaryConnectUrl, t('hosting.lanUrl'))}
                   >
                     <Copy size={13} aria-hidden="true" />
                   </Button>
@@ -386,7 +397,7 @@ export function LocalLanHostPanel({
 
               <div>
                 <p className="text-xs font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Detected LAN Addresses
+                  {t('hosting.detectedLanAddresses')}
                 </p>
                 <ul data-testid="lan-ip-list" className="mt-1 space-y-1">
                   {detectedLanIps.map((ip) => (
@@ -399,13 +410,13 @@ export function LocalLanHostPanel({
             </div>
           </div>
 
-          <AdvancedDisclosure label="Custom IP or hostname override">
+          <AdvancedDisclosure label={t('hosting.customIpOrHostnameOverride')}>
             <div>
               <label
                 htmlFor={`${idPrefix}-manual-lan-ip`}
                 className="mb-1 block text-xs font-medium"
               >
-                Override LAN IP / Hostname (Optional)
+                {t('hosting.overrideLanIpHostnameOptional')}
               </label>
               <input
                 id={`${idPrefix}-manual-lan-ip`}
@@ -435,7 +446,7 @@ export function LocalLanHostPanel({
           }}
         >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Firewall Prompt Checklist</h3>
+            <h3 className="text-sm font-semibold">{t('hosting.firewallPromptChecklist')}</h3>
             <span
               data-testid="lan-firewall-progress"
               className="rounded-full border px-2 py-0.5 text-xs font-medium"
@@ -444,7 +455,10 @@ export function LocalLanHostPanel({
                 backgroundColor: 'var(--yesson-bg-subtle)',
               }}
             >
-              {completedFirewallCount} / {firewallItems.length} verified
+              {t('hosting.completedFirewallCountCountVerified', {
+                completedFirewallCount,
+                count: firewallItems.length,
+              })}
             </span>
           </div>
 
@@ -452,10 +466,10 @@ export function LocalLanHostPanel({
             className="flex items-center gap-1.5 text-xs"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            <span>Allow inbound connections on private networks only.</span>
+            <span>{t('hosting.allowInboundConnectionsOnPrivateNetworks')}</span>
             <HelpTip
-              content="Keep Public Wi-Fi blocked in your firewall so unknown devices on shared networks cannot reach your server."
-              ariaLabel="About private network firewall rules"
+              content={t('hosting.keepPublicWiFiBlockedIn')}
+              ariaLabel={t('hosting.aboutPrivateNetworkFirewallRules')}
             />
           </div>
 
@@ -500,12 +514,14 @@ export function LocalLanHostPanel({
                     </code>
                     <button
                       type="button"
-                      onClick={() => void handleCopy(item.command, `${item.os} firewall rule`)}
-                      aria-label={`Copy ${item.os} firewall command`}
+                      onClick={() =>
+                        void handleCopy(item.command, t('hosting.osFirewallRule', { os: item.os }))
+                      }
+                      aria-label={t('hosting.copyOsFirewallCommand', { os: item.os })}
                       className="shrink-0 rounded border px-2 py-1 text-[11px] font-medium yesson-hover cursor-pointer"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
-                      Copy
+                      {t('common.copy')}
                     </button>
                   </div>
                 </div>
@@ -526,16 +542,19 @@ export function LocalLanHostPanel({
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold">Guided HTTPS-on-LAN Setup</h3>
+            <h3 className="text-sm font-semibold">{t('hosting.guidedHttpsOnLanSetup')}</h3>
             <p className="mt-1 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              Mobile PWAs (Service Worker offline boot), WebAuthn Passkeys, and Secure cookies
-              require an HTTPS origin on LAN devices. Choose one of the three supported paths:
+              {t('hosting.mobilePWAsServiceWorkerOfflineBoot')}
             </p>
           </div>
         </div>
 
         {/* 3 Path Selector */}
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="HTTPS on LAN methods">
+        <div
+          className="flex flex-wrap gap-2"
+          role="tablist"
+          aria-label={t('hosting.httpsOnLanMethods')}
+        >
           {LAN_TLS_TABS.map((tab) => {
             const active = selectedTlsPath === tab.id;
             return (
@@ -553,7 +572,7 @@ export function LocalLanHostPanel({
                   borderColor: active ? 'var(--yesson-accent-bg)' : 'var(--yesson-border)',
                 }}
               >
-                {tab.label}
+                {t(tab.label)}
               </button>
             );
           })}
@@ -563,7 +582,7 @@ export function LocalLanHostPanel({
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <label htmlFor={`${idPrefix}-lan-domain`} className="mb-1 block text-xs font-medium">
-              LAN Hostname
+              {t('hosting.lanHostname')}
             </label>
             <input
               id={`${idPrefix}-lan-domain`}
@@ -584,7 +603,8 @@ export function LocalLanHostPanel({
             <>
               <div>
                 <label htmlFor={`${idPrefix}-cert-path`} className="mb-1 block text-xs font-medium">
-                  TLS Certificate Path (<code>.crt</code> / <code>.pem</code>)
+                  {t('hosting.tlsCertificatePath')}
+                  <code>.crt</code> / <code>.pem</code>)
                 </label>
                 <input
                   id={`${idPrefix}-cert-path`}
@@ -602,7 +622,8 @@ export function LocalLanHostPanel({
               </div>
               <div>
                 <label htmlFor={`${idPrefix}-key-path`} className="mb-1 block text-xs font-medium">
-                  TLS Private Key Path (<code>.key</code>)
+                  {t('hosting.tlsPrivateKeyPath')}
+                  <code>.key</code>)
                 </label>
                 <input
                   id={`${idPrefix}-key-path`}
@@ -672,7 +693,7 @@ export function LocalLanHostPanel({
                 className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
               >
                 <Copy size={11} aria-hidden="true" />
-                Copy
+                {t('common.copy')}
               </button>
             </div>
             <pre className="overflow-x-auto text-[11.5px] font-mono whitespace-pre-wrap">
@@ -683,12 +704,12 @@ export function LocalLanHostPanel({
 
         {/* Optional Tauri Desktop Structured Log Tail */}
         {isDesktop && (
-          <AdvancedDisclosure label="Host process logs">
+          <AdvancedDisclosure label={t('hosting.hostProcessLogs')}>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium">
                   <Terminal size={13} aria-hidden="true" />
-                  Recent server logs (secrets automatically hidden)
+                  {t('hosting.recentServerLogsSecretsAutomaticallyHidden')}
                 </span>
                 <Button
                   type="button"
@@ -702,7 +723,7 @@ export function LocalLanHostPanel({
                     className={logsLoading ? 'animate-spin' : ''}
                     aria-hidden="true"
                   />
-                  Refresh logs
+                  {t('hosting.refreshLogs')}
                 </Button>
               </div>
               {desktopLogs.length > 0 && (
@@ -734,10 +755,7 @@ export function LocalLanHostPanel({
             }}
           >
             <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>
-              Your local server is currently using unencrypted HTTP. Enable one of the HTTPS options
-              above before connecting mobile devices.
-            </span>
+            <span>{t('hosting.yourLocalServerIsCurrentlyUsing')}</span>
           </div>
         )}
       </section>

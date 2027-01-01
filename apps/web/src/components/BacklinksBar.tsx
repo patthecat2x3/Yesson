@@ -3,6 +3,7 @@ import { Popover, Tooltip } from '@yesson/ui';
 import { ArrowUpRight, ChevronDown, ChevronRight, Link2, PanelRightOpen } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ClientBacklinkItem } from '../lib/link-graph';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface BacklinksBarProps {
   mode: BacklinksDisplayMode;
@@ -12,6 +13,7 @@ export interface BacklinksBarProps {
 }
 
 export function BacklinksBar({ mode, backlinks, onOpenPage, onOpenPagePeek }: BacklinksBarProps) {
+  const { t } = useI18n();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -23,7 +25,7 @@ export function BacklinksBar({ mode, backlinks, onOpenPage, onOpenPagePeek }: Ba
     return null;
   }
 
-  const countLabel = `${backlinks.length} backlink${backlinks.length === 1 ? '' : 's'}`;
+  const countLabel = t('editor.count5', { count: backlinks.length });
 
   const renderBacklinkRow = (item: ClientBacklinkItem) => (
     <div
@@ -50,7 +52,7 @@ export function BacklinksBar({ mode, backlinks, onOpenPage, onOpenPagePeek }: Ba
             className="truncate font-medium"
             data-testid={`backlink-title-${item.sourcePageId}`}
           >
-            {item.sourceTitle || 'Untitled'}
+            {item.sourceTitle || t('common.untitled')}
           </span>
         </div>
         {item.snippet && (
@@ -63,11 +65,13 @@ export function BacklinksBar({ mode, backlinks, onOpenPage, onOpenPagePeek }: Ba
         )}
       </button>
 
-      <Tooltip content="Open in Side Peek (Ctrl+Click)" side="bottom">
+      <Tooltip content={t('editor.openInSidePeekCtrlClick')} side="bottom">
         <button
           type="button"
           data-testid={`backlink-peek-${item.sourcePageId}`}
-          aria-label={`Open ${item.sourceTitle || 'Untitled'} in Side Peek`}
+          aria-label={t('editor.openSourceTitleInSidePeek', {
+            sourceTitle: item.sourceTitle || t('common.untitled'),
+          })}
           className="mt-0.5 shrink-0 rounded p-1 opacity-0 transition-opacity group-hover:opacity-80 yesson-hover hover:!opacity-100 cursor-pointer"
           onClick={(e) => {
             e.stopPropagation();
@@ -86,7 +90,7 @@ export function BacklinksBar({ mode, backlinks, onOpenPage, onOpenPagePeek }: Ba
       <section
         data-testid="backlinks-bar"
         data-backlinks-mode="expanded"
-        aria-label="Backlinks"
+        aria-label={t('pageMenu.backlinks')}
         className="mb-4 rounded-xl border px-3 py-2"
         style={{
           borderColor: 'var(--yesson-border)',
@@ -134,14 +138,14 @@ export function BacklinksBar({ mode, backlinks, onOpenPage, onOpenPagePeek }: Ba
         side="bottom"
         align="start"
         data-testid="backlinks-popover-panel"
-        ariaLabel="Backlinks"
+        ariaLabel={t('pageMenu.backlinks')}
         className="w-80 max-w-[90vw] p-1.5"
       >
         <div
           className="mb-1 px-2 pt-1 text-[10px] font-semibold uppercase tracking-wider"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
-          Backlinks ({backlinks.length})
+          {t('editor.backlinksCount', { count: backlinks.length })}
         </div>
         <div className="max-h-72 overflow-y-auto space-y-0.5">
           {backlinks.map(renderBacklinkRow)}

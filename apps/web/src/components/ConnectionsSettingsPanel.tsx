@@ -29,6 +29,7 @@ import {
 } from '../lib/integrations';
 import { ConnectionsSetupDrawer } from './ConnectionsSetupDrawer';
 import { IntegrationWebhooksSection } from './IntegrationWebhooksSection';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface ConnectionsSettingsPanelProps {
   workspaceId: string;
@@ -53,6 +54,7 @@ export function ConnectionsSettingsPanel({
   onConnectServer,
   onOpenSearchRag,
 }: ConnectionsSettingsPanelProps) {
+  const { t } = useI18n();
   const isOfflineLocal = isConnectedToServer === false || isLocalOnlyMode;
   const [integrations, setIntegrations] = useState<IntegrationApp[]>([]);
   const [loading, setLoading] = useState(!isOfflineLocal);
@@ -90,11 +92,11 @@ export function ConnectionsSettingsPanel({
       const list = await listIntegrations(workspaceId, actorId);
       setIntegrations(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load integrations');
+      setError(err instanceof Error ? err.message : t('connections.failedToLoadIntegrations'));
     } finally {
       setLoading(false);
     }
-  }, [workspaceId, actorId, isOfflineLocal]);
+  }, [workspaceId, actorId, isOfflineLocal, t]);
 
   useEffect(() => {
     void refresh();
@@ -102,7 +104,7 @@ export function ConnectionsSettingsPanel({
 
   const handleCreate = async () => {
     if (!name.trim()) {
-      setError('Integration name is required.');
+      setError(t('connections.integrationNameIsRequired'));
       return;
     }
     setSubmitting(true);
@@ -135,7 +137,10 @@ export function ConnectionsSettingsPanel({
       const secretVal = res.secret ?? res.client_secret;
       if (secretVal) {
         setRevealedSecret({
-          label: kind === 'internal' ? 'Internal integration secret' : 'OAuth client secret',
+          label:
+            kind === 'internal'
+              ? t('connections.internalIntegrationSecret')
+              : t('connections.oAuthClientSecret'),
           value: secretVal,
           appName: res.integration.name,
         });
@@ -143,7 +148,7 @@ export function ConnectionsSettingsPanel({
       }
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create integration');
+      setError(err instanceof Error ? err.message : t('connections.failedToCreateIntegration'));
     } finally {
       setSubmitting(false);
     }
@@ -154,14 +159,17 @@ export function ConnectionsSettingsPanel({
     try {
       const rotated = await rotateIntegrationSecret(workspaceId, app.id, actorId);
       setRevealedSecret({
-        label: app.kind === 'internal' ? 'Rotated internal secret' : 'Rotated OAuth client secret',
+        label:
+          app.kind === 'internal'
+            ? t('connections.rotatedInternalSecret')
+            : t('connections.rotatedOAuthClientSecret'),
         value: rotated.secret,
         appName: app.name,
       });
       setCopiedSecret(false);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to rotate secret');
+      setError(err instanceof Error ? err.message : t('connections.failedToRotateSecret'));
     }
   };
 
@@ -175,7 +183,7 @@ export function ConnectionsSettingsPanel({
       );
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update integration');
+      setError(err instanceof Error ? err.message : t('connections.failedToUpdateIntegration'));
     }
   };
 
@@ -185,7 +193,7 @@ export function ConnectionsSettingsPanel({
       await deleteIntegration(workspaceId, app.id, actorId);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete integration');
+      setError(err instanceof Error ? err.message : t('connections.failedToDeleteIntegration'));
     }
   };
 
@@ -195,7 +203,7 @@ export function ConnectionsSettingsPanel({
       await revokeOAuthGrant(workspaceId, grantId, actorId);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to revoke OAuth grant');
+      setError(err instanceof Error ? err.message : t('connections.failedToRevokeOAuthGrant'));
     }
   };
 
@@ -206,12 +214,11 @@ export function ConnectionsSettingsPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <p className="leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-            Connect external AI assistants (Claude, ChatGPT, Cursor), APIs, and webhooks to your
-            workspace.
+            {t('connections.connectExternalAiAssistantsClaudeChatGPT')}
           </p>
           <HelpTip
-            content="Grant access to specific pages or databases from any page's Connections menu. New OAuth apps default to read-only access."
-            ariaLabel="About connection permissions"
+            content={t('connections.grantAccessToSpecificPagesOr')}
+            ariaLabel={t('connections.aboutConnectionPermissions')}
           />
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -222,7 +229,7 @@ export function ConnectionsSettingsPanel({
               variant="ghost"
               onClick={onOpenSearchRag}
             >
-              AI Search settings
+              {t('connections.aiSearchSettings')}
             </Button>
           )}
           <Button
@@ -232,7 +239,7 @@ export function ConnectionsSettingsPanel({
             onClick={() => setShowConnectivitySetup((v) => !v)}
           >
             <Network size={13} />
-            Connect AI / MCP
+            {t('connections.connectAiMcp')}
           </Button>
           <Button
             data-testid="connections-new-btn"
@@ -241,7 +248,7 @@ export function ConnectionsSettingsPanel({
             onClick={() => setShowCreate((v) => !v)}
           >
             <Plus size={13} />
-            New integration
+            {t('connections.newIntegration')}
           </Button>
         </div>
       </div>
@@ -263,12 +270,10 @@ export function ConnectionsSettingsPanel({
             color: 'var(--yesson-text-muted)',
           }}
         >
-          <span>
-            API tokens, OAuth 2.1 apps, and outbound webhooks require a connected Yesson server.
-          </span>
+          <span>{t('connections.apiTokensOAuth21Apps')}</span>
           {onConnectServer && (
             <Button size="sm" variant="secondary" onClick={onConnectServer}>
-              Connect server
+              {t('common.connectServer2')}
             </Button>
           )}
         </div>
@@ -288,7 +293,11 @@ export function ConnectionsSettingsPanel({
               backgroundColor: filter === f ? 'var(--yesson-bg-subtle)' : 'transparent',
             }}
           >
-            {f === 'all' ? 'All' : f === 'internal' ? 'Internal' : 'OAuth 2.1'}
+            {f === 'all'
+              ? t('common.all')
+              : f === 'internal'
+                ? t('connections.internal')
+                : 'OAuth 2.1'}
           </button>
         ))}
       </div>
@@ -314,12 +323,11 @@ export function ConnectionsSettingsPanel({
               style={{ color: 'var(--yesson-text-muted)' }}
               onClick={() => setRevealedSecret(null)}
             >
-              Dismiss
+              {t('connections.dismiss')}
             </button>
           </div>
           <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Copy and store this secret now. For security, only its SHA-256 hash is stored and it
-            cannot be displayed again.
+            {t('connections.copyAndStoreThisSecretNow')}
           </p>
           <div className="flex items-center gap-2">
             <code
@@ -367,26 +375,26 @@ export function ConnectionsSettingsPanel({
             backgroundColor: 'var(--yesson-bg-subtle)',
           }}
         >
-          <div className="font-semibold text-[13px]">Create integration</div>
+          <div className="font-semibold text-[13px]">{t('connections.createIntegration')}</div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <label className="space-y-1">
-              <span className="block text-[11px] font-medium">Name</span>
+              <span className="block text-[11px] font-medium">{t('connections.name')}</span>
               <input
                 data-testid="connections-name-input"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. CI Sync Bot"
+                placeholder={t('connections.eGCiSyncBot')}
                 className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none"
                 style={{ borderColor: 'var(--yesson-border)' }}
               />
             </label>
             <label className="space-y-1">
-              <span className="block text-[11px] font-medium">Type</span>
+              <span className="block text-[11px] font-medium">{t('search.type')}</span>
               <Select
                 data-testid="connections-kind-select"
-                ariaLabel="Integration type"
+                ariaLabel={t('connections.integrationType')}
                 value={kind}
                 onValueChange={(val) => {
                   const nextKind = val as IntegrationKind;
@@ -394,10 +402,10 @@ export function ConnectionsSettingsPanel({
                   setCapabilities(defaultCapabilitiesForKind(nextKind));
                 }}
                 options={[
-                  { value: 'internal', label: 'Internal integration (Bearer token)' },
+                  { value: 'internal', label: t('connections.internalIntegrationBearerToken') },
                   {
                     value: 'public_oauth',
-                    label: 'Public OAuth 2.1 app (PKCE S256 · read-only default)',
+                    label: t('connections.publicOAuth21AppPkce'),
                   },
                 ]}
               />
@@ -405,12 +413,12 @@ export function ConnectionsSettingsPanel({
           </div>
 
           <label className="block space-y-1">
-            <span className="block text-[11px] font-medium">Description</span>
+            <span className="block text-[11px] font-medium">{t('nav.description')}</span>
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Optional description"
+              placeholder={t('connections.optionalDescription')}
               className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-xs outline-none"
               style={{ borderColor: 'var(--yesson-border)' }}
             />
@@ -419,12 +427,12 @@ export function ConnectionsSettingsPanel({
           {kind === 'public_oauth' && (
             <label className="block space-y-1">
               <span className="flex items-center gap-1.5 text-[11px] font-medium">
-                Allowed Redirect URIs (one per line)
+                {t('connections.allowedRedirectURIsOnePerLine')}
                 <span
                   className="rounded px-1.5 py-0.5 text-[10px]"
                   style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
                 >
-                  PKCE S256 required
+                  {t('connections.pkceS256Required')}
                 </span>
               </span>
               <textarea
@@ -441,7 +449,7 @@ export function ConnectionsSettingsPanel({
           {/* Scopes / Capabilities */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-1">
-              <div className="text-[11px] font-medium">Capabilities</div>
+              <div className="text-[11px] font-medium">{t('connections.capabilities')}</div>
               {kind === 'public_oauth' && (
                 <span
                   data-testid="connections-oauth-readonly-badge"
@@ -451,20 +459,21 @@ export function ConnectionsSettingsPanel({
                     color: 'var(--yesson-text-muted)',
                   }}
                 >
-                  Read-only default (<code>read_content</code>, <code>read_comments</code>,{' '}
-                  <code>read_retrieval</code>) · writes require opt-in
+                  {t('connections.readOnlyDefault')}
+                  <code>read_content</code>, <code>read_comments</code>, <code>read_retrieval</code>
+                  {t('connections.writesRequireOptIn')}
                 </span>
               )}
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {(
                 [
-                  ['read_content', 'Read content'],
-                  ['read_comments', 'Read comments'],
-                  ['read_retrieval', 'Read retrieval (/v1/retrieval/*)'],
-                  ['insert_content', 'Insert content (write)'],
-                  ['update_content', 'Update content (write)'],
-                  ['insert_comments', 'Insert comments (write)'],
+                  ['read_content', t('connections.readContent')],
+                  ['read_comments', t('connections.readComments')],
+                  ['read_retrieval', t('connections.readRetrievalV1Retrieval')],
+                  ['insert_content', t('connections.insertContentWrite')],
+                  ['update_content', t('connections.updateContentWrite')],
+                  ['insert_comments', t('connections.insertCommentsWrite')],
                 ] as const
               ).map(([capKey, label]) => (
                 <Checkbox
@@ -479,9 +488,11 @@ export function ConnectionsSettingsPanel({
               ))}
             </div>
             <div className="pt-1">
-              <span className="block text-[11px] font-medium mb-1">User information</span>
+              <span className="block text-[11px] font-medium mb-1">
+                {t('connections.userInformation')}
+              </span>
               <Select
-                ariaLabel="User information access"
+                ariaLabel={t('connections.userInformationAccess')}
                 value={capabilities.read_user_info}
                 onValueChange={(val) =>
                   setCapabilities((prev) => ({
@@ -491,9 +502,9 @@ export function ConnectionsSettingsPanel({
                 }
                 className="h-7 text-[11px]"
                 options={[
-                  { value: 'none', label: 'No user information' },
-                  { value: 'no_email', label: 'Read user info without email' },
-                  { value: 'with_email', label: 'Read user info including email' },
+                  { value: 'none', label: t('connections.noUserInformation') },
+                  { value: 'no_email', label: t('connections.readUserInfoWithoutEmail') },
+                  { value: 'with_email', label: t('connections.readUserInfoIncludingEmail') },
                 ]}
               />
             </div>
@@ -501,7 +512,7 @@ export function ConnectionsSettingsPanel({
 
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="secondary" onClick={() => setShowCreate(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               data-testid="connections-submit-create-btn"
@@ -510,7 +521,7 @@ export function ConnectionsSettingsPanel({
               disabled={submitting}
               onClick={() => void handleCreate()}
             >
-              {submitting ? 'Creating…' : 'Create'}
+              {submitting ? t('common.creating') : t('nav.create')}
             </Button>
           </div>
         </div>
@@ -519,7 +530,7 @@ export function ConnectionsSettingsPanel({
       {/* Integration List */}
       {loading ? (
         <div className="py-4 text-center" style={{ color: 'var(--yesson-text-muted)' }}>
-          Loading integrations…
+          {t('connections.loadingIntegrations')}
         </div>
       ) : filtered.length === 0 ? (
         <div
@@ -530,9 +541,10 @@ export function ConnectionsSettingsPanel({
           }}
         >
           <Plug size={18} className="mx-auto opacity-60" />
-          <div className="font-medium">No integrations yet</div>
+          <div className="font-medium">{t('connections.noIntegrationsYet')}</div>
           <p style={{ color: 'var(--yesson-text-muted)' }}>
-            Create an internal integration or OAuth 2.1 app to call the <code>/v1/*</code> REST API.
+            {t('connections.createAnInternalIntegrationOrOAuth')} <code>/v1/*</code>{' '}
+            {t('connections.restApi')}
           </p>
         </div>
       ) : (
@@ -555,7 +567,7 @@ export function ConnectionsSettingsPanel({
                       className="rounded px-1.5 py-0.5 text-[10px] font-medium"
                       style={{ backgroundColor: 'var(--yesson-bg-hover)' }}
                     >
-                      {app.kind === 'internal' ? 'Internal' : 'OAuth 2.1'}
+                      {app.kind === 'internal' ? t('connections.internal') : 'OAuth 2.1'}
                     </span>
                     {!app.is_active && (
                       <span
@@ -565,7 +577,7 @@ export function ConnectionsSettingsPanel({
                           color: 'var(--yesson-status-warn-fg)',
                         }}
                       >
-                        Paused
+                        {t('automations.paused')}
                       </span>
                     )}
                   </div>
@@ -577,10 +589,10 @@ export function ConnectionsSettingsPanel({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <Tooltip content="Rotate secret" side="bottom">
+                  <Tooltip content={t('connections.rotateSecret')} side="bottom">
                     <Button size="sm" variant="secondary" onClick={() => void handleRotate(app)}>
                       <RefreshCw size={11} className="mr-1" />
-                      Rotate
+                      {t('connections.rotate')}
                     </Button>
                   </Tooltip>
                   <Button
@@ -588,13 +600,13 @@ export function ConnectionsSettingsPanel({
                     variant="secondary"
                     onClick={() => void handleToggleActive(app)}
                   >
-                    {app.is_active ? 'Pause' : 'Resume'}
+                    {app.is_active ? t('graph.pause') : t('common.resume')}
                   </Button>
-                  <Tooltip content="Delete integration" side="bottom">
+                  <Tooltip content={t('connections.deleteIntegration')} side="bottom">
                     <Button
                       size="sm"
                       variant="secondary"
-                      aria-label="Delete integration"
+                      aria-label={t('connections.deleteIntegration')}
                       onClick={() => void handleDelete(app)}
                     >
                       <Trash2 size={11} />
@@ -610,16 +622,19 @@ export function ConnectionsSettingsPanel({
               >
                 <span className="flex items-center gap-1">
                   <Shield size={11} />
-                  Bot ID: <code className="font-mono">{app.bot_user_id.slice(0, 13)}…</code>
+                  {t('connections.botId')}{' '}
+                  <code className="font-mono">{app.bot_user_id.slice(0, 13)}…</code>
                 </span>
                 {app.kind === 'internal' && app.active_tokens && app.active_tokens[0] && (
                   <span>
-                    Token: <code className="font-mono">{app.active_tokens[0].token_prefix}…</code>
+                    {t('connections.token')}{' '}
+                    <code className="font-mono">{app.active_tokens[0].token_prefix}…</code>
                   </span>
                 )}
                 {app.oauth_client && (
                   <span>
-                    Client ID: <code className="font-mono">{app.oauth_client.client_id}</code>
+                    {t('connections.clientId')}{' '}
+                    <code className="font-mono">{app.oauth_client.client_id}</code>
                   </span>
                 )}
               </div>
@@ -631,7 +646,7 @@ export function ConnectionsSettingsPanel({
                   style={{ borderColor: 'var(--yesson-border)' }}
                 >
                   <div className="text-[10px] font-semibold uppercase tracking-wide opacity-70">
-                    Active OAuth Grants ({app.active_grants.length})
+                    {t('connections.activeOAuthGrantsCount', { count: app.active_grants.length })}
                   </div>
                   {app.active_grants.map((grant) => (
                     <div
@@ -639,7 +654,10 @@ export function ConnectionsSettingsPanel({
                       className="flex items-center justify-between gap-2 text-[11px]"
                     >
                       <span style={{ color: 'var(--yesson-text-muted)' }}>
-                        Grant {grant.id.slice(0, 8)} · {grant.selected_page_ids.length} page(s)
+                        {t('connections.grantIdCountPageS', {
+                          id: grant.id.slice(0, 8),
+                          count: grant.selected_page_ids.length,
+                        })}
                       </span>
                       <button
                         type="button"
@@ -647,7 +665,7 @@ export function ConnectionsSettingsPanel({
                         style={{ color: 'var(--yesson-danger)' }}
                         onClick={() => void handleRevokeGrant(grant.id)}
                       >
-                        Revoke
+                        {t('common.revoke')}
                       </button>
                     </div>
                   ))}

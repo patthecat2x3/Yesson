@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDatabaseStore } from '../features/databases/store';
 import type { DatabasePeekPreference } from '../features/databases/types';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface ButtonTargetPageOption {
   id: string;
@@ -134,6 +135,7 @@ export function ButtonBlockPortals({
   onOpenPage,
   onOpenRowPage,
 }: ButtonBlockPortalsProps) {
+  const { t } = useI18n();
   const store = useDatabaseStore();
   const [portals, setPortals] = useState<MountedButtonPortal[]>([]);
   const [editingPortal, setEditingPortal] = useState<MountedButtonPortal | null>(null);
@@ -276,10 +278,10 @@ export function ButtonBlockPortals({
         await flushServerBatch(pendingServerBatch);
         pendingServerBatch = [];
         setPendingConfirm({
-          title: action.title || 'Are you sure?',
-          message: action.message || 'Confirm to continue running this button.',
-          confirmLabel: action.confirm_label || 'Continue',
-          cancelLabel: action.cancel_label || 'Cancel',
+          title: action.title || t('editor.areYouSure'),
+          message: action.message || t('editor.confirmToContinueRunningThisButton'),
+          confirmLabel: action.confirm_label || t('editor.continue'),
+          cancelLabel: action.cancel_label || t('common.cancel'),
           onConfirm: () => {
             setPendingConfirm(null);
             void runActionsFromIndex(portal, actions, i + 1, createdRef);
@@ -327,7 +329,7 @@ export function ButtonBlockPortals({
 
     setFlashByBlock((prev) => ({
       ...prev,
-      [portal.portalId]: hadFailure ? 'Error' : 'Done',
+      [portal.portalId]: hadFailure ? t('databases.error') : t('editor.done'),
     }));
     setTimeout(() => {
       setFlashByBlock((prev) => {
@@ -435,12 +437,12 @@ export function ButtonBlockPortals({
               )}
               <span>{flashByBlock[portal.portalId] ?? portal.label}</span>
             </button>
-            <Tooltip content="Configure button actions" side="bottom">
+            <Tooltip content={t('editor.configureButtonActions')} side="bottom">
               <button
                 type="button"
                 data-testid={`editor-button-config-${portal.blockId}`}
                 onClick={() => openConfig(portal)}
-                aria-label="Configure button actions"
+                aria-label={t('editor.configureButtonActions')}
                 className="rounded p-1 opacity-0 transition-opacity group-hover/btn:opacity-100 focus-visible:opacity-100 yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
@@ -459,7 +461,7 @@ export function ButtonBlockPortals({
         onOpenChange={(open) => {
           if (!open) setPendingConfirm(null);
         }}
-        title={pendingConfirm?.title ?? 'Confirm action'}
+        title={pendingConfirm?.title ?? t('databases.confirmAction')}
         data-testid="button-confirmation-dialog"
         className="max-w-sm p-5"
       >
@@ -501,7 +503,7 @@ export function ButtonBlockPortals({
         onOpenChange={(open) => {
           if (!open) setEditingPortal(null);
         }}
-        title="Configure Button"
+        title={t('editor.configureButton')}
         data-testid="button-config-modal"
         className="flex max-h-[82vh] max-w-lg flex-col"
       >
@@ -511,7 +513,7 @@ export function ButtonBlockPortals({
               className="flex items-center justify-between border-b px-4 py-3"
               style={{ borderColor: 'var(--yesson-border)' }}
             >
-              <span className="text-sm font-semibold">Configure Button</span>
+              <span className="text-sm font-semibold">{t('editor.configureButton')}</span>
               <button
                 type="button"
                 onClick={() => setEditingPortal(null)}
@@ -528,7 +530,7 @@ export function ButtonBlockPortals({
                     className="mb-1 block text-[11px]"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Icon
+                    {t('share.icon')}
                   </label>
                   <input
                     value={draftIcon}
@@ -546,7 +548,7 @@ export function ButtonBlockPortals({
                     className="mb-1 block text-[11px]"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Button label
+                    {t('databases.buttonLabel')}
                   </label>
                   <input
                     value={draftLabel}
@@ -564,7 +566,7 @@ export function ButtonBlockPortals({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Steps ({draftActions.length})
+                    {t('common.stepsCount', { count: draftActions.length })}
                   </span>
                   <div className="flex flex-wrap gap-1">
                     <button
@@ -573,7 +575,7 @@ export function ButtonBlockPortals({
                       className="inline-flex items-center gap-0.5 rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
-                      <Plus className="h-3 w-3" /> Insert blocks
+                      <Plus className="h-3 w-3" /> {t('editor.insertBlocks')}
                     </button>
                     <button
                       type="button"
@@ -581,7 +583,7 @@ export function ButtonBlockPortals({
                       className="inline-flex items-center gap-0.5 rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
-                      <Plus className="h-3 w-3" /> Add page
+                      <Plus className="h-3 w-3" /> {t('editor.addPage')}
                     </button>
                     <button
                       type="button"
@@ -589,7 +591,7 @@ export function ButtonBlockPortals({
                       className="inline-flex items-center gap-0.5 rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
-                      <Plus className="h-3 w-3" /> Confirm
+                      <Plus className="h-3 w-3" /> {t('databases.confirm')}
                     </button>
                     <button
                       type="button"
@@ -597,7 +599,7 @@ export function ButtonBlockPortals({
                       className="inline-flex items-center gap-0.5 rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
                       style={{ borderColor: 'var(--yesson-border)' }}
                     >
-                      <Plus className="h-3 w-3" /> Open page
+                      <Plus className="h-3 w-3" /> {t('inbox.openPage')}
                     </button>
                   </div>
                 </div>
@@ -638,8 +640,8 @@ export function ButtonBlockPortals({
                             )
                           }
                           options={[
-                            { value: 'below', label: 'Below button' },
-                            { value: 'above', label: 'Above button' },
+                            { value: 'below', label: t('editor.belowButton') },
+                            { value: 'above', label: t('editor.aboveButton') },
                           ]}
                         />
                         <input
@@ -661,7 +663,7 @@ export function ButtonBlockPortals({
                               ),
                             )
                           }
-                          placeholder="Block text"
+                          placeholder={t('editor.blockText')}
                           className="col-span-2 rounded-[6px] border px-2 py-1 outline-none focus:border-[#2383e2]"
                           style={{
                             backgroundColor: 'var(--yesson-bg)',
@@ -684,11 +686,11 @@ export function ButtonBlockPortals({
                               ),
                             )
                           }
-                          placeholder="Select target database..."
-                          ariaLabel="Target database"
+                          placeholder={t('editor.selectTargetDatabase')}
+                          ariaLabel={t('automations.targetDatabase')}
                           options={store.collectionList.map((col) => ({
                             value: col.id,
-                            label: col.title || 'Untitled Database',
+                            label: col.title || t('databases.untitledDatabase'),
                           }))}
                           className="w-full"
                         />
@@ -703,7 +705,7 @@ export function ButtonBlockPortals({
                               ),
                             )
                           }
-                          placeholder="New page title"
+                          placeholder={t('common.newPageTitle')}
                           className="w-full rounded-[6px] border px-2 py-1 outline-none focus:border-[#2383e2]"
                           style={{
                             backgroundColor: 'var(--yesson-bg)',
@@ -728,10 +730,10 @@ export function ButtonBlockPortals({
                               ),
                             )
                           }
-                          placeholder="Select target page..."
-                          ariaLabel="Target page"
+                          placeholder={t('editor.selectTargetPage')}
+                          ariaLabel={t('editor.targetPage')}
                           options={[
-                            { value: '__new_page__', label: 'New page created above' },
+                            { value: '__new_page__', label: t('common.newPageCreatedAbove') },
                             ...pages.map((p) => ({ value: p.id, label: p.title || 'Untitled' })),
                           ]}
                         />
@@ -746,11 +748,11 @@ export function ButtonBlockPortals({
                               ),
                             )
                           }
-                          ariaLabel="Open mode"
+                          ariaLabel={t('editor.openMode')}
                           options={[
-                            { value: 'side', label: 'Side peek' },
-                            { value: 'center', label: 'Center peek' },
-                            { value: 'full', label: 'Full page' },
+                            { value: 'side', label: t('databases.sidePeek') },
+                            { value: 'center', label: t('databases.centerPeek') },
+                            { value: 'full', label: t('databases.fullPage') },
                           ]}
                         />
                       </div>
@@ -767,7 +769,7 @@ export function ButtonBlockPortals({
                             ),
                           )
                         }
-                        placeholder="Confirmation message"
+                        placeholder={t('common.confirmationMessage')}
                         className="w-full rounded-[6px] border px-2 py-1 outline-none focus:border-[#2383e2]"
                         style={{
                           backgroundColor: 'var(--yesson-bg)',
@@ -790,7 +792,7 @@ export function ButtonBlockPortals({
                 className="rounded-[6px] border px-3 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -801,7 +803,7 @@ export function ButtonBlockPortals({
                   color: 'var(--yesson-accent-fg)',
                 }}
               >
-                Save button
+                {t('editor.saveButton')}
               </button>
             </div>
           </>

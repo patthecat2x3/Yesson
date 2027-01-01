@@ -15,6 +15,8 @@ import {
 } from '@yesson/contracts';
 import { apiFetch, parseJsonResponse } from './api-fetch';
 import { getApiBaseUrl } from './server-config';
+import { translateDefault } from './i18n/translate';
+import type { Translate } from './i18n/types';
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   return parseJsonResponse<T>(res);
@@ -186,6 +188,7 @@ export function replaceCloudPresetDomain(
 
 export async function detectLocalOllama(
   timeoutMs = 2000,
+  t: Translate = translateDefault,
 ): Promise<{ reachable: boolean; models: string[]; message: string }> {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -198,7 +201,7 @@ export async function detectLocalOllama(
       return {
         reachable: false,
         models: [],
-        message: `Local Ollama responded with HTTP ${res.status}.`,
+        message: t('rag.localOllamaRespondedWithHttpStatus', { status: String(res.status) }),
       };
     }
     const body = await parseJsonResponse<{ models?: Array<{ name?: string }> }>(res);
@@ -212,16 +215,15 @@ export async function detectLocalOllama(
       message:
         models.length > 0
           ? hasNomic
-            ? `Ollama detected with nomic-embed-text ready (${models.length} local ${models.length === 1 ? 'model' : 'models'}).`
-            : `Ollama detected (${models.length} local ${models.length === 1 ? 'model' : 'models'}). Run "ollama pull nomic-embed-text" if not installed.`
-          : 'Ollama is running on port 11434. Pull an embedding model such as nomic-embed-text.',
+            ? t('rag.ollamaDetectedWithNomicEmbedText', { count: models.length })
+            : t('rag.ollamaDetectedCount', { count: models.length })
+          : t('rag.ollamaIsRunningOnPort11434'),
     };
   } catch {
     return {
       reachable: false,
       models: [],
-      message:
-        'Could not reach Ollama at http://127.0.0.1:11434. Start Ollama locally or customize the address in Advanced settings.',
+      message: t('rag.couldNotReachOllamaAtHttp'),
     };
   } finally {
     if (timer !== null) window.clearTimeout(timer);

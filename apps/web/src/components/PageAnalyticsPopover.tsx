@@ -4,6 +4,7 @@ import { BarChart2, Edit3, Eye, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { getPageAnalytics } from '../lib/governance';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 interface AnalyticsTooltipEntry {
   name?: string;
@@ -20,6 +21,7 @@ function PageAnalyticsTooltip({
   label?: string;
   payload?: readonly AnalyticsTooltipEntry[];
 }) {
+  const { t } = useI18n();
   if (!active || !payload || payload.length === 0) return null;
   const views = payload.find((p) => p.name === 'Views')?.value ?? 0;
   const edits = payload.find((p) => p.name === 'Edits')?.value ?? 0;
@@ -39,12 +41,12 @@ function PageAnalyticsTooltip({
       <div className="mt-0.5 flex items-center gap-2.5 text-[10.5px]">
         <span className="inline-flex items-center gap-1">
           <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#2383e2' }} />
-          <span style={{ color: 'var(--yesson-text-muted)' }}>Views</span>
+          <span style={{ color: 'var(--yesson-text-muted)' }}>{t('analytics.views')}</span>
           <span className="font-medium tabular-nums">{views}</span>
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: '#10b981' }} />
-          <span style={{ color: 'var(--yesson-text-muted)' }}>Edits</span>
+          <span style={{ color: 'var(--yesson-text-muted)' }}>{t('analytics.edits')}</span>
           <span className="font-medium tabular-nums">{edits}</span>
         </span>
       </div>
@@ -108,6 +110,7 @@ export function PageAnalyticsPopover({
   open: controlledOpen,
   onOpenChange,
 }: PageAnalyticsPopoverProps) {
+  const { t } = useI18n();
   const isRemoteWorkspace =
     isConnectedToServer !== undefined
       ? isConnectedToServer && isUuidV7(workspaceId) && isUuidV7(pageId)
@@ -175,12 +178,12 @@ export function PageAnalyticsPopover({
 
   return (
     <>
-      <UiTooltip content="Page analytics" disabled={open} asChild>
+      <UiTooltip content={t('pageMenu.pageAnalytics')} disabled={open} asChild>
         <IconButton
           ref={anchorRef}
           data-testid="topbar-analytics-btn"
           active={open}
-          aria-label="Page analytics"
+          aria-label={t('pageMenu.pageAnalytics')}
           onClick={() => setOpen(!open)}
         >
           <BarChart2 size={15} className="opacity-75" />
@@ -196,21 +199,21 @@ export function PageAnalyticsPopover({
           align="end"
           sideOffset={6}
           data-testid="page-analytics-popover"
-          ariaLabel="Page analytics"
+          ariaLabel={t('pageMenu.pageAnalytics')}
           className="w-[340px] p-3.5 space-y-3 text-xs"
         >
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-[13px] font-semibold">Page analytics</div>
+              <div className="text-[13px] font-semibold">{t('pageMenu.pageAnalytics')}</div>
               <div
                 className="flex items-center gap-1 text-[11px]"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                <span>Daily views &amp; edits</span>
+                <span>{t('analytics.dailyViewsAndEdits')}</span>
                 <HelpTip
-                  content="Aggregate counts only — no individual visitor tracking."
+                  content={t('analytics.aggregateCountsOnlyNoIndividualVisitor')}
                   side="bottom"
-                  ariaLabel="About page analytics privacy"
+                  ariaLabel={t('analytics.aboutPageAnalyticsPrivacy')}
                 />
               </div>
             </div>
@@ -255,7 +258,7 @@ export function PageAnalyticsPopover({
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
                 <Eye size={11} />
-                <span>Views</span>
+                <span>{t('analytics.views')}</span>
               </div>
               <div data-testid="page-analytics-views" className="mt-1 text-base font-semibold">
                 {effective.total_views}
@@ -274,7 +277,7 @@ export function PageAnalyticsPopover({
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
                 <Users size={11} />
-                <span>Unique</span>
+                <span>{t('analytics.unique')}</span>
               </div>
               <div data-testid="page-analytics-unique" className="mt-1 text-base font-semibold">
                 {effective.unique_viewers}
@@ -293,7 +296,7 @@ export function PageAnalyticsPopover({
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
                 <Edit3 size={11} />
-                <span>Edits</span>
+                <span>{t('analytics.edits')}</span>
               </div>
               <div data-testid="page-analytics-edits" className="mt-1 text-base font-semibold">
                 {effective.total_edits}
@@ -311,7 +314,7 @@ export function PageAnalyticsPopover({
                 className="flex h-full items-center justify-center text-[11px]"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Loading trend...
+                {t('analytics.loadingTrend')}
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">

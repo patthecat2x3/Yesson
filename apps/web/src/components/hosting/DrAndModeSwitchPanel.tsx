@@ -39,6 +39,8 @@ import {
   updateHostDrSchedule,
   upsertRcloneRemote,
 } from '../../lib/hosting';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../lib/i18n/types';
 
 export interface DrAndModeSwitchPanelProps {
   auth: HostPortalAuthConfig;
@@ -51,11 +53,11 @@ export interface DrAndModeSwitchPanelProps {
   onNotify: (message: string) => void;
 }
 
-const MODE_LABELS: Record<HostSwitchMode, string> = {
-  offline_local_only: 'Mode 1 · Offline (Local-Only)',
-  local_lan: 'Mode 2 · Local Host (LAN)',
-  nas_server: 'Mode 3 · Own NAS / Docker Server',
-  cloud_vps: 'Mode 4 · Cloud VPS / PaaS',
+const MODE_LABELS: Record<HostSwitchMode, MessageKey> = {
+  offline_local_only: 'hosting.mode1OfflineLocalOnly',
+  local_lan: 'hosting.mode2LocalHostLan',
+  nas_server: 'hosting.mode3OwnNasDockerServer',
+  cloud_vps: 'hosting.mode4CloudVpsPaaS',
 };
 
 export function DrAndModeSwitchPanel({
@@ -68,6 +70,7 @@ export function DrAndModeSwitchPanel({
   onCreateQuickBackup,
   onNotify,
 }: DrAndModeSwitchPanelProps) {
+  const { t, tSource } = useI18n();
   const idPrefix = useId();
   const effectiveBase = serverBaseUrl.trim() || null;
 
@@ -154,11 +157,13 @@ export function DrAndModeSwitchPanel({
       const cfg = await fetchHostDrConfig(auth, effectiveBase);
       hydrateFromConfig(cfg);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Unable to load DR configuration');
+      setErrorMessage(
+        err instanceof Error ? err.message : t('hosting.unableToLoadDrConfiguration'),
+      );
     } finally {
       setLoading(false);
     }
-  }, [auth, canCallHostAdmin, effectiveBase, hydrateFromConfig]);
+  }, [auth, canCallHostAdmin, effectiveBase, hydrateFromConfig, t]);
 
   useEffect(() => {
     if (canCallHostAdmin) {
@@ -197,7 +202,7 @@ export function DrAndModeSwitchPanel({
       setSecretAccessKeyId('');
       setSecretAccessKey('');
       setSecretCryptPassword('');
-      onNotify(`Tier-3 rclone remote "${saved.name}" saved with encrypted credentials`);
+      onNotify(t('hosting.tier3RcloneRemoteNameSaved', { name: saved.name }));
       await loadDrConfig();
     } catch (err) {
       setErrorMessage(
@@ -205,7 +210,7 @@ export function DrAndModeSwitchPanel({
           ? `HTTP ${err.status}: ${err.message}`
           : err instanceof Error
             ? err.message
-            : 'Failed to save rclone remote',
+            : t('hosting.failedToSaveRcloneRemote'),
       );
     } finally {
       setSavingRemote(false);
@@ -216,10 +221,10 @@ export function DrAndModeSwitchPanel({
     setErrorMessage(null);
     try {
       await deleteRcloneRemote(auth, remoteId, effectiveBase);
-      onNotify(`Removed rclone remote "${remoteId}"`);
+      onNotify(t('hosting.removedRcloneRemoteRemoteId', { remoteId }));
       await loadDrConfig();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to delete rclone remote');
+      setErrorMessage(err instanceof Error ? err.message : t('hosting.failedToDeleteRcloneRemote'));
     }
   };
 
@@ -230,11 +235,15 @@ export function DrAndModeSwitchPanel({
       const res = await testRcloneRemote(auth, remoteId, effectiveBase);
       setLastRemoteTest(res);
       onNotify(
-        res.ok ? `Remote test passed: ${res.redacted_target}` : `Remote test failed: ${res.detail}`,
+        res.ok
+          ? t('hosting.remoteTestPassedRedactedTarget', { redacted_target: res.redacted_target })
+          : t('hosting.remoteTestFailedDetail', { detail: res.detail }),
       );
       await loadDrConfig();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Remote connectivity test failed');
+      setErrorMessage(
+        err instanceof Error ? err.message : t('hosting.remoteConnectivityTestFailed'),
+      );
     } finally {
       setTestingRemoteId(null);
     }
@@ -261,7 +270,7 @@ export function DrAndModeSwitchPanel({
         },
         effectiveBase,
       );
-      onNotify('Nightly backup & Obsidian export mirror schedule saved');
+      onNotify(t('hosting.nightlyBackupAndObsidianExportMirror'));
       await loadDrConfig();
     } catch (err) {
       setErrorMessage(
@@ -269,7 +278,7 @@ export function DrAndModeSwitchPanel({
           ? `HTTP ${err.status}: ${err.message}`
           : err instanceof Error
             ? err.message
-            : 'Failed to save DR schedule',
+            : t('hosting.failedToSaveDrSchedule'),
       );
     } finally {
       setSavingSchedule(false);
@@ -284,10 +293,13 @@ export function DrAndModeSwitchPanel({
     } catch (err) {
       setErrorMessage(
         err instanceof HostingApiError
-          ? `Backup failed (HTTP ${err.status}): ${err.message}`
+          ? t('hosting.backupFailedHttpStatusMessage', {
+              status: String(err.status),
+              message: err.message,
+            })
           : err instanceof Error
             ? err.message
-            : 'Failed to create backup snapshot',
+            : t('hosting.failedToCreateBackupSnapshot'),
       );
     } finally {
       setCreatingBackup(false);
@@ -312,7 +324,7 @@ export function DrAndModeSwitchPanel({
           ? `HTTP ${err.status}: ${err.message}`
           : err instanceof Error
             ? err.message
-            : 'Restore drill failed to execute',
+            : t('hosting.restoreDrillFailedToExecute'),
       );
     } finally {
       setRunningDrill(false);
@@ -338,14 +350,19 @@ export function DrAndModeSwitchPanel({
       );
       setSwitchPlan(plan);
       await onRefreshBackups();
-      onNotify(`Verified transfer plan "${plan.plan_id}" ready (${plan.transfer_snapshot.id})`);
+      onNotify(
+        t('hosting.verifiedTransferPlanPlanIdReady', {
+          plan_id: plan.plan_id,
+          id: plan.transfer_snapshot.id,
+        }),
+      );
     } catch (err) {
       setErrorMessage(
         err instanceof HostingApiError
           ? `HTTP ${err.status}: ${err.message}`
           : err instanceof Error
             ? err.message
-            : 'Failed to plan host mode switch',
+            : t('hosting.failedToPlanHostModeSwitch'),
       );
     } finally {
       setPlanningSwitch(false);
@@ -369,14 +386,22 @@ export function DrAndModeSwitchPanel({
         effectiveBase,
       );
       setSwitchResult(res);
-      onNotify(`Host mode switch verified: ${res.source_mode} -> ${res.target_mode}`);
+      onNotify(
+        t('hosting.hostModeSwitchVerifiedSourceMode', {
+          source_mode: res.source_mode,
+          target_mode: res.target_mode,
+        }),
+      );
     } catch (err) {
       setErrorMessage(
         err instanceof HostingApiError
-          ? `Mode switch refused (HTTP ${err.status}): ${err.message}`
+          ? t('hosting.modeSwitchRefusedHttpStatusMessage', {
+              status: String(err.status),
+              message: err.message,
+            })
           : err instanceof Error
             ? err.message
-            : 'Host mode switch execution failed',
+            : t('hosting.hostModeSwitchExecutionFailed'),
       );
     } finally {
       setExecutingSwitch(false);
@@ -427,8 +452,7 @@ export function DrAndModeSwitchPanel({
             color: 'var(--yesson-text-muted)',
           }}
         >
-          Connect with your host admin token or Local IPC above to configure off-site backup
-          remotes, run restore drills, or switch hosting modes.
+          {t('hosting.connectWithYourHostAdminToken')}
         </div>
       )}
 
@@ -445,9 +469,9 @@ export function DrAndModeSwitchPanel({
           <div className="flex items-center gap-2">
             <CloudUpload size={16} aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">Off-Site Backup Remotes (rclone)</h2>
+              <h2 className="text-sm font-semibold">{t('hosting.offSiteBackupRemotesRclone')}</h2>
               <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Credentials are encrypted at rest and redacted across API responses and server logs.
+                {t('hosting.credentialsAreEncryptedAtRestAnd')}
               </p>
             </div>
           </div>
@@ -458,14 +482,14 @@ export function DrAndModeSwitchPanel({
             onClick={() => void loadDrConfig()}
           >
             <RefreshCw size={13} aria-hidden="true" />
-            <span>Refresh</span>
+            <span>{t('common.refresh')}</span>
           </Button>
         </div>
 
         <form onSubmit={(e) => void handleSaveRemote(e)} className="grid gap-3 sm:grid-cols-3">
           <div>
             <label htmlFor={`${idPrefix}-rc-name`} className="mb-1 block text-[11px] font-medium">
-              Remote Name
+              {t('hosting.remoteName')}
             </label>
             <input
               id={`${idPrefix}-rc-name`}
@@ -486,7 +510,7 @@ export function DrAndModeSwitchPanel({
 
           <div>
             <label htmlFor={`${idPrefix}-rc-type`} className="mb-1 block text-[11px] font-medium">
-              Provider Type
+              {t('hosting.providerType')}
             </label>
             <Select
               id={`${idPrefix}-rc-type`}
@@ -496,18 +520,18 @@ export function DrAndModeSwitchPanel({
               options={[
                 { value: 'r2', label: 'Cloudflare R2' },
                 { value: 'b2', label: 'Backblaze B2' },
-                { value: 's3', label: 'S3 Compatible' },
-                { value: 'gdrive', label: 'Google Drive' },
+                { value: 's3', label: t('hosting.s3Compatible') },
+                { value: 'gdrive', label: t('hosting.googleDrive') },
                 { value: 'sftp', label: 'SFTP / NAS' },
                 { value: 'webdav', label: 'WebDAV' },
-                { value: 'local', label: 'Local / Mounted Drive' },
+                { value: 'local', label: t('hosting.localMountedDrive') },
               ]}
             />
           </div>
 
           <div>
             <label htmlFor={`${idPrefix}-rc-path`} className="mb-1 block text-[11px] font-medium">
-              Target Path
+              {t('hosting.targetPath')}
             </label>
             <input
               id={`${idPrefix}-rc-path`}
@@ -533,7 +557,7 @@ export function DrAndModeSwitchPanel({
                   htmlFor={`${idPrefix}-rc-bucket`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Bucket
+                  {t('hosting.bucket')}
                 </label>
                 <input
                   id={`${idPrefix}-rc-bucket`}
@@ -554,7 +578,7 @@ export function DrAndModeSwitchPanel({
                   htmlFor={`${idPrefix}-rc-endpoint`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Endpoint URL
+                  {t('common.endpointUrl')}
                 </label>
                 <input
                   id={`${idPrefix}-rc-endpoint`}
@@ -575,7 +599,7 @@ export function DrAndModeSwitchPanel({
                   htmlFor={`${idPrefix}-rc-region`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Region
+                  {t('hosting.region')}
                 </label>
                 <input
                   id={`${idPrefix}-rc-region`}
@@ -599,7 +623,7 @@ export function DrAndModeSwitchPanel({
                 htmlFor={`${idPrefix}-rc-folder`}
                 className="mb-1 block text-[11px] font-medium"
               >
-                Google Drive Root Folder ID
+                {t('hosting.googleDriveRootFolderId')}
               </label>
               <input
                 id={`${idPrefix}-rc-folder`}
@@ -623,7 +647,7 @@ export function DrAndModeSwitchPanel({
                   htmlFor={`${idPrefix}-rc-host`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Host
+                  {t('hosting.host')}
                 </label>
                 <input
                   id={`${idPrefix}-rc-host`}
@@ -643,7 +667,7 @@ export function DrAndModeSwitchPanel({
                   htmlFor={`${idPrefix}-rc-user`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Username
+                  {t('hosting.username')}
                 </label>
                 <input
                   id={`${idPrefix}-rc-user`}
@@ -664,7 +688,7 @@ export function DrAndModeSwitchPanel({
           {/* Secret Inputs */}
           <div>
             <label htmlFor={`${idPrefix}-rc-ak`} className="mb-1 block text-[11px] font-medium">
-              Access Key ID (Redacted)
+              {t('hosting.accessKeyIdRedacted')}
             </label>
             <input
               id={`${idPrefix}-rc-ak`}
@@ -673,7 +697,7 @@ export function DrAndModeSwitchPanel({
               autoComplete="off"
               value={secretAccessKeyId}
               onChange={(e) => setSecretAccessKeyId(e.target.value)}
-              placeholder="Encrypted via keyring"
+              placeholder={t('hosting.encryptedViaKeyring')}
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
@@ -685,7 +709,7 @@ export function DrAndModeSwitchPanel({
 
           <div>
             <label htmlFor={`${idPrefix}-rc-sk`} className="mb-1 block text-[11px] font-medium">
-              Secret Key / Password (Redacted)
+              {t('hosting.secretKeyPasswordRedacted')}
             </label>
             <input
               id={`${idPrefix}-rc-sk`}
@@ -694,7 +718,7 @@ export function DrAndModeSwitchPanel({
               autoComplete="off"
               value={secretAccessKey}
               onChange={(e) => setSecretAccessKey(e.target.value)}
-              placeholder="Encrypted via keyring"
+              placeholder={t('hosting.encryptedViaKeyring')}
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
@@ -709,7 +733,7 @@ export function DrAndModeSwitchPanel({
               htmlFor={`${idPrefix}-rc-crypt-pw`}
               className="mb-1 block text-[11px] font-medium"
             >
-              `rclone crypt` Passphrase (Redacted)
+              {t('hosting.rcloneCryptPassphraseRedacted')}
             </label>
             <input
               id={`${idPrefix}-rc-crypt-pw`}
@@ -718,7 +742,7 @@ export function DrAndModeSwitchPanel({
               autoComplete="off"
               value={secretCryptPassword}
               onChange={(e) => setSecretCryptPassword(e.target.value)}
-              placeholder="Client-side backup encryption key"
+              placeholder={t('hosting.clientSideBackupEncryptionKey')}
               className="w-full rounded-md border px-2.5 py-2 text-xs font-mono"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
@@ -734,10 +758,10 @@ export function DrAndModeSwitchPanel({
                 id={`${idPrefix}-rc-crypt`}
                 checked={remoteCrypt}
                 onCheckedChange={setRemoteCrypt}
-                ariaLabel="Wrap remote with zero-knowledge rclone crypt encryption"
+                ariaLabel={t('hosting.wrapRemoteWithZeroKnowledgeRclone')}
               />
               <label htmlFor={`${idPrefix}-rc-crypt`} className="text-xs cursor-pointer">
-                Wrap remote with zero-knowledge rclone crypt encryption
+                {t('hosting.wrapRemoteWithZeroKnowledgeRclone')}
               </label>
             </div>
             <Button
@@ -747,7 +771,7 @@ export function DrAndModeSwitchPanel({
               disabled={!canCallHostAdmin || savingRemote}
             >
               <Plus size={14} aria-hidden="true" />
-              <span>{savingRemote ? 'Saving…' : 'Save Tier-3 Remote'}</span>
+              <span>{savingRemote ? t('automations.saving') : t('hosting.saveTier3Remote')}</span>
             </Button>
           </div>
         </form>
@@ -768,9 +792,10 @@ export function DrAndModeSwitchPanel({
                 <div className="space-y-0.5">
                   <div className="font-mono font-semibold">{remote.redacted_target}</div>
                   <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Secrets encrypted & redacted:{' '}
-                    {remote.has_secrets ? remote.secret_keys_configured.join(', ') : 'none'}
-                    {remote.last_test_detail ? ` · ${remote.last_test_detail}` : ''}
+                    {t('hosting.secretsEncryptedAndRedactedValueValue2', {
+                      value: remote.has_secrets ? remote.secret_keys_configured.join(', ') : 'none',
+                      value2: remote.last_test_detail ? ` · ${remote.last_test_detail}` : '',
+                    })}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -781,12 +806,16 @@ export function DrAndModeSwitchPanel({
                     disabled={testingRemoteId === remote.id}
                     onClick={() => void handleTestRemote(remote.id)}
                   >
-                    <span>{testingRemoteId === remote.id ? 'Testing…' : 'Test Remote'}</span>
+                    <span>
+                      {testingRemoteId === remote.id
+                        ? t('hosting.testing')
+                        : t('hosting.testRemote')}
+                    </span>
                   </Button>
                   <Button
                     type="button"
                     variant="secondary"
-                    aria-label={`Delete remote ${remote.name}`}
+                    aria-label={t('hosting.deleteRemoteName', { name: remote.name })}
                     onClick={() => void handleDeleteRemote(remote.id)}
                   >
                     <Trash2 size={13} aria-hidden="true" />
@@ -808,7 +837,7 @@ export function DrAndModeSwitchPanel({
             }}
           >
             <div className="font-semibold">
-              {lastRemoteTest.ok ? 'Remote Validated' : 'Remote Check Failed'} ·{' '}
+              {lastRemoteTest.ok ? t('hosting.remoteValidated') : t('hosting.remoteCheckFailed')} ·{' '}
               {lastRemoteTest.redacted_target}
             </div>
             <p>{lastRemoteTest.detail}</p>
@@ -832,11 +861,10 @@ export function DrAndModeSwitchPanel({
           <CalendarClock size={16} aria-hidden="true" />
           <div>
             <h2 className="text-sm font-semibold">
-              Nightly Backups & Obsidian Export Mirror Schedule
+              {t('hosting.nightlyBackupsAndObsidianExportMirror')}
             </h2>
             <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              Automates compressed PostgreSQL backups, attachment snapshots, off-site rclone sync,
-              and plain-Markdown Obsidian vault mirrors.
+              {t('hosting.automatesCompressedPostgreSQLBackupsAttachmentSnapshots')}
             </p>
           </div>
         </div>
@@ -851,13 +879,13 @@ export function DrAndModeSwitchPanel({
                 id={`${idPrefix}-nightly-enabled`}
                 checked={nightlyEnabled}
                 onCheckedChange={setNightlyEnabled}
-                ariaLabel="Enable Nightly Host Backups"
+                ariaLabel={t('hosting.enableNightlyHostBackups')}
               />
               <label
                 htmlFor={`${idPrefix}-nightly-enabled`}
                 className="text-xs font-medium cursor-pointer"
               >
-                Enable Nightly Host Backups
+                {t('hosting.enableNightlyHostBackups')}
               </label>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -866,7 +894,7 @@ export function DrAndModeSwitchPanel({
                   htmlFor={`${idPrefix}-nightly-cron`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Backup Cron (UTC)
+                  {t('hosting.backupCronUtc')}
                 </label>
                 <input
                   id={`${idPrefix}-nightly-cron`}
@@ -887,7 +915,7 @@ export function DrAndModeSwitchPanel({
                   htmlFor={`${idPrefix}-retention`}
                   className="mb-1 block text-[11px] font-medium"
                 >
-                  Retention (Days)
+                  {t('hosting.retentionDays')}
                 </label>
                 <input
                   id={`${idPrefix}-retention`}
@@ -911,10 +939,10 @@ export function DrAndModeSwitchPanel({
                 id={`${idPrefix}-include-blobs`}
                 checked={includeBlobs}
                 onCheckedChange={setIncludeBlobs}
-                ariaLabel="Include content-addressed blobs in nightly snapshots"
+                ariaLabel={t('hosting.includeContentAddressedBlobsInNightly')}
               />
               <label htmlFor={`${idPrefix}-include-blobs`} className="text-xs cursor-pointer">
-                Include content-addressed blobs in nightly snapshots
+                {t('hosting.includeContentAddressedBlobsInNightly')}
               </label>
             </div>
             <div className="flex items-center gap-2">
@@ -922,10 +950,10 @@ export function DrAndModeSwitchPanel({
                 id={`${idPrefix}-rclone-sync`}
                 checked={rcloneSyncEnabled}
                 onCheckedChange={setRcloneSyncEnabled}
-                ariaLabel="Sync snapshots off-site via rclone"
+                ariaLabel={t('hosting.syncSnapshotsOffSiteViaRclone')}
               />
               <label htmlFor={`${idPrefix}-rclone-sync`} className="text-xs cursor-pointer">
-                Sync snapshots off-site via rclone
+                {t('hosting.syncSnapshotsOffSiteViaRclone')}
               </label>
             </div>
             <div>
@@ -933,7 +961,7 @@ export function DrAndModeSwitchPanel({
                 htmlFor={`${idPrefix}-sync-remote`}
                 className="mb-1 block text-[11px] font-medium"
               >
-                Target rclone Remote
+                {t('hosting.targetRcloneRemote')}
               </label>
               <Select
                 id={`${idPrefix}-sync-remote`}
@@ -941,7 +969,7 @@ export function DrAndModeSwitchPanel({
                 value={selectedRcloneRemoteId}
                 onValueChange={setSelectedRcloneRemoteId}
                 options={[
-                  { value: '', label: 'None (local backups only)' },
+                  { value: '', label: t('hosting.noneLocalBackupsOnly') },
                   ...(drConfig?.remotes ?? []).map((r) => ({
                     value: r.id,
                     label: `${r.name} (${r.type})`,
@@ -960,13 +988,13 @@ export function DrAndModeSwitchPanel({
                 id={`${idPrefix}-mirror-enabled`}
                 checked={obsidianMirrorEnabled}
                 onCheckedChange={setObsidianMirrorEnabled}
-                ariaLabel="Enable Nightly Obsidian Markdown Export Mirror"
+                ariaLabel={t('hosting.enableNightlyObsidianMarkdownExportMirror')}
               />
               <label
                 htmlFor={`${idPrefix}-mirror-enabled`}
                 className="text-xs font-medium cursor-pointer"
               >
-                Enable Nightly Obsidian Markdown Export Mirror
+                {t('hosting.enableNightlyObsidianMarkdownExportMirror')}
               </label>
             </div>
             <div>
@@ -974,7 +1002,7 @@ export function DrAndModeSwitchPanel({
                 htmlFor={`${idPrefix}-mirror-cron`}
                 className="mb-1 block text-[11px] font-medium"
               >
-                Mirror Cron (UTC)
+                {t('hosting.mirrorCronUtc')}
               </label>
               <input
                 id={`${idPrefix}-mirror-cron`}
@@ -995,7 +1023,7 @@ export function DrAndModeSwitchPanel({
                 htmlFor={`${idPrefix}-mirror-ws`}
                 className="mb-1 block text-[11px] font-medium"
               >
-                Workspace ID
+                {t('hosting.workspaceId')}
               </label>
               <input
                 id={`${idPrefix}-mirror-ws`}
@@ -1016,7 +1044,7 @@ export function DrAndModeSwitchPanel({
                 htmlFor={`${idPrefix}-mirror-dir`}
                 className="mb-1 block text-[11px] font-medium"
               >
-                Mirror Output Directory
+                {t('hosting.mirrorOutputDirectory')}
               </label>
               <input
                 id={`${idPrefix}-mirror-dir`}
@@ -1041,7 +1069,11 @@ export function DrAndModeSwitchPanel({
               data-testid="dr-save-schedule-btn"
               disabled={!canCallHostAdmin || savingSchedule}
             >
-              <span>{savingSchedule ? 'Saving Schedule…' : 'Save Backup & Mirror Schedule'}</span>
+              <span>
+                {savingSchedule
+                  ? t('hosting.savingSchedule')
+                  : t('hosting.saveBackupAndMirrorSchedule')}
+              </span>
             </Button>
           </div>
         </form>
@@ -1061,21 +1093,21 @@ export function DrAndModeSwitchPanel({
             <ShieldCheck size={16} aria-hidden="true" />
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-semibold">Test backup restore</h2>
+                <h2 className="text-sm font-semibold">{t('hosting.testBackupRestore')}</h2>
                 <HelpTip
-                  title="Automated restore verification checks"
+                  title={t('hosting.automatedRestoreVerificationChecks')}
                   items={[
-                    'Backup file integrity checksum',
-                    'Database archive structure check',
-                    'Core table row counts match',
-                    'Uploaded attachments integrity',
-                    'Server health readiness check',
+                    t('hosting.backupFileIntegrityChecksum'),
+                    t('hosting.databaseArchiveStructureCheck'),
+                    t('hosting.coreTableRowCountsMatch'),
+                    t('hosting.uploadedAttachmentsIntegrity'),
+                    t('hosting.serverHealthReadinessCheck'),
                   ]}
-                  ariaLabel="About backup restore verification"
+                  ariaLabel={t('hosting.aboutBackupRestoreVerification')}
                 />
               </div>
               <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Verify that your latest backup can be restored cleanly without touching live data.
+                {t('hosting.verifyThatYourLatestBackupCan')}
               </p>
             </div>
           </div>
@@ -1088,7 +1120,9 @@ export function DrAndModeSwitchPanel({
               disabled={!canCallHostAdmin || creatingBackup}
               onClick={() => void handleQuickBackupClick()}
             >
-              <span>{creatingBackup ? 'Creating Snapshot…' : 'Create Snapshot Now'}</span>
+              <span>
+                {creatingBackup ? t('hosting.creatingSnapshot') : t('hosting.createSnapshotNow')}
+              </span>
             </Button>
             <Button
               type="button"
@@ -1098,14 +1132,16 @@ export function DrAndModeSwitchPanel({
               onClick={() => void handleRunRestoreDrill()}
             >
               <Play size={14} aria-hidden="true" />
-              <span>{runningDrill ? 'Running restore test…' : 'Test backup restore'}</span>
+              <span>
+                {runningDrill ? t('hosting.runningRestoreTest') : t('hosting.testBackupRestore')}
+              </span>
             </Button>
           </div>
         </div>
 
         <div className="max-w-md">
           <label htmlFor={`${idPrefix}-drill-snap`} className="mb-1 block text-[11px] font-medium">
-            Target Backup Snapshot
+            {t('hosting.targetBackupSnapshot')}
           </label>
           <Select
             id={`${idPrefix}-drill-snap`}
@@ -1116,12 +1152,15 @@ export function DrAndModeSwitchPanel({
               {
                 value: '',
                 label: backups[0]
-                  ? `Latest verified snapshot (${backups[0].id} · ${backups[0].verified ? 'SHA-256 OK' : 'INVALID'})`
-                  : 'Latest verified snapshot (none yet)',
+                  ? t('hosting.latestVerifiedSnapshotIdValue', {
+                      id: backups[0].id,
+                      value: backups[0].verified ? 'SHA-256 OK' : t('hosting.invalid'),
+                    })
+                  : t('hosting.latestVerifiedSnapshotNoneYet'),
               },
               ...backups.map((b) => ({
                 value: b.id,
-                label: `${b.id} (${b.verified ? 'SHA-256 OK' : 'INVALID'})`,
+                label: `${b.id} (${b.verified ? 'SHA-256 OK' : t('hosting.invalid')})`,
               })),
             ]}
           />
@@ -1154,8 +1193,11 @@ export function DrAndModeSwitchPanel({
                 ) : (
                   <XCircle size={12} aria-hidden="true" />
                 )}
-                {latestDrill.status} · {latestDrill.verified_blobs} blobs ·{' '}
-                {latestDrill.duration_ms}ms
+                {t('hosting.statusVerifiedBlobsBlobsDurationMs', {
+                  status: latestDrill.status,
+                  verified_blobs: latestDrill.verified_blobs,
+                  duration_ms: latestDrill.duration_ms,
+                })}
               </span>
             </div>
 
@@ -1172,7 +1214,7 @@ export function DrAndModeSwitchPanel({
                   }}
                 >
                   <div>
-                    <div className="font-medium">{gate.label}</div>
+                    <div className="font-medium">{tSource(gate.label)}</div>
                     <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                       {gate.detail}
                     </div>
@@ -1200,11 +1242,10 @@ export function DrAndModeSwitchPanel({
           <ArrowRight size={16} aria-hidden="true" />
           <div>
             <h2 className="text-sm font-semibold">
-              Guided Host Mode Switcher (Offline → Local Host → NAS / VPS)
+              {t('hosting.guidedHostModeSwitcherOfflineLocal')}
             </h2>
             <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              Creates a SHA-256 verified database dump + blob transfer package, audits security/TLS
-              deltas, and tracks a rollback-safe cutover to your target host.
+              {t('hosting.createsASha256VerifiedDatabase')}
             </p>
           </div>
         </div>
@@ -1212,7 +1253,7 @@ export function DrAndModeSwitchPanel({
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor={`${idPrefix}-src-mode`} className="mb-1 block text-[11px] font-medium">
-              Current Host Mode
+              {t('hosting.currentHostMode')}
             </label>
             <Select
               id={`${idPrefix}-src-mode`}
@@ -1221,14 +1262,14 @@ export function DrAndModeSwitchPanel({
               onValueChange={(val) => setSourceMode(val as HostSwitchMode)}
               options={(Object.keys(MODE_LABELS) as HostSwitchMode[]).map((m) => ({
                 value: m,
-                label: MODE_LABELS[m],
+                label: t(MODE_LABELS[m]),
               }))}
             />
           </div>
 
           <div>
             <label htmlFor={`${idPrefix}-dst-mode`} className="mb-1 block text-[11px] font-medium">
-              Target Host Mode
+              {t('hosting.targetHostMode')}
             </label>
             <Select
               id={`${idPrefix}-dst-mode`}
@@ -1237,7 +1278,7 @@ export function DrAndModeSwitchPanel({
               onValueChange={(val) => handleTargetModeChange(val as HostSwitchMode)}
               options={(Object.keys(MODE_LABELS) as HostSwitchMode[]).map((m) => ({
                 value: m,
-                label: MODE_LABELS[m],
+                label: t(MODE_LABELS[m]),
               }))}
             />
           </div>
@@ -1247,7 +1288,7 @@ export function DrAndModeSwitchPanel({
               htmlFor={`${idPrefix}-dst-origin`}
               className="mb-1 block text-[11px] font-medium"
             >
-              Target Origin URL
+              {t('hosting.targetOriginUrl')}
             </label>
             <input
               id={`${idPrefix}-dst-origin`}
@@ -1266,7 +1307,7 @@ export function DrAndModeSwitchPanel({
 
           <div>
             <label htmlFor={`${idPrefix}-dst-drv`} className="mb-1 block text-[11px] font-medium">
-              Target BlobStore
+              {t('hosting.targetBlobStore')}
             </label>
             <Select
               id={`${idPrefix}-dst-drv`}
@@ -1274,8 +1315,8 @@ export function DrAndModeSwitchPanel({
               value={targetStorageDriver}
               onValueChange={(val) => setTargetStorageDriver(val as StorageDriver)}
               options={[
-                { value: 'local-fs', label: 'Local filesystem (local-fs)' },
-                { value: 's3', label: 'S3-compatible (s3)' },
+                { value: 'local-fs', label: t('hosting.localFilesystemLocalFs') },
+                { value: 's3', label: t('hosting.s3CompatibleS3') },
                 { value: 'gdrive', label: 'Google Drive (gdrive)' },
               ]}
             />
@@ -1288,10 +1329,10 @@ export function DrAndModeSwitchPanel({
               id={`${idPrefix}-switch-blobs`}
               checked={switchIncludeBlobs}
               onCheckedChange={setSwitchIncludeBlobs}
-              ariaLabel="Bundle content-addressed blobs into verified transfer snapshot"
+              ariaLabel={t('hosting.bundleContentAddressedBlobsIntoVerified')}
             />
             <label htmlFor={`${idPrefix}-switch-blobs`} className="text-xs cursor-pointer">
-              Bundle content-addressed blobs into verified transfer snapshot
+              {t('hosting.bundleContentAddressedBlobsIntoVerified')}
             </label>
           </div>
           <Button
@@ -1302,7 +1343,9 @@ export function DrAndModeSwitchPanel({
             onClick={() => void handlePlanModeSwitch()}
           >
             <span>
-              {planningSwitch ? 'Building Transfer Snapshot…' : 'Generate Verified Transfer Plan'}
+              {planningSwitch
+                ? t('hosting.buildingTransferSnapshot')
+                : t('hosting.generateVerifiedTransferPlan')}
             </span>
           </Button>
         </div>
@@ -1318,7 +1361,8 @@ export function DrAndModeSwitchPanel({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold">
-                Plan <span className="font-mono">{switchPlan.plan_id}</span> · Snapshot{' '}
+                {t('hosting.plan')} <span className="font-mono">{switchPlan.plan_id}</span>{' '}
+                {t('hosting.snapshot')}{' '}
                 <span className="font-mono">{switchPlan.transfer_snapshot.id}</span>
               </div>
               <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -1337,7 +1381,7 @@ export function DrAndModeSwitchPanel({
                   }}
                 >
                   <div className="flex items-center justify-between gap-2 font-medium">
-                    <span>{step.title}</span>
+                    <span>{tSource(step.title)}</span>
                     <span className="text-[10px] uppercase font-mono">{step.status}</span>
                   </div>
                   <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -1352,18 +1396,20 @@ export function DrAndModeSwitchPanel({
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="font-medium">Target Environment Template (Redacted)</span>
+                <span className="font-medium">
+                  {t('hosting.targetEnvironmentTemplateRedacted')}
+                </span>
                 <div className="flex items-center gap-1.5">
                   <Button
                     type="button"
                     variant="secondary"
                     onClick={() => {
                       void navigator.clipboard.writeText(switchPlan.env_template_redacted);
-                      onNotify('Target .env template copied');
+                      onNotify(t('hosting.targetEnvTemplateCopied'));
                     }}
                   >
                     <Copy size={12} aria-hidden="true" />
-                    <span>Copy</span>
+                    <span>{t('common.copy')}</span>
                   </Button>
                   <Button
                     type="button"
@@ -1376,7 +1422,7 @@ export function DrAndModeSwitchPanel({
                     }
                   >
                     <Download size={12} aria-hidden="true" />
-                    <span>Download .env</span>
+                    <span>{t('hosting.downloadEnv')}</span>
                   </Button>
                 </div>
               </div>
@@ -1402,8 +1448,8 @@ export function DrAndModeSwitchPanel({
                 <CheckCircle2 size={14} aria-hidden="true" />
                 <span>
                   {executingSwitch
-                    ? 'Verifying & Recording Switch…'
-                    : 'Execute Verified Mode Switch'}
+                    ? t('hosting.verifyingAndRecordingSwitch')
+                    : t('hosting.executeVerifiedModeSwitch')}
                 </span>
               </Button>
             </div>
@@ -1423,13 +1469,18 @@ export function DrAndModeSwitchPanel({
             <div className="flex items-center gap-1.5 font-semibold">
               <CheckCircle2 size={14} aria-hidden="true" />
               <span>
-                Mode Switch Verified ({switchResult.source_mode} → {switchResult.target_mode}) ·{' '}
-                {switchResult.verified_blob_count} blob(s) packaged
+                {t('hosting.modeSwitchVerifiedSourceModeTarget', {
+                  source_mode: switchResult.source_mode,
+                  target_mode: switchResult.target_mode,
+                  verified_blob_count: switchResult.verified_blob_count,
+                })}
               </span>
             </div>
             <p className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Rollback Snapshot: {switchResult.rollback_backup_id} · Manifest SHA-256:{' '}
-              {switchResult.verified_manifest_sha256.slice(0, 16)}…
+              {t('hosting.rollbackSnapshotRollbackBackupIdManifest', {
+                rollback_backup_id: switchResult.rollback_backup_id,
+                verified_manifest_sha256: switchResult.verified_manifest_sha256.slice(0, 16),
+              })}
             </p>
             <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
               {switchResult.next_actions.map((act, i) => (

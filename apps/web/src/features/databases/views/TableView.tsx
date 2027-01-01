@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useResponsiveViewport } from '../../../hooks/useResponsiveViewport';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { AddPropertyPopover } from '../AddPropertyPopover';
 import { buildSubItemTree, type FlattenedHierarchyRow } from '../hierarchy';
@@ -21,7 +22,6 @@ import { PropertyEditor } from '../PropertyEditor';
 import { PropertyMenuPopover } from '../PropertyMenuPopover';
 import { computeColumnCalculation, evaluateFilterTree, groupEvaluatedRows } from '../query-client';
 import {
-  CALCULATION_LABELS,
   type ClientCollection,
   type ClientCollectionView,
   type ClientGroupBucket,
@@ -244,6 +244,7 @@ const TableDataRow = memo(function TableDataRow({
   onToggleRowMenu,
   draggingRowId,
 }: TableDataRowProps) {
+  const { t } = useI18n();
   const rowId = evalRow.row.id;
   const rowBg = isSelected ? 'var(--yesson-accent-subtle)' : (tintBg ?? 'var(--yesson-bg)');
 
@@ -301,7 +302,7 @@ const TableDataRow = memo(function TableDataRow({
           draggable={!collection.isLocked}
           onDragStart={() => onStartDragRow(rowId)}
           onDragEnd={onEndDragRow}
-          title="Drag to reorder"
+          title={t('databases.dragToReorder')}
           className="cursor-grab opacity-0 transition-opacity group-hover/row:opacity-60 hover:opacity-100 active:cursor-grabbing"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
@@ -312,7 +313,7 @@ const TableDataRow = memo(function TableDataRow({
           role="checkbox"
           aria-checked={isSelected}
           data-testid={`table-select-row-${rowId}`}
-          aria-label={`Select ${evalRow.row.title || 'row'}`}
+          aria-label={t('databases.selectTitle', { title: evalRow.row.title || 'row' })}
           onClick={handleToggleSelectThisRow}
           style={isSelected ? ROW_CB_ACTIVE_STYLE : ROW_CB_INACTIVE_STYLE}
           className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border cursor-pointer ${
@@ -374,7 +375,9 @@ const TableDataRow = memo(function TableDataRow({
                   <button
                     type="button"
                     data-testid={`subitem-toggle-${rowId}`}
-                    aria-label={isExpanded ? 'Collapse sub-items' : 'Expand sub-items'}
+                    aria-label={
+                      isExpanded ? t('databases.collapseSubItems') : t('databases.expandSubItems')
+                    }
                     onClick={(e) => {
                       e.stopPropagation();
                       onToggleSubItemExpand(rowId);
@@ -411,11 +414,11 @@ const TableDataRow = memo(function TableDataRow({
               />
             </div>
             {(prop.isPrimary || colIdx === 0) && subItemsEnabled && hasOnAddSubItem && (
-              <Tooltip content="Add sub-item" side="top">
+              <Tooltip content={t('databases.addSubItem')} side="top">
                 <button
                   type="button"
                   data-testid={`add-subitem-btn-${rowId}`}
-                  aria-label="Add sub-item"
+                  aria-label={t('databases.addSubItem')}
                   onClick={(e) => {
                     e.stopPropagation();
                     onAddSubItemClick(rowId);
@@ -435,7 +438,7 @@ const TableDataRow = memo(function TableDataRow({
       <div className="flex w-11 shrink-0 items-center justify-center">
         <button
           type="button"
-          aria-label="Row actions"
+          aria-label={t('databases.rowActions')}
           onClick={(e) => {
             e.stopPropagation();
             onRegisterRowMenuRef(rowId, e.currentTarget);
@@ -591,6 +594,7 @@ function GroupedTableVirtualRows({
   rowHeight,
   renderDataRow,
 }: GroupedTableVirtualRowsProps) {
+  const { t } = useI18n();
   const flatItems = useMemo<GroupedTableFlatItem[]>(() => {
     const items: GroupedTableFlatItem[] = [];
     for (const bucket of groupedBuckets) {
@@ -616,7 +620,7 @@ function GroupedTableVirtualRows({
   if (flatItems.length === 0) {
     return (
       <div className="px-4 py-8 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-        No matching rows. Click &ldquo;+ New&rdquo; to add a row or adjust your filters.
+        {t('databases.noMatchingRowsClickNewTo')}
       </div>
     );
   }
@@ -672,7 +676,7 @@ function GroupedTableVirtualRows({
                 className="ml-1 rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                + New
+                {t('databases.new2')}
               </button>
             </div>
           );
@@ -726,6 +730,7 @@ export function TableView({
   onOpenRelatedRow,
   onEditFormula,
 }: TableViewProps) {
+  const { t } = useI18n();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [focusedCell, setFocusedCell] = useState<{ row: number; col: number } | null>(null);
   const [cellEditRequest, setCellEditRequest] = useState<{
@@ -1080,11 +1085,11 @@ export function TableView({
             className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[14px] font-semibold cursor-pointer"
           >
             {evalRow.row.icon && <span className="shrink-0">{evalRow.row.icon}</span>}
-            <span className="truncate">{evalRow.row.title || 'Untitled'}</span>
+            <span className="truncate">{evalRow.row.title || t('common.untitled')}</span>
           </button>
           <button
             type="button"
-            aria-label="Open row"
+            aria-label={t('databases.openRow')}
             onClick={() => onOpenRow(rowId)}
             className="shrink-0 rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
             style={{
@@ -1092,7 +1097,7 @@ export function TableView({
               color: 'var(--yesson-text-muted)',
             }}
           >
-            Open
+            {t('settings.open')}
           </button>
         </div>
 
@@ -1145,9 +1150,7 @@ export function TableView({
           className="flex items-center justify-between text-[11px]"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
-          <span>
-            {rows.length} {rows.length === 1 ? 'item' : 'items'}
-          </span>
+          <span>{t('databases.countCount', { count: rows.length })}</span>
           <button
             type="button"
             data-testid="table-mobile-layout-toggle"
@@ -1155,7 +1158,7 @@ export function TableView({
             className="rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
-            Table grid
+            {t('databases.tableGrid')}
           </button>
         </div>
 
@@ -1213,7 +1216,7 @@ export function TableView({
             className="rounded-[10px] border px-4 py-8 text-center text-xs"
             style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text-muted)' }}
           >
-            No matching rows. Tap &ldquo;+ New&rdquo; to add a row.
+            {t('databases.noMatchingRowsTapNewTo')}
           </div>
         ) : (
           <div data-testid="table-mobile-stack" className="flex flex-col gap-2">
@@ -1232,7 +1235,7 @@ export function TableView({
           }}
         >
           <Plus className="h-3.5 w-3.5" />
-          <span>New</span>
+          <span>{t('databases.new')}</span>
         </button>
       </div>
     );
@@ -1326,7 +1329,7 @@ export function TableView({
             className="rounded-[5px] border px-2 py-0.5 text-[11px] yesson-hover cursor-pointer"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
-            Stacked cards
+            {t('databases.stackedCards')}
           </button>
         </div>
       )}
@@ -1359,7 +1362,7 @@ export function TableView({
             >
               <Checkbox
                 data-testid="table-select-all"
-                ariaLabel="Select all rows"
+                ariaLabel={t('databases.selectAllRows')}
                 checked={allSelected}
                 onCheckedChange={() => toggleSelectAll()}
                 className="opacity-60 hover:opacity-100"
@@ -1420,7 +1423,7 @@ export function TableView({
                   <div
                     data-testid={`col-resize-${prop.id}`}
                     onMouseDown={(e) => handleResizeStart(prop.id, width, e)}
-                    title="Drag to resize column"
+                    title={t('databases.dragToResizeColumn')}
                     className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-[#2383e2]/60"
                   />
                 </div>
@@ -1437,7 +1440,7 @@ export function TableView({
                   if (onAddProperty) setAddPropOpen((v) => !v);
                   else onAddPropertyQuick();
                 }}
-                title="Add property"
+                title={t('automations.addProperty')}
                 className="flex w-11 shrink-0 items-center justify-center yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
@@ -1592,7 +1595,7 @@ export function TableView({
               className="px-4 py-8 text-center text-xs"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              No matching rows. Click &ldquo;+ New&rdquo; to add a row or adjust your filters.
+              {t('databases.noMatchingRowsClickNewTo')}
             </div>
           ) : (
             <TableVirtualRows
@@ -1621,7 +1624,7 @@ export function TableView({
                   setRowMenuId(null);
                 }}
               >
-                Open in peek
+                {t('databases.openInPeek')}
               </DropdownMenuItem>
               {onDuplicateRow && (
                 <DropdownMenuItem
@@ -1631,7 +1634,7 @@ export function TableView({
                     setRowMenuId(null);
                   }}
                 >
-                  Duplicate
+                  {t('common.duplicate')}
                 </DropdownMenuItem>
               )}
               {onDeleteRow && (
@@ -1643,7 +1646,7 @@ export function TableView({
                     setRowMenuId(null);
                   }}
                 >
-                  Delete
+                  {t('databases.delete')}
                 </DropdownMenuItem>
               )}
             </DropdownMenu>
@@ -1661,7 +1664,7 @@ export function TableView({
             }}
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>New</span>
+            <span>{t('databases.new')}</span>
           </button>
 
           {/* Memoized Hover Calculate ⌄ Footer Row */}
@@ -1709,7 +1712,9 @@ export function TableView({
                     }`}
                   >
                     <span className="uppercase tracking-wide text-[10px]">
-                      {entry.calc === 'none' ? 'Calculate' : CALCULATION_LABELS[entry.calc]}
+                      {entry.calc === 'none'
+                        ? t('databases.calculate')
+                        : t(`databases.calculation.${entry.calc}`)}
                     </span>
                     {entry.calc !== 'none' && (
                       <>
@@ -1772,7 +1777,7 @@ export function TableView({
                       color: 'var(--yesson-text)',
                     }}
                   >
-                    <span>{CALCULATION_LABELS[opt]}</span>
+                    <span>{t(`databases.calculation.${opt}`)}</span>
                     {active && <span style={{ color: 'var(--yesson-accent)' }}>✓</span>}
                   </button>
                 );
@@ -1795,7 +1800,7 @@ export function TableView({
           }}
         >
           <span className="px-2 font-medium" style={{ color: 'var(--yesson-accent)' }}>
-            {selectedRowIds.size} selected
+            {t('databases.countSelected', { count: selectedRowIds.size })}
           </span>
           <div className="h-4 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
 
@@ -1858,7 +1863,7 @@ export function TableView({
               className="inline-flex items-center gap-1 rounded-[6px] px-2 py-1 yesson-hover cursor-pointer"
             >
               <Copy className="h-3.5 w-3.5 opacity-70" />
-              Duplicate
+              {t('common.duplicate')}
             </button>
           )}
 
@@ -1876,13 +1881,13 @@ export function TableView({
               style={{ color: 'var(--yesson-danger)' }}
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Delete
+              {t('databases.delete')}
             </button>
           )}
 
           <button
             type="button"
-            aria-label="Clear selection"
+            aria-label={t('databases.clearSelection')}
             onClick={() => setSelectedRowIds(new Set())}
             className="ml-1 rounded p-1 yesson-hover cursor-pointer"
             style={{ color: 'var(--yesson-text-muted)' }}

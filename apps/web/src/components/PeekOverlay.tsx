@@ -27,6 +27,7 @@ import {
 import { type ReactNode, useId, useRef, useState } from 'react';
 import type { WorkspacePageRecord } from '../types/page';
 import { PageIconDisplay } from './PageIconDisplay';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface PeekOverlayProps {
   page: WorkspacePageRecord;
@@ -70,6 +71,7 @@ export function PeekOverlay({
   scrollContainerRef,
   children,
 }: PeekOverlayProps) {
+  const { t } = useI18n();
   const peekId = useId();
   const titleId = `peek-title-${peekId}`;
   const moreMenuId = `peek-more-menu-${peekId}`;
@@ -162,7 +164,7 @@ export function PeekOverlay({
             role="separator"
             tabIndex={0}
             aria-orientation="vertical"
-            aria-label="Resize side peek"
+            aria-label={t('editor.resizeSidePeek')}
             aria-valuemin={360}
             aria-valuemax={840}
             aria-valuenow={Math.round(width)}
@@ -192,16 +194,20 @@ export function PeekOverlay({
           }}
         >
           <div className="flex items-center gap-0.5 min-w-0">
-            <Tooltip content="Close peek (Esc)" side="bottom">
-              <IconButton data-testid="peek-close-btn" aria-label="Close peek" onClick={onClose}>
+            <Tooltip content={t('editor.closePeekEsc')} side="bottom">
+              <IconButton
+                data-testid="peek-close-btn"
+                aria-label={t('editor.closePeek')}
+                onClick={onClose}
+              >
                 {isCenter ? <X size={15} /> : <ChevronsRight size={16} />}
               </IconButton>
             </Tooltip>
 
-            <Tooltip content="Open in full page" side="bottom">
+            <Tooltip content={t('editor.openInFullPage')} side="bottom">
               <IconButton
                 data-testid="peek-expand-full"
-                aria-label="Open in full page"
+                aria-label={t('editor.openInFullPage')}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onChangeMode('full')}
               >
@@ -211,12 +217,12 @@ export function PeekOverlay({
 
             <div className="mx-1 h-4 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
 
-            <Tooltip content="Side peek" side="bottom">
+            <Tooltip content={t('databases.sidePeek')} side="bottom">
               <IconButton
                 data-testid="peek-mode-side"
                 active={mode === 'side'}
                 aria-pressed={mode === 'side'}
-                aria-label="Side peek"
+                aria-label={t('databases.sidePeek')}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onChangeMode('side')}
               >
@@ -224,12 +230,12 @@ export function PeekOverlay({
               </IconButton>
             </Tooltip>
 
-            <Tooltip content="Center peek" side="bottom">
+            <Tooltip content={t('databases.centerPeek')} side="bottom">
               <IconButton
                 data-testid="peek-mode-center"
                 active={mode === 'center'}
                 aria-pressed={mode === 'center'}
-                aria-label="Center peek"
+                aria-label={t('databases.centerPeek')}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onChangeMode('center')}
               >
@@ -240,7 +246,7 @@ export function PeekOverlay({
             <div className="ml-2 flex min-w-0 items-center gap-1.5">
               <PageIconDisplay icon={page.icon} size="sm" />
               <span id={titleId} className="truncate font-medium">
-                {page.title || 'Untitled'}
+                {page.title || t('common.untitled')}
               </span>
             </div>
           </div>
@@ -253,7 +259,7 @@ export function PeekOverlay({
                   ref={shareBtnRef}
                   type="button"
                   data-testid="peek-share-btn"
-                  aria-label="Share"
+                  aria-label={t('common.share')}
                   aria-haspopup={sharePopoverContent ? 'dialog' : undefined}
                   aria-expanded={sharePopoverContent ? shareOpen : undefined}
                   aria-controls={sharePopoverContent && shareOpen ? sharePopoverId : undefined}
@@ -268,7 +274,7 @@ export function PeekOverlay({
                   style={{ color: 'var(--yesson-text)' }}
                 >
                   <Share2 size={13} className="opacity-70" />
-                  <span className="hidden sm:inline">Share</span>
+                  <span className="hidden sm:inline">{t('common.share')}</span>
                 </button>
                 {sharePopoverContent && shareOpen && (
                   <Popover
@@ -279,7 +285,7 @@ export function PeekOverlay({
                     side="bottom"
                     align="end"
                     sideOffset={6}
-                    ariaLabel="Share page"
+                    ariaLabel={t('pageMenu.sharePage')}
                     ariaModal={true}
                     trapFocus={true}
                     autoFocus={true}
@@ -293,10 +299,10 @@ export function PeekOverlay({
             )}
 
             {onCopyLink && (
-              <Tooltip content={copied ? 'Copied!' : 'Copy link'} side="bottom">
+              <Tooltip content={copied ? t('editor.copied') : t('common.copyLink')} side="bottom">
                 <IconButton
                   data-testid="peek-copy-link-btn"
-                  aria-label="Copy link"
+                  aria-label={t('common.copyLink')}
                   onClick={() => {
                     onCopyLink();
                     setCopied(true);
@@ -314,12 +320,16 @@ export function PeekOverlay({
 
             {onToggleFavorite && (
               <Tooltip
-                content={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                content={
+                  isFavorite ? t('pageMenu.removeFromFavorites') : t('pageMenu.addToFavorites')
+                }
                 side="bottom"
               >
                 <IconButton
                   data-testid="peek-favorite-btn"
-                  aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                  aria-label={
+                    isFavorite ? t('pageMenu.removeFromFavorites') : t('pageMenu.addToFavorites')
+                  }
                   onClick={onToggleFavorite}
                 >
                   <Star
@@ -341,11 +351,11 @@ export function PeekOverlay({
 
             {(onToggleLock || onDuplicatePage || onDeletePage) && (
               <>
-                <Tooltip content="Page actions" side="bottom">
+                <Tooltip content={t('common.pageActions')} side="bottom">
                   <IconButton
                     ref={moreBtnRef}
                     data-testid="peek-more-btn"
-                    aria-label="Page actions"
+                    aria-label={t('common.pageActions')}
                     aria-haspopup="menu"
                     aria-expanded={moreOpen}
                     aria-controls={moreOpen ? moreMenuId : undefined}
@@ -371,7 +381,7 @@ export function PeekOverlay({
                           setMoreOpen(false);
                         }}
                       >
-                        {page.isLocked ? 'Unlock page' : 'Lock page'}
+                        {page.isLocked ? t('editor.unlockPage') : t('pageMenu.lockPage')}
                       </DropdownMenuItem>
                     )}
                     {onDuplicatePage && (
@@ -382,7 +392,7 @@ export function PeekOverlay({
                           setMoreOpen(false);
                         }}
                       >
-                        Duplicate
+                        {t('common.duplicate')}
                       </DropdownMenuItem>
                     )}
                     {onCopyLink && (
@@ -393,7 +403,7 @@ export function PeekOverlay({
                           setMoreOpen(false);
                         }}
                       >
-                        Copy link
+                        {t('common.copyLink')}
                       </DropdownMenuItem>
                     )}
                     {onDeletePage && (
@@ -408,7 +418,7 @@ export function PeekOverlay({
                             onClose();
                           }}
                         >
-                          Move to Trash
+                          {t('common.moveToTrash')}
                         </DropdownMenuItem>
                       </>
                     )}

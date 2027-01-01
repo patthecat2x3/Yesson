@@ -2,6 +2,7 @@ import { type Editor, InputRule, mergeAttributes, Node } from '@tiptap/core';
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { createUuidV7 } from '@yesson/contracts';
+import { editorText } from './localization.js';
 
 export interface ToggleAttributes {
   summary: string;
@@ -75,7 +76,7 @@ export function createToggleLikeNodeView(kind: 'toggle' | 'toggleHeading') {
     caretBtn.type = 'button';
     caretBtn.className = 'yesson-toggle-caret';
     caretBtn.contentEditable = 'false';
-    caretBtn.setAttribute('aria-label', 'Toggle section');
+    caretBtn.setAttribute('aria-label', editorText('Toggle section'));
     caretBtn.innerHTML =
       '<svg class="yesson-toggle-caret-svg" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4 2.25L8.75 6L4 9.75Z" fill="currentColor"/></svg>';
 
@@ -86,7 +87,7 @@ export function createToggleLikeNodeView(kind: 'toggle' | 'toggleHeading') {
     emptyPrompt.className = 'yesson-toggle-empty';
     emptyPrompt.contentEditable = 'false';
     emptyPrompt.setAttribute('data-testid', 'toggle-empty-placeholder');
-    emptyPrompt.textContent = 'Empty toggle. Click or drop blocks inside.';
+    emptyPrompt.textContent = editorText('Empty toggle. Click or drop blocks inside.');
 
     dom.appendChild(uaSummary);
     dom.appendChild(caretBtn);

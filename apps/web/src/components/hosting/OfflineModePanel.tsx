@@ -52,7 +52,7 @@ export function OfflineModePanel({
   onNotify,
   canCallHostAdmin,
 }: OfflineModePanelProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const idPrefix = useId();
   const [applyingProfile, setApplyingProfile] = useState(false);
   const [runningBackup, setRunningBackup] = useState(false);
@@ -95,14 +95,13 @@ export function OfflineModePanel({
       });
       setStatusFeedback({
         ok: true,
-        message:
-          'Local-only loopback profile activated (127.0.0.1 only, zero remote listeners, zero external network egress).',
+        message: t('hosting.localOnlyLoopbackProfileActivated127'),
       });
-      onNotify('Local-only loopback profile activated');
+      onNotify(t('hosting.localOnlyLoopbackProfileActivated'));
     } catch (err) {
       setStatusFeedback({
         ok: false,
-        message: err instanceof Error ? err.message : 'Failed to activate Local-only profile',
+        message: err instanceof Error ? err.message : t('hosting.failedToActivateLocalOnlyProfile'),
       });
     } finally {
       setApplyingProfile(false);
@@ -118,7 +117,7 @@ export function OfflineModePanel({
     }
     if (picked.selectedPath) {
       onUpdateOfflineConfig({ ...offlineConfig, dataDir: picked.selectedPath });
-      onNotify(`Data directory set to ${picked.selectedPath}`);
+      onNotify(t('hosting.dataDirectorySetToSelectedPath', { selectedPath: picked.selectedPath }));
     } else if (picked.error) {
       setStatusFeedback({ ok: false, message: picked.error });
     }
@@ -126,7 +125,7 @@ export function OfflineModePanel({
 
   const handleValidateDataDir = async () => {
     if (!isDesktop) {
-      onNotify('Local data directory path saved');
+      onNotify(t('hosting.localDataDirectoryPathSaved'));
       return;
     }
     const validation = await hostSetDataDir(offlineConfig.dataDir);
@@ -134,7 +133,7 @@ export function OfflineModePanel({
       setDirValidation(validation);
       if (validation.valid) {
         onUpdateOfflineConfig({ ...offlineConfig, dataDir: validation.normalizedPath });
-        onNotify('Data directory validated and saved');
+        onNotify(t('hosting.dataDirectoryValidatedAndSaved'));
       }
     }
   };
@@ -151,13 +150,13 @@ export function OfflineModePanel({
       setStatusFeedback({
         ok: true,
         message: canCallHostAdmin
-          ? 'Verified local backup snapshot created via host control plane.'
-          : 'Local-only offline backup checkpoint recorded.',
+          ? t('hosting.verifiedLocalBackupSnapshotCreatedVia')
+          : t('hosting.localOnlyOfflineBackupCheckpointRecorded'),
       });
     } catch (err) {
       setStatusFeedback({
         ok: false,
-        message: err instanceof Error ? err.message : 'Backup failed',
+        message: err instanceof Error ? err.message : t('hosting.backupFailed'),
       });
     } finally {
       setRunningBackup(false);
@@ -172,9 +171,11 @@ export function OfflineModePanel({
       onUpdateOfflineConfig({ ...offlineConfig, lastObsidianMirrorAt: nowIso });
       setStatusFeedback({
         ok: true,
-        message: `Obsidian mirror configuration saved for "${offlineConfig.obsidianMirrorPath}". Run the CLI command below or scheduled nightly job to sync Markdown, YAML frontmatter, and [[wikilinks]].`,
+        message: t('hosting.obsidianMirrorConfigurationSavedForObsidianMirrorPath', {
+          obsidianMirrorPath: offlineConfig.obsidianMirrorPath,
+        }),
       });
-      onNotify('Obsidian mirror schedule updated');
+      onNotify(t('hosting.obsidianMirrorScheduleUpdated'));
     } finally {
       setRunningMirror(false);
     }
@@ -183,9 +184,9 @@ export function OfflineModePanel({
   const handleCopyCommand = async (text: string, label: string) => {
     try {
       await navigator.clipboard?.writeText(text);
-      onNotify(`${label} copied`);
+      onNotify(t('hosting.labelCopied', { label }));
     } catch {
-      onNotify(`Unable to copy ${label}`);
+      onNotify(t('hosting.unableToCopyLabel', { label }));
     }
   };
 
@@ -203,7 +204,7 @@ export function OfflineModePanel({
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <Laptop size={18} aria-hidden="true" />
-              <h2 className="text-sm font-semibold">Offline Mode (Local-Only)</h2>
+              <h2 className="text-sm font-semibold">{t('hosting.offlineModeLocalOnly')}</h2>
               <span
                 data-testid="offline-profile-status-badge"
                 className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"
@@ -214,13 +215,14 @@ export function OfflineModePanel({
                 }}
               >
                 <ShieldCheck size={12} aria-hidden="true" />
-                {effectiveLoopbackActive ? 'Local-only (127.0.0.1)' : 'Networked host active'}
+                {effectiveLoopbackActive
+                  ? t('hosting.localOnly127001')
+                  : t('hosting.networkedHostActive')}
               </span>
             </div>
             <p className="text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
-              Single-device persistence with zero external servers, zero open LAN ports, and
-              architecture-enforced loopback isolation (<code>127.0.0.1</code> only; public API,
-              remote MCP, and Publish-to-Web disabled).
+              {t('hosting.singleDevicePersistenceWithZeroExternal')}
+              <code>127.0.0.1</code> {t('hosting.onlyPublicApiRemoteMcpAnd')}
             </p>
           </div>
 
@@ -231,7 +233,7 @@ export function OfflineModePanel({
             disabled={applyingProfile}
             onClick={() => void handleActivateLocalOnly()}
           >
-            {applyingProfile ? 'Activating…' : 'Activate Local-Only profile'}
+            {applyingProfile ? t('hosting.activating') : t('hosting.activateLocalOnlyProfile')}
           </Button>
         </div>
 
@@ -263,10 +265,10 @@ export function OfflineModePanel({
               className="mb-1 flex items-center gap-1.5 text-xs font-medium"
               style={{ color: 'var(--yesson-text)' }}
             >
-              <span>Local data folder</span>
+              <span>{t('hosting.localDataFolder')}</span>
               <HelpTip
-                content="Folder where Yesson stores its local database and uploaded attachments on this computer."
-                ariaLabel="About local data folder"
+                content={t('hosting.folderWhereYessonStoresItsLocal')}
+                ariaLabel={t('hosting.aboutLocalDataFolder')}
               />
             </label>
             <input
@@ -293,7 +295,7 @@ export function OfflineModePanel({
                 onClick={() => void handlePickDataDir()}
               >
                 <FolderOpen size={14} className="mr-1.5" aria-hidden="true" />
-                Choose Folder
+                {t('hosting.chooseFolder')}
               </Button>
             )}
             <Button
@@ -302,7 +304,7 @@ export function OfflineModePanel({
               data-testid="offline-save-data-dir-btn"
               onClick={() => void handleValidateDataDir()}
             >
-              Save Path
+              {t('hosting.savePath')}
             </Button>
           </div>
         </div>
@@ -316,7 +318,7 @@ export function OfflineModePanel({
               color: 'var(--yesson-text)',
             }}
           >
-            <p className="font-medium">Data Directory Warnings:</p>
+            <p className="font-medium">{t('hosting.dataDirectoryWarnings')}</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-4">
               {dirValidation.warnings.map((w) => (
                 <li key={w}>{w}</li>
@@ -340,10 +342,10 @@ export function OfflineModePanel({
             <div>
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <HardDrive size={15} aria-hidden="true" />
-                Scheduled Local Backup
+                {t('hosting.scheduledLocalBackup')}
               </h3>
               <p className="mt-1 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Automatic SHA-256 verified local snapshots of your PostgreSQL data and attachments.
+                {t('hosting.automaticSha256VerifiedLocalSnapshots')}
               </p>
             </div>
             <Switch
@@ -351,7 +353,7 @@ export function OfflineModePanel({
               onCheckedChange={(checked) =>
                 onUpdateOfflineConfig({ ...offlineConfig, backupEnabled: checked })
               }
-              ariaLabel="Enable scheduled local backup"
+              ariaLabel={t('hosting.enableScheduledLocalBackup')}
               data-testid="offline-backup-enabled-switch"
             />
           </div>
@@ -362,7 +364,7 @@ export function OfflineModePanel({
                 htmlFor={`${idPrefix}-backup-schedule`}
                 className="mb-1 block text-xs font-medium"
               >
-                Backup Schedule
+                {t('hosting.backupSchedule')}
               </label>
               <Select
                 id={`${idPrefix}-backup-schedule`}
@@ -375,9 +377,9 @@ export function OfflineModePanel({
                   })
                 }
                 options={[
-                  { value: 'daily', label: 'Daily (Recommended)' },
-                  { value: 'weekly', label: 'Weekly' },
-                  { value: 'manual', label: 'Manual only' },
+                  { value: 'daily', label: t('hosting.dailyRecommended') },
+                  { value: 'weekly', label: t('hosting.weekly') },
+                  { value: 'manual', label: t('hosting.manualOnly') },
                 ]}
               />
             </div>
@@ -387,7 +389,7 @@ export function OfflineModePanel({
                 htmlFor={`${idPrefix}-backup-retention`}
                 className="mb-1 block text-xs font-medium"
               >
-                Keep Snapshots
+                {t('hosting.keepSnapshots')}
               </label>
               <input
                 id={`${idPrefix}-backup-retention`}
@@ -412,11 +414,11 @@ export function OfflineModePanel({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              Last local backup:{' '}
+              {t('hosting.lastLocalBackup')}{' '}
               <strong style={{ color: 'var(--yesson-text)' }}>
                 {offlineConfig.lastLocalBackupAt
                   ? formatDateTime(offlineConfig.lastLocalBackupAt, formatPrefs, 'full')
-                  : 'Not run yet'}
+                  : t('hosting.notRunYet')}
               </strong>
             </span>
             <Button
@@ -431,7 +433,7 @@ export function OfflineModePanel({
                 className={`mr-1.5 ${runningBackup ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
-              {runningBackup ? 'Creating…' : 'Run Local Backup Now'}
+              {runningBackup ? t('common.creating') : t('hosting.runLocalBackupNow')}
             </Button>
           </div>
         </section>
@@ -446,10 +448,12 @@ export function OfflineModePanel({
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold">Obsidian-Compatible Export Mirror</h3>
+              <h3 className="text-sm font-semibold">
+                {t('hosting.obsidianCompatibleExportMirror')}
+              </h3>
               <p className="mt-1 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-                Atomic Markdown + YAML frontmatter + <code>[[wikilinks]]</code> + database CSV
-                escape hatch. Open directly in Obsidian anytime.
+                {t('hosting.atomicMarkdownYamlFrontmatter')} <code>[[wikilinks]]</code>{' '}
+                {t('hosting.databaseCsvEscapeHatchOpenDirectly')}
               </p>
             </div>
             <Switch
@@ -457,7 +461,7 @@ export function OfflineModePanel({
               onCheckedChange={(checked) =>
                 onUpdateOfflineConfig({ ...offlineConfig, obsidianMirrorEnabled: checked })
               }
-              ariaLabel="Enable Obsidian mirror export"
+              ariaLabel={t('hosting.enableObsidianMirrorExport')}
               data-testid="offline-mirror-enabled-switch"
             />
           </div>
@@ -465,7 +469,7 @@ export function OfflineModePanel({
           <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
             <div>
               <label htmlFor={`${idPrefix}-mirror-path`} className="mb-1 block text-xs font-medium">
-                Mirror Vault Directory
+                {t('hosting.mirrorVaultDirectory')}
               </label>
               <input
                 id={`${idPrefix}-mirror-path`}
@@ -489,7 +493,7 @@ export function OfflineModePanel({
                 htmlFor={`${idPrefix}-mirror-schedule`}
                 className="mb-1 block text-xs font-medium"
               >
-                Cadence
+                {t('hosting.cadence')}
               </label>
               <Select
                 id={`${idPrefix}-mirror-schedule`}
@@ -502,9 +506,9 @@ export function OfflineModePanel({
                   })
                 }
                 options={[
-                  { value: 'nightly', label: 'Nightly (02:00)' },
-                  { value: 'hourly', label: 'Hourly' },
-                  { value: 'manual', label: 'Manual only' },
+                  { value: 'nightly', label: t('hosting.nightly0200') },
+                  { value: 'hourly', label: t('hosting.hourly') },
+                  { value: 'manual', label: t('hosting.manualOnly') },
                 ]}
               />
             </div>
@@ -522,17 +526,17 @@ export function OfflineModePanel({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                CLI Command (Atomic Swap Mirror)
+                {t('hosting.cliCommandAtomicSwapMirror')}
               </span>
               <button
                 type="button"
                 data-testid="offline-copy-mirror-cli-btn"
-                onClick={() => void handleCopyCommand(mirrorCli, 'Mirror CLI command')}
+                onClick={() => void handleCopyCommand(mirrorCli, t('hosting.mirrorCliCommand'))}
                 className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text)' }}
               >
                 <Copy size={11} aria-hidden="true" />
-                Copy
+                {t('common.copy')}
               </button>
             </div>
             <pre
@@ -545,11 +549,11 @@ export function OfflineModePanel({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              Last mirror sync:{' '}
+              {t('hosting.lastMirrorSync')}{' '}
               <strong style={{ color: 'var(--yesson-text)' }}>
                 {offlineConfig.lastObsidianMirrorAt
                   ? formatDateTime(offlineConfig.lastObsidianMirrorAt, formatPrefs, 'full')
-                  : 'Not synced yet'}
+                  : t('hosting.notSyncedYet')}
               </strong>
             </span>
             <Button
@@ -559,7 +563,7 @@ export function OfflineModePanel({
               disabled={runningMirror}
               onClick={() => void handleRunObsidianMirror()}
             >
-              Save &amp; Sync Mirror
+              {t('hosting.saveAndSyncMirror')}
             </Button>
           </div>
         </section>

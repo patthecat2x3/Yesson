@@ -1,4 +1,6 @@
 import type { SecurityPreset } from '@yesson/contracts';
+import { translateDefault } from './i18n/translate';
+import type { Translate } from './i18n/types';
 
 function generatePresetHex(byteLength = 32): string {
   const bytes = new Uint8Array(byteLength);
@@ -179,7 +181,10 @@ export function createDefaultDockerVpsConfig(): DockerVpsPresetConfig {
   };
 }
 
-export function generateDockerVpsPreset(config: DockerVpsPresetConfig): GeneratedDockerVpsPreset {
+export function generateDockerVpsPreset(
+  config: DockerVpsPresetConfig,
+  t: Translate = translateDefault,
+): GeneratedDockerVpsPreset {
   const domain = sanitizeDomain(config.domain, 'notes.example.com');
   const usercontentDomain = sanitizeDomain(config.usercontentDomain, `usercontent.${domain}`);
   const acmeEmail = config.acmeEmail.trim() || 'ops@example.com';
@@ -192,24 +197,18 @@ export function generateDockerVpsPreset(config: DockerVpsPresetConfig): Generate
 
   const warnings: string[] = [];
   if (!config.acmeEmail.includes('@')) {
-    warnings.push(
-      'Enter a valid email address for Let’s Encrypt ACME certificate expiry notifications.',
-    );
+    warnings.push(t('hosting.enterAValidEmailAddressFor'));
   }
   if (usercontentDomain === domain) {
-    warnings.push(
-      `Use a separate USERCONTENT_ORIGIN subdomain (e.g. usercontent.${domain}) to isolate user uploads from auth cookies.`,
-    );
+    warnings.push(t('hosting.useASeparateUsercontentOriginSubdomain', { domain }));
   }
   if (!pdfExportSupported) {
     warnings.push(
-      `Selected RAM tier (${config.ramTierMb} MiB) is below 1024 MiB (1 GiB). Headless Chromium PDF export will gracefully degrade (HTTP 503 with guidance) while Markdown, HTML, and CSV exports stay 100% functional.`,
+      t('hosting.selectedRamTierRamTierMbMiBIs', { ramTierMb: String(config.ramTierMb) }),
     );
   }
   if (config.provider === 'oracle_arm') {
-    warnings.push(
-      'Oracle Cloud requires opening TCP 80 and 443 in BOTH your VCN Security List (OCI Console) and host iptables (handled in bootstrap.sh).',
-    );
+    warnings.push(t('hosting.oracleCloudRequiresOpeningTcp80'));
   }
 
   const blobDriver = config.blobStorage === 'local-fs' ? 'local-fs' : 's3';
@@ -745,7 +744,10 @@ export function createDefaultPaasConfig(): PaasPresetConfig {
   };
 }
 
-export function generatePaasPreset(config: PaasPresetConfig): GeneratedPaasPreset {
+export function generatePaasPreset(
+  config: PaasPresetConfig,
+  t: Translate = translateDefault,
+): GeneratedPaasPreset {
   const appName = sanitizeSlug(config.appName, 'yesson-workspace');
   const domain = sanitizeDomain(config.domain, `${appName}.example.com`);
   const usercontentDomain = sanitizeDomain(config.usercontentDomain, `usercontent.${domain}`);
@@ -765,18 +767,14 @@ export function generatePaasPreset(config: PaasPresetConfig): GeneratedPaasPrese
   const warnings: string[] = [];
   if (!pdfExportSupported) {
     warnings.push(
-      `Container RAM (${config.memoryMb} MiB) is below 1024 MiB (1 GiB). PDF export will return HTTP 503 with actionable guidance while Markdown, HTML, and CSV exports remain 100% functional.`,
+      t('hosting.containerRamMemoryMbMiBIsBelow', { memoryMb: String(config.memoryMb) }),
     );
   }
   if (config.blobStorage === 'volume' && config.platform !== 'coolify') {
-    warnings.push(
-      'Persistent PaaS disks bind to a single replica (`numReplicas = 1`). For multi-replica horizontal scaling, switch Blob Storage to External S3 (R2/B2/S3) and enable Valkey.',
-    );
+    warnings.push(t('hosting.persistentPaaSDisksBindToA'));
   }
   if (usercontentDomain === domain) {
-    warnings.push(
-      `Set USERCONTENT_ORIGIN to a separate domain (e.g. usercontent.${domain}) to isolate user-uploaded blobs from session cookies.`,
-    );
+    warnings.push(t('hosting.setUsercontentOriginToASeparate', { domain }));
   }
 
   if (config.platform === 'coolify') {
@@ -913,10 +911,10 @@ volumes:
         { id: 'coolify-env', filename: '.env.coolify', language: 'env', content: coolifyEnv },
       ],
       deploySteps: [
-        'In Coolify, create a new Docker Compose resource and paste `docker-compose.coolify.yml`.',
-        'Paste the generated secrets from `.env.coolify` into Coolify Environment Variables.',
-        `Attach your custom domain https://${domain} (and proxy /ws* to port 1234 if exposing Hocuspocus on a separate port).`,
-        `Deploy and verify https://${domain}/health and https://${domain}/v1/meta.`,
+        t('hosting.inCoolifyCreateANewDocker'),
+        t('hosting.pasteTheGeneratedSecretsFromEnv'),
+        t('hosting.attachYourCustomDomainHttpsDomain', { domain }),
+        t('hosting.deployAndVerifyHttpsDomainHealth', { domain }),
       ],
       warnings,
       pdfExportSupported,
@@ -987,12 +985,12 @@ numReplicas = 1
         { id: 'railway-env', filename: 'railway.env', language: 'env', content: railwayEnv },
       ],
       deploySteps: [
-        'Add `railway.toml` to your Yesson repository root and connect it to a new Railway project.',
-        'Add a PostgreSQL 17 database service in the same Railway project (exposes `${{Postgres.DATABASE_URL}}`).',
+        t('hosting.addRailwayTomlToYourYesson'),
+        t('hosting.addAPostgreSQL17DatabaseService', { reference: '`${{Postgres.DATABASE_URL}}`' }),
         config.blobStorage === 'volume'
-          ? `Attach a Railway Volume mounted at \`/var/lib/yesson\` (${volumeSizeGb} GB) to the Yesson service.`
-          : `Confirm your external S3 bucket (${s3Bucket}) credentials in Railway Variables.`,
-        'Paste `railway.env` into the Railway Raw Variable Editor and deploy.',
+          ? t('hosting.attachARailwayVolumeMountedAt', { volumeSizeGb: String(volumeSizeGb) })
+          : t('hosting.confirmYourExternalS3BucketS3Bucket', { s3Bucket }),
+        t('hosting.pasteRailwayEnvIntoTheRailway'),
       ],
       warnings,
       pdfExportSupported,
@@ -1108,10 +1106,10 @@ fly deploy --config fly.toml --app "${appName}"
         },
       ],
       deploySteps: [
-        'Install `flyctl` (`fly auth login`) and save `fly.toml` in your repository root.',
-        'Run `bash fly-secrets.sh` to provision Fly Postgres, attach `DATABASE_URL`, set secrets, and deploy.',
-        `Add custom TLS certs via \`fly certs add ${domain}\` (and \`${usercontentDomain}\` if using isolated blob origins).`,
-        `Verify https://${domain}/health and https://${domain}/v1/meta.`,
+        t('hosting.installFlyctlFlyAuthLoginAnd'),
+        t('hosting.runBashFlySecretsShTo'),
+        t('hosting.addCustomTlsCertsViaFly', { domain, usercontentDomain }),
+        t('hosting.verifyHttpsDomainHealthAndHttps', { domain }),
       ],
       warnings,
       pdfExportSupported,
@@ -1245,10 +1243,10 @@ ${renderS3EnvVars}`;
       },
     ],
     deploySteps: [
-      'Commit `render.yaml` to your repository root (never commit `.env.render.example` with live secrets).',
-      'In Render Dashboard -> Blueprints -> New Blueprint Instance, select your repository.',
-      'Fill in any `sync: false` S3 credentials if using External S3, then click Apply.',
-      `Attach your custom domain (${domain}) and verify https://${domain}/health.`,
+      t('hosting.commitRenderYamlToYourRepository'),
+      t('hosting.inRenderDashboardBlueprintsNewBlueprint'),
+      t('hosting.fillInAnySyncFalseS3'),
+      t('hosting.attachYourCustomDomainDomainAnd', { domain }),
     ],
     warnings,
     pdfExportSupported,
@@ -1308,7 +1306,10 @@ export function createDefaultTunnelConfig(): TunnelPresetConfig {
   };
 }
 
-export function generateTunnelPreset(config: TunnelPresetConfig): GeneratedTunnelPreset {
+export function generateTunnelPreset(
+  config: TunnelPresetConfig,
+  t: Translate = translateDefault,
+): GeneratedTunnelPreset {
   const localPort = clampPort(config.localPort, 3001);
   const wsPort = clampPort(config.hocuspocusPort, 1234);
   const appVersion = config.appVersion.trim() || DEFAULT_STABLE_VERSION;
@@ -1321,14 +1322,10 @@ export function generateTunnelPreset(config: TunnelPresetConfig): GeneratedTunne
     const usercontentDomain = sanitizeDomain(config.usercontentDomain, `usercontent.${domain}`);
 
     if (usercontentDomain === domain) {
-      warnings.push(
-        `Configure a separate Cloudflare hostname (${`usercontent.${domain}`}) for USERCONTENT_ORIGIN so user uploads never share session cookies.`,
-      );
+      warnings.push(t('hosting.configureSeparateCloudflareHostname', { domain }));
     }
     if (!config.lockHostAdminToLoopback) {
-      warnings.push(
-        'Keeping HOST_ADMIN_LOOPBACK_ONLY=true is strongly recommended on Home PC tunnels so `/host-admin/*` is only reachable directly from your Home PC.',
-      );
+      warnings.push(t('hosting.keepingHostAdminLoopbackOnlyTrue'));
     }
 
     const envFile = `# Yesson Home PC + Cloudflare Tunnel (.env.tunnel)
@@ -1499,10 +1496,15 @@ volumes:
         { id: 'cf-env', filename: '.env.tunnel', language: 'env', content: envFile },
       ],
       setupSteps: [
-        `In Cloudflare Zero Trust -> Networks -> Tunnels, create a Cloudflared tunnel named "${tunnelName}" and copy the Tunnel Token into \`.env.tunnel\`.`,
-        `Add Public Hostnames matching \`cloudflared-config.yml\`: \`${domain}\` (path \`/ws*\` -> \`http://yesson-server:${wsPort}\`, default -> \`http://yesson-server:${localPort}\`) and \`${usercontentDomain}\` (path \`/internal/blobs/*\` -> \`http://yesson-server:${localPort}\`).`,
-        'Run `docker compose --env-file .env.tunnel -f docker-compose.tunnel.yml up -d` on your Home PC — zero router ports opened.',
-        `Open https://${domain} from any phone/laptop (manage host locally via http://127.0.0.1:${localPort}/hosting).`,
+        t('hosting.inCloudflareZeroTrustNetworksTunnels', { tunnelName }),
+        t('hosting.addPublicHostnamesMatchingCloudflaredConfig', {
+          domain,
+          wsPort: String(wsPort),
+          localPort: String(localPort),
+          usercontentDomain,
+        }),
+        t('hosting.runDockerComposeEnvFileEnv'),
+        t('hosting.openHttpsDomainFromAnyPhone', { domain, localPort: String(localPort) }),
       ],
       warnings,
     };
@@ -1514,14 +1516,10 @@ volumes:
   const tsSubcommand = isPublicFunnel ? 'funnel' : 'serve';
 
   if (isPublicFunnel) {
-    warnings.push(
-      'Tailscale Funnel publishes your Home PC to the public internet with automatic Let’s Encrypt HTTPS. Use the High or Extreme security preset, enable MFA/Passkeys, and keep HOST_ADMIN_LOOPBACK_ONLY=true.',
-    );
+    warnings.push(t('hosting.tailscaleFunnelPublishesYourHomePc'));
   }
   if (!tsDomain.endsWith('.ts.net')) {
-    warnings.push(
-      'Tailscale MagicDNS Funnel/Serve hostnames normally end with `.ts.net` (e.g. `my-pc.tail1234.ts.net`). Run `tailscale status` to check your exact MagicDNS FQDN.',
-    );
+    warnings.push(t('hosting.tailscaleMagicDNSFunnelServeHostnamesNormally'));
   }
 
   const envFile = `# Yesson Home PC + Tailscale ${isPublicFunnel ? 'Funnel (Public HTTPS)' : 'Serve (Private Tailnet HTTPS)'}
@@ -1685,10 +1683,10 @@ volumes:
       },
     ],
     setupSteps: [
-      'Enable MagicDNS and HTTPS Certificates in the Tailscale Admin Console (and Funnel ACL if using Public Funnel).',
-      'Start Yesson bound strictly to localhost (`docker compose --env-file .env.tunnel -f docker-compose.tunnel.yml up -d` or Desktop Host Mode on 127.0.0.1).',
-      'Run `tailscale-setup.sh` (Linux/macOS) or `tailscale-setup.ps1` (Windows) to expose HTTPS 443 with automatic Let’s Encrypt TLS.',
-      `Open https://${tsDomain} from any authorized device (Hosting Portal stays local at http://127.0.0.1:${localPort}/hosting).`,
+      t('hosting.enableMagicDNSAndHttpsCertificatesIn'),
+      t('hosting.startYessonBoundStrictlyToLocalhost'),
+      t('hosting.runTailscaleSetupShLinuxMacOS'),
+      t('hosting.openHttpsTsDomainFromAnyAuthorized', { tsDomain, localPort: String(localPort) }),
     ],
     warnings,
   };

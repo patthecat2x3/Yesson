@@ -20,6 +20,7 @@ import {
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { findBlockPosById, useBlockPortalHosts } from './useBlockPortals';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 interface MermaidPreviewInlineProps {
   code: string;
@@ -27,6 +28,7 @@ interface MermaidPreviewInlineProps {
 }
 
 function MermaidPreviewInline({ code, theme }: MermaidPreviewInlineProps) {
+  const { t } = useI18n();
   const [svg, setSvg] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const rawId = useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -58,7 +60,7 @@ function MermaidPreviewInline({ code, theme }: MermaidPreviewInlineProps) {
         } catch (err) {
           if (!cancelled) {
             setSvg('');
-            setError(err instanceof Error ? err.message : 'Invalid Mermaid syntax');
+            setError(err instanceof Error ? err.message : t('editor.invalidMermaidSyntax'));
           }
         }
       })();
@@ -68,7 +70,7 @@ function MermaidPreviewInline({ code, theme }: MermaidPreviewInlineProps) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [code, theme, rawId]);
+  }, [code, theme, rawId, t]);
 
   if (error) {
     return (
@@ -77,7 +79,7 @@ function MermaidPreviewInline({ code, theme }: MermaidPreviewInlineProps) {
         className="rounded-b-[6px] border-t px-3 py-2 font-mono text-xs"
         style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-danger)' }}
       >
-        Mermaid error: {error}
+        {t('editor.mermaidErrorError', { error })}
       </div>
     );
   }
@@ -87,7 +89,7 @@ function MermaidPreviewInline({ code, theme }: MermaidPreviewInlineProps) {
         className="rounded-b-[6px] border-t px-3 py-4 text-center text-xs"
         style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text-muted)' }}
       >
-        Rendering Mermaid diagram...
+        {t('editor.renderingMermaidDiagram')}
       </div>
     );
   }
@@ -127,6 +129,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
   bottomSlot,
   onToast,
 }: SingleCodeBlockChromeProps) {
+  const { t } = useI18n();
   void revision;
   const [langOpen, setLangOpen] = useState(false);
   const [langSearch, setLangSearch] = useState('');
@@ -175,7 +178,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
     const codeText = latest?.node.textContent ?? '';
     void navigator.clipboard?.writeText(codeText).catch(() => {});
     setCopied(true);
-    onToast?.('Code copied to clipboard');
+    onToast?.(t('editor.codeCopiedToClipboard'));
     setTimeout(() => setCopied(false), 1400);
   };
 
@@ -212,7 +215,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
               align="start"
               sideOffset={4}
               data-testid={`code-lang-popover-${index}`}
-              ariaLabel="Select code language"
+              ariaLabel={t('editor.selectCodeLanguage')}
               className="w-[210px] p-1.5"
             >
               <div
@@ -243,7 +246,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                       setLangSearch('');
                     }
                   }}
-                  placeholder="Search 65+ languages..."
+                  placeholder={t('editor.search65Languages')}
                   data-testid={`code-lang-search-${index}`}
                   className="w-full bg-transparent text-xs outline-none"
                   style={{ color: 'var(--yesson-text)' }}
@@ -279,7 +282,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                     className="px-2 py-3 text-center text-[11px]"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    No language found
+                    {t('editor.noLanguageFound')}
                   </div>
                 )}
               </div>
@@ -335,10 +338,10 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
               ) : (
                 <Copy className="h-3 w-3" />
               )}
-              <span>{copied ? 'Copied' : 'Copy'}</span>
+              <span>{copied ? t('common.copied') : t('common.copy')}</span>
             </button>
 
-            <Tooltip content="Add or edit caption" side="top">
+            <Tooltip content={t('editor.addOrEditCaption')} side="top">
               <button
                 type="button"
                 data-testid={`code-caption-btn-${index}`}
@@ -347,11 +350,11 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
                 <Type className="h-3 w-3" />
-                <span>Caption</span>
+                <span>{t('editor.caption')}</span>
               </button>
             </Tooltip>
 
-            <Tooltip content="Wrap code lines" side="top">
+            <Tooltip content={t('editor.wrapCodeLines')} side="top">
               <button
                 type="button"
                 data-testid={`code-wrap-btn-${index}`}
@@ -366,7 +369,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                 }}
               >
                 <WrapText className="h-3 w-3" />
-                <span>Wrap</span>
+                <span>{t('editor.wrap')}</span>
               </button>
             </Tooltip>
 
@@ -377,7 +380,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
               onClick={() => setMoreOpen((v) => !v)}
               className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
-              title="More options"
+              title={t('editor.moreOptions')}
             >
               <MoreHorizontal className="h-3.5 w-3.5" />
             </button>
@@ -388,7 +391,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
               anchorRef={moreBtnRef}
               side="bottom"
               align="end"
-              ariaLabel="Code block options"
+              ariaLabel={t('editor.codeBlockOptions')}
             >
               <DropdownMenuItem
                 icon={<CopyPlus className="h-3.5 w-3.5" />}
@@ -397,7 +400,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                   setMoreOpen(false);
                 }}
               >
-                Duplicate
+                {t('common.duplicate')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 icon={<Type className="h-3.5 w-3.5" />}
@@ -406,7 +409,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                   setMoreOpen(false);
                 }}
               >
-                Edit caption
+                {t('editor.editCaption')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -417,7 +420,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                   setMoreOpen(false);
                 }}
               >
-                Delete
+                {t('databases.delete')}
               </DropdownMenuItem>
             </DropdownMenu>
           </div>
@@ -447,7 +450,7 @@ const SingleCodeBlockChrome = memo(function SingleCodeBlockChrome({
                     setEditingCaption(false);
                   }
                 }}
-                placeholder="Write a caption..."
+                placeholder={t('editor.writeACaption')}
                 data-testid={`code-caption-input-${index}`}
                 className="w-full bg-transparent text-xs outline-none"
                 style={{ color: 'var(--yesson-text-muted)' }}

@@ -2,6 +2,7 @@ import { MAX_EQUATION_LATEX_LENGTH, renderLatexToHtml } from '@yesson/editor';
 import { Popover } from '@yesson/ui';
 import { CornerDownLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 export interface EquationAnchorRect {
   top: number;
@@ -40,6 +41,7 @@ export function EquationPopover({
   onSave,
   onClose,
 }: EquationPopoverProps) {
+  const { t } = useI18n();
   const [value, setValue] = useState(initialLatex);
   const virtualAnchorRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -82,7 +84,7 @@ export function EquationPopover({
         align="start"
         sideOffset={8}
         data-testid="equation-editor-popover"
-        ariaLabel={displayMode ? 'Edit block equation' : 'Edit inline equation'}
+        ariaLabel={displayMode ? t('editor.editBlockEquation') : t('editor.editInlineEquation')}
         className="w-[380px] max-w-[92vw] p-3"
       >
         <div className="space-y-2.5">
@@ -104,7 +106,7 @@ export function EquationPopover({
                 }
               }}
               data-testid="equation-latex-input"
-              placeholder="e.g. \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}"
+              placeholder={t('editor.eGInt0InftyE')}
               className="yesson-input-shell flex-1 resize-none rounded-[6px] border px-2.5 py-1.5 font-mono text-xs outline-none"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
@@ -122,7 +124,7 @@ export function EquationPopover({
                 color: 'var(--yesson-accent-fg)',
               }}
             >
-              <span>Done</span>
+              <span>{t('editor.done')}</span>
               <CornerDownLeft className="h-3 w-3" />
             </button>
           </div>

@@ -29,6 +29,7 @@ import {
   suggestNextReleaseVersion,
   type WorkspaceIsolationProbeResult,
 } from '../../lib/hosting';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 export interface HostHealthUpgradeConsoleProps {
   hostStatus: HostStatusResponse | null;
@@ -47,9 +48,12 @@ export interface HostHealthUpgradeConsoleProps {
 }
 
 function StatusPill({ label, tone }: { label: string; tone: 'ok' | 'warn' | 'fail' | 'neutral' }) {
+  const { t, tSource } = useI18n();
   const variant =
     tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : tone === 'fail' ? 'critical' : 'neutral';
-  const normalizedLabel = label ? label.charAt(0).toUpperCase() + label.slice(1) : 'Unknown';
+  const normalizedLabel = label
+    ? tSource(label.charAt(0).toUpperCase() + label.slice(1))
+    : t('hosting.unknown');
   return (
     <Badge variant={variant} dot>
       {normalizedLabel}
@@ -72,6 +76,7 @@ export function HostHealthUpgradeConsole({
   onRollbackToBackup,
   onProbeWorkspaceIsolation,
 }: HostHealthUpgradeConsoleProps) {
+  const { t, tSource } = useI18n();
   const idPrefix = useId();
   const currentVersion =
     upgradeStatus?.current_version ?? hostStatus?.server.version ?? APP_VERSION;
@@ -115,7 +120,9 @@ export function HostHealthUpgradeConsole({
       });
       setBackupLabel('');
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Failed to create backup snapshot');
+      setActionError(
+        err instanceof Error ? err.message : t('hosting.failedToCreateBackupSnapshot'),
+      );
     } finally {
       setCreatingBackup(false);
     }
@@ -125,7 +132,7 @@ export function HostHealthUpgradeConsole({
     const suggested = suggestNextReleaseVersion(currentVersion);
     setTargetVersion(suggested);
     setUpdateCheckNote(
-      `Current host runs v${currentVersion}. Target release v${suggested} ready for mandatory pre-upgrade snapshot before applying.`,
+      t('hosting.currentHostRunsVCurrentVersionTarget', { currentVersion, suggested }),
     );
   };
 
@@ -137,7 +144,9 @@ export function HostHealthUpgradeConsole({
       await onPrepareUpgrade(targetVersion.trim() || suggestNextReleaseVersion(currentVersion));
       setUpgradeAppliedStep(false);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Failed to create pre-upgrade snapshot');
+      setActionError(
+        err instanceof Error ? err.message : t('hosting.failedToCreatePreUpgradeSnapshot'),
+      );
     } finally {
       setPreparingUpgrade(false);
     }
@@ -159,12 +168,10 @@ export function HostHealthUpgradeConsole({
     setRollingBackId(backupId);
     try {
       await onRollbackToBackup(backupId, reason);
-      setLastRollbackSummary(
-        `Rolled back to SHA-256 verified snapshot "${backupId}". Upgrade status reset to Rolled back.`,
-      );
+      setLastRollbackSummary(t('hosting.rolledBackToSha256Verified', { backupId }));
       setUpgradeAppliedStep(false);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Rollback failed');
+      setActionError(err instanceof Error ? err.message : t('hosting.rollbackFailed'));
     } finally {
       setRollingBackId(null);
     }
@@ -204,9 +211,9 @@ export function HostHealthUpgradeConsole({
       {/* Posture Cards Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-[15px] font-semibold">System status &amp; updates</h3>
+          <h3 className="text-[15px] font-semibold">{t('hosting.systemStatusAndUpdates')}</h3>
           <p className="text-[12.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Inspect machine health, create verified backups, and apply or roll back updates safely.
+            {t('hosting.inspectMachineHealthCreateVerifiedBackups')}
           </p>
         </div>
         <Button
@@ -218,7 +225,7 @@ export function HostHealthUpgradeConsole({
           onClick={() => void onRefreshAll()}
         >
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-          Refresh
+          {t('common.refresh')}
         </Button>
       </div>
 
@@ -252,11 +259,15 @@ export function HostHealthUpgradeConsole({
           <div className="flex items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 text-xs font-semibold">
               <Database size={14} aria-hidden="true" />
-              Services &amp; Engine
+              {t('hosting.servicesAndEngine')}
             </h3>
             <StatusPill
               label={
-                hostStatus ? (hostStatus.bootstrap_mode ? 'Bootstrap' : 'Online') : 'Disconnected'
+                hostStatus
+                  ? hostStatus.bootstrap_mode
+                    ? t('hosting.bootstrap')
+                    : t('hosting.online')
+                  : t('hosting.disconnected')
               }
               tone={hostStatus ? (hostStatus.bootstrap_mode ? 'warn' : pgTone) : 'neutral'}
             />
@@ -265,24 +276,28 @@ export function HostHealthUpgradeConsole({
             <div className="flex justify-between gap-2">
               <dt style={{ color: 'var(--yesson-text-muted)' }}>PostgreSQL</dt>
               <dd data-testid="host-pg-status" className="font-mono font-medium">
-                {hostStatus?.engine.postgres_status ?? 'offline'}
+                {tSource(hostStatus?.engine.postgres_status ?? 'offline')}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
               <dt style={{ color: 'var(--yesson-text-muted)' }}>Valkey</dt>
-              <dd className="font-mono">{hostStatus?.engine.valkey_status ?? 'unconfigured'}</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt style={{ color: 'var(--yesson-text-muted)' }}>BlobStore</dt>
               <dd className="font-mono">
-                {hostStatus
-                  ? `${hostStatus.server.storage_driver} (${hostStatus.engine.storage_status})`
-                  : 'unknown'}
+                {tSource(hostStatus?.engine.valkey_status ?? 'unconfigured')}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt style={{ color: 'var(--yesson-text-muted)' }}>Uptime</dt>
-              <dd className="font-mono">{formatUptime(hostStatus?.server.uptime_seconds)}</dd>
+              <dt style={{ color: 'var(--yesson-text-muted)' }}>{t('hosting.blobStore')}</dt>
+              <dd className="font-mono">
+                {hostStatus
+                  ? `${hostStatus.server.storage_driver} (${hostStatus.engine.storage_status})`
+                  : tSource('unknown')}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt style={{ color: 'var(--yesson-text-muted)' }}>{t('hosting.uptime')}</dt>
+              <dd className="font-mono">
+                {tSource(formatUptime(hostStatus?.server.uptime_seconds))}
+              </dd>
             </div>
           </dl>
         </article>
@@ -299,31 +314,37 @@ export function HostHealthUpgradeConsole({
           <div className="flex items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 text-xs font-semibold">
               <HardDrive size={14} aria-hidden="true" />
-              Disk &amp; Storage
+              {t('hosting.diskAndStorage')}
             </h3>
             <StatusPill
-              label={diskPct !== null ? `${diskPct.toFixed(0)}% free` : 'Unknown'}
+              label={
+                diskPct !== null
+                  ? t('hosting.diskPctFree', { diskPct: diskPct.toFixed(0) })
+                  : t('hosting.unknown')
+              }
               tone={diskTone}
             />
           </div>
           <dl className="space-y-1 text-xs">
             <div className="flex justify-between gap-2">
-              <dt style={{ color: 'var(--yesson-text-muted)' }}>Free</dt>
-              <dd className="font-mono font-medium">{formatBytes(hostStatus?.disk.free_bytes)}</dd>
+              <dt style={{ color: 'var(--yesson-text-muted)' }}>{t('hosting.free')}</dt>
+              <dd className="font-mono font-medium">
+                {tSource(formatBytes(hostStatus?.disk.free_bytes))}
+              </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt style={{ color: 'var(--yesson-text-muted)' }}>Total</dt>
-              <dd className="font-mono">{formatBytes(hostStatus?.disk.total_bytes)}</dd>
+              <dt style={{ color: 'var(--yesson-text-muted)' }}>{t('hosting.total')}</dt>
+              <dd className="font-mono">{tSource(formatBytes(hostStatus?.disk.total_bytes))}</dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>
-                Data directory
+                {t('hosting.dataDirectory')}
               </dt>
               <dd
                 className="truncate text-right font-mono text-[11px]"
                 title={hostStatus?.disk.path ?? ''}
               >
-                {hostStatus?.disk.path ?? 'Not connected'}
+                {hostStatus?.disk.path ?? t('settings.notConnected')}
               </dd>
             </div>
           </dl>
@@ -341,35 +362,37 @@ export function HostHealthUpgradeConsole({
           <div className="flex items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 text-xs font-semibold">
               <Wifi size={14} aria-hidden="true" />
-              TLS &amp; Network
+              {t('hosting.tlsAndNetwork')}
             </h3>
             <StatusPill label={networkDiagnostics?.tls_status ?? 'unverified'} tone={tlsTone} />
           </div>
           <dl className="space-y-1 text-xs">
             <div className="flex justify-between gap-2">
-              <dt style={{ color: 'var(--yesson-text-muted)' }}>Bind</dt>
+              <dt style={{ color: 'var(--yesson-text-muted)' }}>{t('hosting.bind')}</dt>
               <dd className="font-mono">
                 {networkDiagnostics
                   ? `${networkDiagnostics.bind_host}:${networkDiagnostics.bind_port}`
                   : hostStatus
                     ? `${hostStatus.server.host}:${hostStatus.server.port}`
-                    : 'n/a'}
+                    : t('hosting.nA')}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt style={{ color: 'var(--yesson-text-muted)' }}>PWA / Passkeys</dt>
+              <dt style={{ color: 'var(--yesson-text-muted)' }}>{t('hosting.pwaPasskeys')}</dt>
               <dd className="font-mono">
                 {networkDiagnostics
                   ? networkDiagnostics.pwa_and_webauthn_ready
-                    ? 'Ready'
-                    : 'HTTPS needed'
-                  : 'n/a'}
+                    ? t('hosting.ready')
+                    : t('hosting.httpsNeeded')
+                  : t('hosting.nA')}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt style={{ color: 'var(--yesson-text-muted)' }}>Usercontent</dt>
+              <dt style={{ color: 'var(--yesson-text-muted)' }}>{t('hosting.usercontent')}</dt>
               <dd className="truncate font-mono text-[11px]">
-                {networkDiagnostics?.usercontent_origin ? 'Isolated' : 'Same origin'}
+                {networkDiagnostics?.usercontent_origin
+                  ? t('hosting.isolated')
+                  : t('hosting.sameOrigin')}
               </dd>
             </div>
           </dl>
@@ -387,35 +410,39 @@ export function HostHealthUpgradeConsole({
           <div className="flex items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 text-xs font-semibold">
               <Lock size={14} aria-hidden="true" />
-              Security Posture
+              {t('hosting.securityPosture')}
             </h3>
             <StatusPill
-              label={hostStatus?.server.active_security_preset ?? 'Protected'}
+              label={hostStatus?.server.active_security_preset ?? t('hosting.protected')}
               tone={hostStatus ? 'ok' : 'neutral'}
             />
           </div>
           <dl className="space-y-1.5 text-xs">
             <div className="flex justify-between gap-3">
               <dt className="shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>
-                Auth required
+                {t('hosting.authRequired')}
               </dt>
               <dd className="font-mono">
-                {hostStatus ? (hostStatus.server.require_auth ? 'Yes' : 'Loopback only') : 'n/a'}
+                {hostStatus
+                  ? hostStatus.server.require_auth
+                    ? t('hosting.yes')
+                    : t('hosting.loopbackOnly')
+                  : t('hosting.nA')}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>
-                Control auth
+                {t('hosting.controlAuth')}
               </dt>
               <dd className="truncate font-mono">
-                {hostStatus?.trust_boundary.auth_method ?? 'Unauthenticated'}
+                {hostStatus?.trust_boundary.auth_method ?? t('hosting.unauthenticated')}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="shrink-0" style={{ color: 'var(--yesson-text-muted)' }}>
-                Workspace cookies
+                {t('hosting.workspaceCookies')}
               </dt>
-              <dd className="font-mono font-medium">Rejected (403)</dd>
+              <dd className="font-mono font-medium">{t('hosting.rejected403')}</dd>
             </div>
           </dl>
           <Button
@@ -427,7 +454,7 @@ export function HostHealthUpgradeConsole({
             onClick={() => void handleRunIsolationProbe()}
             className="w-full"
           >
-            {probingIsolation ? 'Verifying…' : 'Verify admin isolation'}
+            {probingIsolation ? t('hosting.verifying') : t('hosting.verifyAdminIsolation')}
           </Button>
           {isolationResult && (
             <p
@@ -455,7 +482,7 @@ export function HostHealthUpgradeConsole({
         >
           <h3 className="flex items-center gap-1.5 text-xs font-semibold">
             <Activity size={14} aria-hidden="true" />
-            Live Network &amp; Posture Checks
+            {t('hosting.liveNetworkAndPostureChecks')}
           </h3>
           <div className="grid gap-2 md:grid-cols-2">
             {networkDiagnostics.checks.map((chk) => (
@@ -469,7 +496,7 @@ export function HostHealthUpgradeConsole({
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold">{chk.title}</span>
+                  <span className="font-semibold">{tSource(chk.title)}</span>
                   <StatusPill
                     label={chk.status.toUpperCase()}
                     tone={chk.status === 'pass' ? 'ok' : chk.status === 'warn' ? 'warn' : 'fail'}
@@ -479,7 +506,9 @@ export function HostHealthUpgradeConsole({
                   {chk.detail}
                 </p>
                 {chk.remediation && (
-                  <p className="text-[11px] font-medium">Remediation: {chk.remediation}</p>
+                  <p className="text-[11px] font-medium">
+                    {t('hosting.remediationRemediation', { remediation: tSource(chk.remediation) })}
+                  </p>
                 )}
               </div>
             ))}
@@ -500,26 +529,27 @@ export function HostHealthUpgradeConsole({
           <div>
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <ArrowUpCircle size={16} aria-hidden="true" />
-              Safe Upgrade &amp; Rollback
+              {t('hosting.safeUpgradeAndRollback')}
             </h3>
             <p className="mt-0.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              A verified pre-upgrade snapshot is created before upgrading. Rollback checks SHA-256
-              checksums before restoring.
+              {t('hosting.aVerifiedPreUpgradeSnapshotIs')}
             </p>
           </div>
           <Badge variant="neutral" data-testid="host-upgrade-phase-badge">
-            Status:{' '}
-            {(
-              {
-                idle: 'Ready',
-                backup_created: 'Backup created',
-                applying: 'Applying upgrade',
-                verified: 'Verified',
-                rolled_back: 'Rolled back',
-                failed: 'Failed',
-              } as Record<string, string>
-            )[upgradeStatus?.phase ?? 'idle'] ?? 'Ready'}{' '}
-            · v{currentVersion}
+            {t('hosting.statusValueVCurrentVersion', {
+              value:
+                (
+                  {
+                    idle: t('hosting.ready'),
+                    backup_created: t('hosting.backupCreated'),
+                    applying: t('hosting.applyingUpgrade'),
+                    verified: t('wiki.verified'),
+                    rolled_back: t('hosting.rolledBack'),
+                    failed: t('common.failed'),
+                  } as Record<string, string>
+                )[upgradeStatus?.phase ?? 'idle'] ?? t('hosting.ready'),
+              currentVersion,
+            })}
           </Badge>
         </div>
 
@@ -534,14 +564,14 @@ export function HostHealthUpgradeConsole({
             }}
           >
             <div className="space-y-2.5">
-              <div className="text-xs font-semibold">1. Pre-Upgrade Snapshot</div>
+              <div className="text-xs font-semibold">{t('hosting.1PreUpgradeSnapshot')}</div>
               <div>
                 <label
                   htmlFor={`${idPrefix}-target-version`}
                   className="mb-1 block text-xs"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Target release version
+                  {t('hosting.targetReleaseVersion')}
                 </label>
                 <div className="flex items-center gap-2">
                   <Input
@@ -560,7 +590,7 @@ export function HostHealthUpgradeConsole({
                     data-testid="upgrade-check-updates-btn"
                     onClick={handleCheckUpdates}
                   >
-                    Check
+                    {t('hosting.check')}
                   </Button>
                 </div>
               </div>
@@ -579,7 +609,7 @@ export function HostHealthUpgradeConsole({
               onClick={() => void handlePrepareUpgradeClick()}
               className="w-full"
             >
-              {preparingUpgrade ? 'Creating snapshot…' : 'Create snapshot'}
+              {preparingUpgrade ? t('hosting.creatingSnapshot2') : t('hosting.createSnapshot')}
             </Button>
           </div>
 
@@ -592,14 +622,19 @@ export function HostHealthUpgradeConsole({
             }}
           >
             <div className="space-y-2.5">
-              <div className="text-xs font-semibold">2. Apply Target Release</div>
+              <div className="text-xs font-semibold">{t('hosting.2ApplyTargetRelease')}</div>
               <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
                 {hasPreparedSnapshot
-                  ? `Snapshot "${preUpgradeBackupId}" verified. Apply v${upgradeStatus?.target_version ?? targetVersion} via Docker or the desktop updater.`
-                  : 'Locked until Step 1 creates a verified pre-upgrade snapshot.'}
+                  ? t('hosting.snapshotPreUpgradeBackupIdVerifiedApplyVTarget', {
+                      preUpgradeBackupId: preUpgradeBackupId ?? '',
+                      target_version: upgradeStatus?.target_version ?? targetVersion,
+                    })
+                  : t('hosting.lockedUntilStep1CreatesA')}
               </p>
               <CodeBlock
-                label="Docker update command"
+                copyLabel={t('common.copy')}
+                copiedLabel={t('common.copied')}
+                label={t('hosting.dockerUpdateCommand')}
                 code={`APP_VERSION=${upgradeStatus?.target_version ?? targetVersion} docker compose -f infra/docker-compose.prod.yml up -d`}
               />
             </div>
@@ -612,7 +647,9 @@ export function HostHealthUpgradeConsole({
               onClick={() => setUpgradeAppliedStep(true)}
               className="w-full"
             >
-              {upgradeAppliedStep ? 'Release applied — verify next' : 'Mark update applied'}
+              {upgradeAppliedStep
+                ? t('hosting.releaseAppliedVerifyNext')
+                : t('hosting.markUpdateApplied')}
             </Button>
           </div>
 
@@ -625,10 +662,9 @@ export function HostHealthUpgradeConsole({
             }}
           >
             <div className="space-y-2.5">
-              <div className="text-xs font-semibold">3. Verify Server Health</div>
+              <div className="text-xs font-semibold">{t('hosting.3VerifyServerHealth')}</div>
               <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-                Confirm HTTP 200 OK, PostgreSQL, and file storage health before retiring the
-                rollback snapshot.
+                {t('hosting.confirmHttp200OkPostgreSQLAnd')}
               </p>
               {healthResult && (
                 <div
@@ -641,8 +677,12 @@ export function HostHealthUpgradeConsole({
                   }}
                 >
                   {healthResult.ok
-                    ? `PASS: HTTP ${healthResult.httpStatus} (${healthResult.latencyMs}ms, pg=${healthResult.postgres ?? 'ok'})`
-                    : `FAIL: ${healthResult.error}`}
+                    ? t('hosting.passHttpHttpStatusLatencyMsMsPg', {
+                        httpStatus: String(healthResult.httpStatus),
+                        latencyMs: healthResult.latencyMs,
+                        postgres: healthResult.postgres ?? 'ok',
+                      })
+                    : t('hosting.failError', { error: healthResult.error ?? '' })}
                 </div>
               )}
             </div>
@@ -656,7 +696,7 @@ export function HostHealthUpgradeConsole({
               className="w-full"
             >
               <HeartPulse size={13} aria-hidden="true" />
-              <span>{verifyingHealth ? 'Verifying…' : 'Verify health'}</span>
+              <span>{verifyingHealth ? t('hosting.verifying') : t('hosting.verifyHealth')}</span>
             </Button>
           </div>
 
@@ -669,11 +709,11 @@ export function HostHealthUpgradeConsole({
             }}
           >
             <div className="space-y-2.5">
-              <div className="text-xs font-semibold">4. Verified Rollback</div>
+              <div className="text-xs font-semibold">{t('hosting.4VerifiedRollback')}</div>
               <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
                 {preUpgradeBackupId
-                  ? `Target snapshot: ${preUpgradeBackupId}`
-                  : 'Select any verified snapshot below or create a pre-upgrade snapshot in Step 1.'}
+                  ? t('hosting.targetSnapshotPreUpgradeBackupId', { preUpgradeBackupId })
+                  : t('hosting.selectAnyVerifiedSnapshotBelowOr')}
               </p>
             </div>
             <Button
@@ -690,7 +730,7 @@ export function HostHealthUpgradeConsole({
               className="w-full"
             >
               <RotateCcw size={13} aria-hidden="true" />
-              <span>{rollingBackId ? 'Rolling back…' : 'Rollback'}</span>
+              <span>{rollingBackId ? t('hosting.rollingBack') : t('hosting.rollback')}</span>
             </Button>
           </div>
         </div>
@@ -724,10 +764,13 @@ export function HostHealthUpgradeConsole({
           <div>
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <Archive size={16} aria-hidden="true" />
-              Host Backup Snapshots (SHA-256 Verified)
+              {t('hosting.hostBackupSnapshotsSha256Verified')}
             </h3>
             <p className="mt-0.5 text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              Root: <code>{backupRoot ?? hostStatus?.server.backup_root ?? 'Not connected'}</code>
+              {t('hosting.root')}{' '}
+              <code>
+                {backupRoot ?? hostStatus?.server.backup_root ?? t('settings.notConnected')}
+              </code>
             </p>
           </div>
         </div>
@@ -735,7 +778,7 @@ export function HostHealthUpgradeConsole({
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[200px] flex-1">
             <label htmlFor={`${idPrefix}-backup-label`} className="mb-1 block text-xs font-medium">
-              Snapshot Label (Optional)
+              {t('hosting.snapshotLabelOptional')}
             </label>
             <input
               id={`${idPrefix}-backup-label`}
@@ -743,7 +786,7 @@ export function HostHealthUpgradeConsole({
               type="text"
               value={backupLabel}
               onChange={(e) => setBackupLabel(e.target.value)}
-              placeholder="e.g. before-nas-migration"
+              placeholder={t('hosting.eGBeforeNasMigration')}
               className="w-full rounded-md border px-2.5 py-2 text-xs"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
@@ -757,10 +800,10 @@ export function HostHealthUpgradeConsole({
             <Switch
               checked={includeBlobs}
               onCheckedChange={setIncludeBlobs}
-              ariaLabel="Include uploaded blobs in backup snapshot"
+              ariaLabel={t('hosting.includeUploadedBlobsInBackupSnapshot')}
               data-testid="host-backup-include-blobs-switch"
             />
-            <span className="text-xs">Include blobs</span>
+            <span className="text-xs">{t('hosting.includeBlobs')}</span>
           </div>
 
           <Button
@@ -770,15 +813,15 @@ export function HostHealthUpgradeConsole({
             disabled={!canCallHostAdmin || creatingBackup}
             onClick={() => void handleCreateBackupSubmit()}
           >
-            {creatingBackup ? 'Creating Snapshot…' : 'Create Verified Backup'}
+            {creatingBackup ? t('hosting.creatingSnapshot') : t('hosting.createVerifiedBackup')}
           </Button>
         </div>
 
         {backups.length === 0 ? (
           <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
             {canCallHostAdmin
-              ? 'No backup snapshots found yet. Create your first verified snapshot above.'
-              : 'Authenticate with HOST_ADMIN_TOKEN or local IPC above to view and manage host backups.'}
+              ? t('hosting.noBackupSnapshotsFoundYetCreate')
+              : t('hosting.authenticateWithHostAdminTokenOr')}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -791,12 +834,12 @@ export function HostHealthUpgradeConsole({
                   className="border-b"
                   style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text-muted)' }}
                 >
-                  <th className="py-2 pr-3 font-medium">Snapshot ID</th>
-                  <th className="py-2 pr-3 font-medium">Kind</th>
-                  <th className="py-2 pr-3 font-medium">Label</th>
-                  <th className="py-2 pr-3 font-medium">Integrity</th>
-                  <th className="py-2 pr-3 font-medium">Size</th>
-                  <th className="py-2 text-right font-medium">Action</th>
+                  <th className="py-2 pr-3 font-medium">{t('hosting.snapshotId')}</th>
+                  <th className="py-2 pr-3 font-medium">{t('hosting.kind')}</th>
+                  <th className="py-2 pr-3 font-medium">{t('hosting.label')}</th>
+                  <th className="py-2 pr-3 font-medium">{t('hosting.integrity')}</th>
+                  <th className="py-2 pr-3 font-medium">{t('hosting.size')}</th>
+                  <th className="py-2 text-right font-medium">{t('search.action')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -820,13 +863,13 @@ export function HostHealthUpgradeConsole({
                         ) : (
                           <>
                             <AlertTriangle size={12} aria-hidden="true" />
-                            Tampered
+                            {t('hosting.tampered')}
                           </>
                         )}
                       </span>
                     </td>
                     <td className="py-2 pr-3 font-mono text-[11px]">
-                      {formatBytes(snap.size_bytes)}
+                      {tSource(formatBytes(snap.size_bytes))}
                     </td>
                     <td className="py-2 text-right">
                       <Button
@@ -838,7 +881,7 @@ export function HostHealthUpgradeConsole({
                           void handleRollbackClick(snap.id, 'Manual snapshot restore from console')
                         }
                       >
-                        Restore
+                        {t('nav.restore')}
                       </Button>
                     </td>
                   </tr>

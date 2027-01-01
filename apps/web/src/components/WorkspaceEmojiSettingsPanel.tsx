@@ -8,6 +8,7 @@ import {
   normalizeEmojiShortcode,
   useCustomEmojis,
 } from '../lib/custom-emoji';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { useResolvedMediaUrl } from '../lib/local-blob-store';
 
 function CustomEmojiThumb({ url, alt }: { url: string; alt: string }) {
@@ -34,6 +35,7 @@ export function WorkspaceEmojiSettingsPanel({
   workspaceId,
   currentUserName = 'Local User',
 }: WorkspaceEmojiSettingsPanelProps) {
+  const { t } = useI18n();
   const emojis = useCustomEmojis(workspaceId);
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
@@ -69,11 +71,11 @@ export function WorkspaceEmojiSettingsPanel({
       return;
     }
     if (!file.type.startsWith('image/')) {
-      setError('Please select a PNG, WebP, GIF, or SVG image.');
+      setError(t('emoji.pleaseSelectAPngWebPGif'));
       return;
     }
     if (file.size > 512 * 1024) {
-      setError('Custom emoji images must be 512 KB or smaller.');
+      setError(t('emoji.customEmojiImagesMustBe512'));
       return;
     }
     setSelectedFile(file);
@@ -92,7 +94,7 @@ export function WorkspaceEmojiSettingsPanel({
 
   const handleSave = async () => {
     if (!selectedFile) {
-      setError('Choose an image file first.');
+      setError(t('emoji.chooseAnImageFileFirst'));
       return;
     }
     setSaving(true);
@@ -106,7 +108,7 @@ export function WorkspaceEmojiSettingsPanel({
       });
       resetForm();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save custom emoji.');
+      setError(err instanceof Error ? err.message : t('emoji.couldNotSaveCustomEmoji'));
     } finally {
       setSaving(false);
     }
@@ -120,8 +122,9 @@ export function WorkspaceEmojiSettingsPanel({
     <div data-testid="settings-emoji-panel" className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-          Upload custom emoji to use as page icons, callouts, and inline{' '}
-          <code className="font-mono text-[11px]">:shortcode:</code> picks across your workspace.
+          {t('emoji.uploadCustomEmojiToUseAs')}{' '}
+          <code className="font-mono text-[11px]">:shortcode:</code>{' '}
+          {t('emoji.picksAcrossYourWorkspace')}
         </p>
         <Button
           size="md"
@@ -133,7 +136,7 @@ export function WorkspaceEmojiSettingsPanel({
           }}
         >
           <SmilePlus size={14} />
-          <span>Add emoji</span>
+          <span>{t('emoji.addEmoji')}</span>
         </Button>
       </div>
 
@@ -160,7 +163,7 @@ export function WorkspaceEmojiSettingsPanel({
               {previewUrl && previewUrl.startsWith('blob:') ? (
                 <img
                   src={previewUrl}
-                  alt="Preview"
+                  alt={t('history.preview')}
                   className="h-10 w-10 rounded-[4px] object-contain"
                 />
               ) : (
@@ -182,7 +185,7 @@ export function WorkspaceEmojiSettingsPanel({
                 className="block text-xs font-medium"
                 style={{ color: 'var(--yesson-text)' }}
               >
-                Emoji name
+                {t('emoji.emojiName')}
               </label>
               <Input
                 id="custom-emoji-shortcode"
@@ -193,11 +196,11 @@ export function WorkspaceEmojiSettingsPanel({
                 placeholder="party_parrot"
               />
               <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Type{' '}
+                {t('search.type')}{' '}
                 <code className="font-mono">
                   :{normalizeEmojiShortcode(shortcodeDraft) || 'name'}:
                 </code>{' '}
-                in any page. PNG, WebP, GIF, or SVG up to 512 KB.
+                {t('emoji.inAnyPagePngWebPGif')}
               </div>
             </div>
           </div>
@@ -210,11 +213,11 @@ export function WorkspaceEmojiSettingsPanel({
 
           <div className="flex items-center justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={resetForm}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button size="sm" variant="secondary" onClick={() => fileInputRef.current?.click()}>
               <Upload size={13} />
-              <span>{selectedFile ? 'Change image' : 'Upload image'}</span>
+              <span>{selectedFile ? t('emoji.changeImage') : t('emoji.uploadImage')}</span>
             </Button>
             <Button
               size="sm"
@@ -225,7 +228,7 @@ export function WorkspaceEmojiSettingsPanel({
               }
               onClick={() => void handleSave()}
             >
-              {saving ? 'Saving…' : 'Save emoji'}
+              {saving ? t('automations.saving') : t('emoji.saveEmoji')}
             </Button>
           </div>
         </div>
@@ -242,11 +245,11 @@ export function WorkspaceEmojiSettingsPanel({
           <Search size={13} className="shrink-0 opacity-60" aria-hidden="true" />
           <input
             type="text"
-            aria-label="Search custom emoji"
+            aria-label={t('emoji.searchCustomEmoji')}
             data-testid="emoji-search-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter custom emoji"
+            placeholder={t('emoji.filterCustomEmoji')}
             className="w-full min-w-0 bg-transparent text-xs outline-none placeholder:opacity-50"
           />
         </div>
@@ -256,20 +259,20 @@ export function WorkspaceEmojiSettingsPanel({
         <EmptyState
           data-testid="emoji-empty-state"
           icon={<SmilePlus size={24} />}
-          title="No custom emoji yet"
-          description="Upload images to build a custom emoji set for page icons, callouts, and inline :shortcode: menus."
+          title={t('emoji.noCustomEmojiYet')}
+          description={t('emoji.uploadImagesToBuildACustom')}
           action={
             !adding ? (
               <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
                 <Upload size={13} />
-                <span>Upload your first emoji</span>
+                <span>{t('emoji.uploadYourFirstEmoji')}</span>
               </Button>
             ) : undefined
           }
         />
       ) : filtered.length === 0 ? (
         <div className="py-8 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-          No custom emoji match “{query}”.
+          {t('emoji.noCustomEmojiMatchQuery', { query })}
         </div>
       ) : (
         <div
@@ -290,16 +293,16 @@ export function WorkspaceEmojiSettingsPanel({
                     :{item.shortcode}:
                   </div>
                   <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    Added by {item.createdBy}
+                    {t('emoji.addedByCreatedBy', { createdBy: item.createdBy })}
                   </div>
                 </div>
               </div>
-              <Tooltip content={`Delete :${item.shortcode}:`} asChild>
+              <Tooltip content={t('emoji.deleteShortcode', { shortcode: item.shortcode })} asChild>
                 <IconButton
                   variant="destructive"
                   size="md"
                   data-testid={`custom-emoji-delete-${item.shortcode}`}
-                  aria-label={`Delete custom emoji ${item.shortcode}`}
+                  aria-label={t('emoji.deleteCustomEmojiShortcode', { shortcode: item.shortcode })}
                   onClick={() => handleDelete(item)}
                 >
                   <Trash2 size={14} />

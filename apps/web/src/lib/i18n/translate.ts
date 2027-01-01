@@ -1,6 +1,12 @@
 import { lookupMessage } from './locales';
 import { enUS } from './locales/en-US';
-import type { MessageKey, MessageParams, SupportedLocale } from './types';
+import {
+  DEFAULT_LOCALE,
+  type MessageKey,
+  type MessageParams,
+  type SupportedLocale,
+  type Translate,
+} from './types';
 
 const pluralRulesCache = new Map<string, Intl.PluralRules>();
 const numberFormatCache = new Map<string, Intl.NumberFormat>();
@@ -102,6 +108,9 @@ export function translate(
   const { message, messageLocale } = lookupMessage(locale, key);
   return formatMessage(message, messageLocale, params);
 }
+
+/** Default-locale translator for builders that can run outside React. */
+export const translateDefault: Translate = (key, params) => translate(DEFAULT_LOCALE, key, params);
 
 let keyBySource: Map<string, MessageKey> | null = null;
 

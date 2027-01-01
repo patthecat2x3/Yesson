@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useMemo, useState } from 'react';
 import { PROPERTY_TYPE_LABELS } from './types';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../lib/i18n/types';
 
 export interface AddPropertyPopoverProps {
   open: boolean;
@@ -33,11 +35,11 @@ export interface AddPropertyPopoverProps {
 }
 
 const PROPERTY_GROUPS: Array<{
-  label: string;
+  label: MessageKey;
   items: Array<{ type: PropertyType; icon: ReactNode }>;
 }> = [
   {
-    label: 'Basic',
+    label: 'databases.basic',
     items: [
       { type: 'text', icon: <AlignLeft className="h-3.5 w-3.5" /> },
       { type: 'number', icon: <Hash className="h-3.5 w-3.5" /> },
@@ -55,7 +57,7 @@ const PROPERTY_GROUPS: Array<{
     ],
   },
   {
-    label: 'Advanced',
+    label: 'databases.advanced',
     items: [
       { type: 'formula', icon: <Sigma className="h-3.5 w-3.5" /> },
       { type: 'relation', icon: <ArrowUpRight className="h-3.5 w-3.5" /> },
@@ -77,6 +79,7 @@ export function AddPropertyPopover({
   onSelectType,
   'data-testid': testId = 'add-property-popover',
 }: AddPropertyPopoverProps) {
+  const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [customName, setCustomName] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
@@ -89,10 +92,11 @@ export function AddPropertyPopover({
       items: grp.items.filter(
         (it) =>
           PROPERTY_TYPE_LABELS[it.type].toLowerCase().includes(q) ||
+          t(`databases.propertyType.${it.type}`).toLowerCase().includes(q) ||
           it.type.toLowerCase().includes(q),
       ),
     })).filter((g) => g.items.length > 0);
-  }, [search]);
+  }, [search, t]);
 
   const flatItems = useMemo(() => filteredGroups.flatMap((g) => g.items), [filteredGroups]);
 
@@ -137,7 +141,7 @@ export function AddPropertyPopover({
       side="bottom"
       align="start"
       data-testid={testId}
-      ariaLabel="Add property"
+      ariaLabel={t('automations.addProperty')}
       className="w-[260px] p-1.5 overflow-y-auto"
     >
       <div
@@ -150,7 +154,7 @@ export function AddPropertyPopover({
           data-testid="add-property-name-input"
           value={customName}
           onChange={(e) => setCustomName(e.target.value)}
-          placeholder="Property name (optional)"
+          placeholder={t('databases.propertyNameOptional')}
           className="yesson-input-shell h-7 w-full rounded-[6px] border px-2 text-xs outline-none"
           style={{
             backgroundColor: 'var(--yesson-bg)',
@@ -173,7 +177,7 @@ export function AddPropertyPopover({
             data-testid="add-property-type-search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search property type…"
+            placeholder={t('databases.searchPropertyType')}
             className="h-7 w-full bg-transparent pl-7 pr-2 text-xs outline-none"
             style={{
               color: 'var(--yesson-text)',
@@ -191,7 +195,7 @@ export function AddPropertyPopover({
                 className="px-2 py-0.5 text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                {grp.label}
+                {t(grp.label)}
               </div>
               <div className="space-y-0.5">
                 {grp.items.map((item) => {
@@ -211,7 +215,7 @@ export function AddPropertyPopover({
                       }}
                     >
                       <span style={{ color: 'var(--yesson-text-muted)' }}>{item.icon}</span>
-                      <span className="truncate">{PROPERTY_TYPE_LABELS[item.type]}</span>
+                      <span className="truncate">{t(`databases.propertyType.${item.type}`)}</span>
                     </button>
                   );
                 })}
@@ -224,7 +228,7 @@ export function AddPropertyPopover({
             className="px-2 py-4 text-center text-xs"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            No matching property types
+            {t('databases.noMatchingPropertyTypes')}
           </div>
         )}
       </div>

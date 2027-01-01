@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useCustomEmojis } from '../lib/custom-emoji';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 import { useResolvedMediaUrl } from '../lib/local-blob-store';
 import type { PageCover, PageIcon } from '../types/page';
 import { LUCIDE_ICON_CATALOG, PageIconDisplay } from './PageIconDisplay';
@@ -24,13 +26,14 @@ function CustomWorkspaceEmojiButton({
   shortcode: string;
   onPick: () => void;
 }) {
+  const { t } = useI18n();
   const resolved = useResolvedMediaUrl(url);
   return (
     <Tooltip content={`:${shortcode}:`} asChild>
       <button
         type="button"
         data-testid={`icon-custom-emoji-${shortcode}`}
-        aria-label={`Select custom emoji ${shortcode}`}
+        aria-label={t('page.selectCustomEmojiShortcode', { shortcode })}
         className="flex h-8 w-8 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
         onClick={onPick}
       >
@@ -131,12 +134,12 @@ const OPEN_EMOJI_CATALOG: readonly EmojiEntry[] = [
 ];
 
 const SKIN_TONES = [
-  { id: 'default', label: 'Default', modifier: '', preview: '✋' },
-  { id: 'light', label: 'Light', modifier: '\u{1F3FB}', preview: '✋🏻' },
-  { id: 'med-light', label: 'Medium-Light', modifier: '\u{1F3FC}', preview: '✋🏼' },
-  { id: 'medium', label: 'Medium', modifier: '\u{1F3FD}', preview: '✋🏽' },
-  { id: 'med-dark', label: 'Medium-Dark', modifier: '\u{1F3FE}', preview: '✋🏾' },
-  { id: 'dark', label: 'Dark', modifier: '\u{1F3FF}', preview: '✋🏿' },
+  { id: 'default', label: 'common.default', modifier: '', preview: '✋' },
+  { id: 'light', label: 'common.light', modifier: '\u{1F3FB}', preview: '✋🏻' },
+  { id: 'med-light', label: 'page.mediumLight', modifier: '\u{1F3FC}', preview: '✋🏼' },
+  { id: 'medium', label: 'security.level.medium', modifier: '\u{1F3FD}', preview: '✋🏽' },
+  { id: 'med-dark', label: 'page.mediumDark', modifier: '\u{1F3FE}', preview: '✋🏾' },
+  { id: 'dark', label: 'common.dark', modifier: '\u{1F3FF}', preview: '✋🏿' },
 ] as const;
 
 function applySkinTone(entry: EmojiEntry, modifier: string): string {
@@ -150,22 +153,22 @@ function applySkinTone(entry: EmojiEntry, modifier: string): string {
 }
 
 const LUCIDE_ICON_COLORS = [
-  { name: 'Default', hex: undefined },
-  { name: 'Gray', hex: '#787774' },
-  { name: 'Brown', hex: '#9f6b53' },
-  { name: 'Orange', hex: '#d9730d' },
-  { name: 'Yellow', hex: '#cb912f' },
-  { name: 'Green', hex: '#448361' },
-  { name: 'Blue', hex: '#337ea9' },
-  { name: 'Purple', hex: '#9065b0' },
-  { name: 'Pink', hex: '#c14c8a' },
-  { name: 'Red', hex: '#d44c47' },
+  { name: 'common.default', hex: undefined },
+  { name: 'page.gray', hex: '#787774' },
+  { name: 'page.brown', hex: '#9f6b53' },
+  { name: 'page.orange', hex: '#d9730d' },
+  { name: 'page.yellow', hex: '#cb912f' },
+  { name: 'page.green', hex: '#448361' },
+  { name: 'page.blue', hex: '#337ea9' },
+  { name: 'page.purple', hex: '#9065b0' },
+  { name: 'page.pink', hex: '#c14c8a' },
+  { name: 'page.red', hex: '#d44c47' },
 ] as const;
 
 export interface CuratedCoverItem {
   id: string;
-  label: string;
-  category: 'Color & Gradient' | 'Patterns' | 'Open Art';
+  label: MessageKey;
+  category: 'page.colorAndGradient' | 'page.patterns' | 'page.openArt';
   type: 'color' | 'gradient' | 'gallery';
   value: string;
 }
@@ -174,104 +177,104 @@ export interface CuratedCoverItem {
 export const CURATED_COVER_GALLERY: readonly CuratedCoverItem[] = [
   {
     id: 'solid-sand',
-    label: 'Warm Sand',
-    category: 'Color & Gradient',
+    label: 'page.warmSand',
+    category: 'page.colorAndGradient',
     type: 'color',
     value: '#e8dfd5',
   },
   {
     id: 'solid-slate',
-    label: 'Slate Blue',
-    category: 'Color & Gradient',
+    label: 'page.slateBlue',
+    category: 'page.colorAndGradient',
     type: 'color',
     value: '#3b5998',
   },
   {
     id: 'solid-forest',
-    label: 'Forest',
-    category: 'Color & Gradient',
+    label: 'page.forest',
+    category: 'page.colorAndGradient',
     type: 'color',
     value: '#2d6a4f',
   },
   {
     id: 'solid-terracotta',
-    label: 'Terracotta',
-    category: 'Color & Gradient',
+    label: 'page.terracotta',
+    category: 'page.colorAndGradient',
     type: 'color',
     value: '#c85a32',
   },
   {
     id: 'grad-sunrise',
-    label: 'Sunrise',
-    category: 'Color & Gradient',
+    label: 'page.sunrise',
+    category: 'page.colorAndGradient',
     type: 'gradient',
     value: 'linear-gradient(135deg, #f6d365 0%, #fda085 100%)',
   },
   {
     id: 'grad-ocean',
-    label: 'Ocean',
-    category: 'Color & Gradient',
+    label: 'page.ocean',
+    category: 'page.colorAndGradient',
     type: 'gradient',
     value: 'linear-gradient(135deg, #2193b0 0%, #6dd5ed 100%)',
   },
   {
     id: 'grad-aurora',
-    label: 'Aurora',
-    category: 'Color & Gradient',
+    label: 'page.aurora',
+    category: 'page.colorAndGradient',
     type: 'gradient',
     value: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
   },
   {
     id: 'grad-emerald',
-    label: 'Emerald',
-    category: 'Color & Gradient',
+    label: 'page.emerald',
+    category: 'page.colorAndGradient',
     type: 'gradient',
     value: 'linear-gradient(135deg, #11998e 0%, #38ef7d 100%)',
   },
   {
     id: 'art-grid',
-    label: 'Blueprint Grid',
-    category: 'Patterns',
+    label: 'page.blueprintGrid',
+    category: 'page.patterns',
     type: 'gallery',
     value:
       "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400'%3E%3Crect width='1200' height='400' fill='%231e293b'/%3E%3Cpath d='M0 80 H1200 M0 160 H1200 M0 240 H1200 M0 320 H1200 M150 0 V400 M300 0 V400 M450 0 V400 M600 0 V400 M750 0 V400 M900 0 V400 M1050 0 V400' stroke='%2338bdf8' stroke-opacity='0.22' stroke-width='1'/%3E%3Ccircle cx='600' cy='200' r='110' fill='none' stroke='%2338bdf8' stroke-opacity='0.45' stroke-width='2'/%3E%3C/svg%3E",
   },
   {
     id: 'pattern-dots',
-    label: 'Nordic Dots',
-    category: 'Patterns',
+    label: 'page.nordicDots',
+    category: 'page.patterns',
     type: 'gallery',
     value:
       "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400'%3E%3Cdefs%3E%3Cpattern id='d' width='32' height='32' patternUnits='userSpaceOnUse'%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%2394a3b8' fill-opacity='0.45'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='1200' height='400' fill='%23f1f5f9'/%3E%3Crect width='1200' height='400' fill='url(%23d)'/%3E%3C/svg%3E",
   },
   {
     id: 'pattern-topo',
-    label: 'Topographic Lines',
-    category: 'Patterns',
+    label: 'page.topographicLines',
+    category: 'page.patterns',
     type: 'gallery',
     value:
       "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400'%3E%3Crect width='1200' height='400' fill='%23252422'/%3E%3Cpath d='M-50 320 C200 220 400 380 650 260 C900 140 1050 280 1250 210' fill='none' stroke='%23eb5e28' stroke-opacity='0.35' stroke-width='2'/%3E%3Cpath d='M-50 240 C220 140 420 300 680 190 C920 80 1060 220 1250 150' fill='none' stroke='%23ccc5b9' stroke-opacity='0.25' stroke-width='1.5'/%3E%3Cpath d='M-50 160 C240 60 440 220 700 120 C940 20 1080 150 1250 90' fill='none' stroke='%23ccc5b9' stroke-opacity='0.18' stroke-width='1.5'/%3E%3C/svg%3E",
   },
   {
     id: 'art-dunes',
-    label: 'Open Dunes',
-    category: 'Open Art',
+    label: 'page.openDunes',
+    category: 'page.openArt',
     type: 'gallery',
     value:
       "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f4a261'/%3E%3Cstop offset='1' stop-color='%232a9d8f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='400' fill='url(%23g)'/%3E%3Cpath d='M0 260 Q300 180 600 250 T1200 230 L1200 400 L0 400 Z' fill='%23264653' fill-opacity='0.45'/%3E%3Cpath d='M0 320 Q400 260 800 310 T1200 290 L1200 400 L0 400 Z' fill='%231d3557' fill-opacity='0.55'/%3E%3C/svg%3E",
   },
   {
     id: 'art-peaks',
-    label: 'Alpine Dusk',
-    category: 'Open Art',
+    label: 'page.alpineDusk',
+    category: 'page.openArt',
     type: 'gallery',
     value:
       "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400'%3E%3Cdefs%3E%3ClinearGradient id='sky' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%231e1b4b'/%3E%3Cstop offset='1' stop-color='%236366f1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='400' fill='url(%23sky)'/%3E%3Cpolygon points='0,400 260,150 520,400' fill='%23312e81'/%3E%3Cpolygon points='340,400 660,110 980,400' fill='%231e1b4b'/%3E%3Cpolygon points='760,400 1020,170 1260,400' fill='%230f172a'/%3E%3C/svg%3E",
   },
   {
     id: 'art-waves',
-    label: 'Calm Horizon',
-    category: 'Open Art',
+    label: 'page.calmHorizon',
+    category: 'page.openArt',
     type: 'gallery',
     value:
       "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400'%3E%3Cdefs%3E%3ClinearGradient id='w' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%230ea5e9'/%3E%3Cstop offset='1' stop-color='%2314b8a6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='400' fill='url(%23w)'/%3E%3Cpath d='M0 240 C300 310 600 170 900 240 C1050 275 1140 260 1200 240 L1200 400 L0 400 Z' fill='%23ffffff' fill-opacity='0.18'/%3E%3Cpath d='M0 300 C320 240 640 350 960 280 C1080 255 1150 270 1200 290 L1200 400 L0 400 Z' fill='%230f172a' fill-opacity='0.22'/%3E%3C/svg%3E",
@@ -279,9 +282,9 @@ export const CURATED_COVER_GALLERY: readonly CuratedCoverItem[] = [
 ];
 
 const COVER_CATEGORIES: ReadonlyArray<CuratedCoverItem['category']> = [
-  'Color & Gradient',
-  'Patterns',
-  'Open Art',
+  'page.colorAndGradient',
+  'page.patterns',
+  'page.openArt',
 ];
 
 export interface PageChromeProps {
@@ -315,6 +318,7 @@ export function PageChrome({
   verificationSlot,
   children,
 }: PageChromeProps) {
+  const { t } = useI18n();
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [iconTab, setIconTab] = useState<'emoji' | 'lucide' | 'upload'>('emoji');
   const customEmojis = useCustomEmojis();
@@ -441,7 +445,7 @@ export function PageChrome({
           {cover.type === 'url' || cover.type === 'gallery' ? (
             <img
               src={cover.type === 'url' ? resolvedCoverUrl || cover.value : cover.value}
-              alt="Page cover"
+              alt={t('databases.pageCover')}
               draggable={false}
               className="h-full w-full object-cover"
               style={{ objectPosition: `50% ${effectivePosition}%` }}
@@ -462,7 +466,7 @@ export function PageChrome({
               onPointerDown={(e) => e.stopPropagation()}
             >
               <span className="rounded-[6px] bg-black/70 px-2.5 py-1 text-white backdrop-blur-xs">
-                Drag image to reposition ({effectivePosition}%)
+                {t('page.dragImageToRepositionEffectivePosition', { effectivePosition })}
               </span>
               <Button
                 variant="primary"
@@ -474,7 +478,7 @@ export function PageChrome({
                   setRepositioning(false);
                 }}
               >
-                Save position
+                {t('page.savePosition')}
               </Button>
               <button
                 type="button"
@@ -485,7 +489,7 @@ export function PageChrome({
                   setRepositioning(false);
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
             </div>
           ) : (
@@ -504,7 +508,7 @@ export function PageChrome({
                   className="px-2.5 py-1 yesson-hover hover:text-[var(--yesson-text)] cursor-pointer"
                   onClick={(e) => openCoverPicker(e.currentTarget)}
                 >
-                  Change cover
+                  {t('page.changeCover')}
                 </button>
                 <div className="h-3.5 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
                 <button
@@ -514,7 +518,7 @@ export function PageChrome({
                   onClick={handleStartReposition}
                 >
                   <Move size={11.5} />
-                  Reposition
+                  {t('page.reposition')}
                 </button>
                 <div className="h-3.5 w-px" style={{ backgroundColor: 'var(--yesson-border)' }} />
                 <button
@@ -523,7 +527,7 @@ export function PageChrome({
                   className="px-2.5 py-1 yesson-hover hover:text-[#eb5757] cursor-pointer"
                   onClick={() => onChangeCover(null)}
                 >
-                  Remove
+                  {t('common.remove')}
                 </button>
               </div>
             )
@@ -540,11 +544,14 @@ export function PageChrome({
         {/* 78x78 Icon overlapping cover bottom-left by -42px */}
         {icon && (
           <div className={cover ? '-mt-[42px] relative z-10 mb-2 w-fit' : 'mb-2 w-fit'}>
-            <Tooltip content={isLocked ? 'Page is locked' : 'Change icon'} side="bottom">
+            <Tooltip
+              content={isLocked ? t('page.pageIsLocked') : t('page.changeIcon')}
+              side="bottom"
+            >
               <button
                 type="button"
                 data-testid="page-icon-trigger"
-                aria-label={isLocked ? 'Page is locked' : 'Change icon'}
+                aria-label={isLocked ? t('page.pageIsLocked') : t('page.changeIcon')}
                 disabled={isLocked}
                 onClick={(e) => openIconPicker(e.currentTarget)}
                 className="flex h-[78px] w-[78px] items-center justify-center rounded-[10px] yesson-hover cursor-pointer disabled:cursor-default transition-colors"
@@ -570,7 +577,7 @@ export function PageChrome({
                 onClick={(e) => openIconPicker(e.currentTarget)}
               >
                 <Smile size={13.5} />
-                <span>Add icon</span>
+                <span>{t('page.addIcon')}</span>
               </button>
             )}
             {!cover && (
@@ -581,7 +588,7 @@ export function PageChrome({
                 onClick={(e) => openCoverPicker(e.currentTarget)}
               >
                 <ImageIcon size={13.5} />
-                <span>Add cover</span>
+                <span>{t('page.addCover')}</span>
               </button>
             )}
             {canComment && onRequestAddComment && (
@@ -592,7 +599,7 @@ export function PageChrome({
                 onClick={onRequestAddComment}
               >
                 <MessageSquare size={13.5} />
-                <span>Add comment</span>
+                <span>{t('page.addComment')}</span>
               </button>
             )}
           </div>
@@ -615,7 +622,7 @@ export function PageChrome({
           align="start"
           sideOffset={6}
           data-testid="icon-picker-popover"
-          ariaLabel="Icon picker"
+          ariaLabel={t('page.iconPicker')}
           className="w-[min(368px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-3 space-y-2.5"
         >
           {/* Tabs + Random + Remove */}
@@ -638,13 +645,13 @@ export function PageChrome({
                     }}
                     onClick={() => setIconTab(tab)}
                   >
-                    {tab === 'lucide' ? 'Icons' : tab}
+                    {tab === 'lucide' ? t('page.icons') : tab}
                   </button>
                 );
               })}
             </div>
             <div className="flex items-center gap-1">
-              <Tooltip content="Random icon" side="bottom">
+              <Tooltip content={t('page.randomIcon')} side="bottom">
                 <button
                   type="button"
                   data-testid="icon-random-btn"
@@ -653,7 +660,7 @@ export function PageChrome({
                   onClick={handleRandomIcon}
                 >
                   <Shuffle size={12} />
-                  <span>Random</span>
+                  <span>{t('page.random')}</span>
                 </button>
               </Tooltip>
               {icon && (
@@ -667,7 +674,7 @@ export function PageChrome({
                   }}
                 >
                   <Trash2 size={12} />
-                  <span>Remove</span>
+                  <span>{t('common.remove')}</span>
                 </button>
               )}
             </div>
@@ -684,18 +691,18 @@ export function PageChrome({
                     data-testid="icon-emoji-search"
                     value={emojiQuery}
                     onChange={(e) => setEmojiQuery(e.target.value)}
-                    placeholder="Filter emojis…"
+                    placeholder={t('page.filterEmojis')}
                     className="w-full rounded-[6px] border bg-transparent py-1.5 pl-7 pr-2 text-xs outline-none focus:border-[#2383e2]"
                     style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
                   />
                 </div>
-                <div className="flex items-center gap-0.5" title="Skin tone">
+                <div className="flex items-center gap-0.5" title={t('page.skinTone')}>
                   {SKIN_TONES.map((tone) => (
-                    <Tooltip key={tone.id} content={tone.label} side="bottom">
+                    <Tooltip key={tone.id} content={t(tone.label)} side="bottom">
                       <button
                         type="button"
                         data-testid={`icon-skin-tone-${tone.id}`}
-                        aria-label={tone.label}
+                        aria-label={t(tone.label)}
                         className={`flex h-6 w-6 items-center justify-center rounded text-xs yesson-hover cursor-pointer ${
                           skinTone === tone.modifier ? 'ring-1 ring-[#2383e2] bg-[#2383e2]/15' : ''
                         }`}
@@ -721,7 +728,7 @@ export function PageChrome({
                         className="text-[11px] font-medium"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        Custom
+                        {t('common.custom')}
                       </div>
                       <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
                         {matched.map((item) => (
@@ -746,7 +753,7 @@ export function PageChrome({
                     className="text-[11px] font-medium"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    Callout
+                    {t('common.callout')}
                   </div>
                   <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5">
                     {CALLOUT_EMOJI_ROW.map((entry) => (
@@ -771,7 +778,7 @@ export function PageChrome({
                   className="text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  {emojiQuery.trim() ? 'Results' : 'All emojis'}
+                  {emojiQuery.trim() ? t('page.results') : t('page.allEmojis')}
                 </div>
                 <div className="grid grid-cols-8 sm:grid-cols-10 gap-0.5 max-h-44 overflow-y-auto">
                   {filteredEmojis.map((entry) => {
@@ -806,17 +813,17 @@ export function PageChrome({
                   data-testid="icon-lucide-filter-input"
                   value={iconQuery}
                   onChange={(e) => setIconQuery(e.target.value)}
-                  placeholder="Filter icons…"
+                  placeholder={t('page.filterIcons')}
                   className="w-full rounded-[6px] border bg-transparent py-1.5 pl-7 pr-2 text-xs outline-none focus:border-[#2383e2]"
                   style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
                 />
               </div>
               <div className="flex items-center gap-1.5">
                 {LUCIDE_ICON_COLORS.map((c) => (
-                  <Tooltip key={c.name} content={c.name} side="bottom">
+                  <Tooltip key={c.name} content={t(c.name)} side="bottom">
                     <button
                       type="button"
-                      aria-label={c.name}
+                      aria-label={t(c.name)}
                       className={`h-4 w-4 rounded-full border cursor-pointer transition-transform hover:scale-110 ${
                         lucideColor === c.hex ? 'ring-2 ring-[#2383e2] ring-offset-1' : ''
                       }`}
@@ -878,7 +885,7 @@ export function PageChrome({
                 onClick={() => iconFileRef.current?.click()}
               >
                 <Upload size={13} />
-                Upload an image
+                {t('page.uploadAnImage')}
               </Button>
               <div className="flex gap-1.5">
                 <input
@@ -886,7 +893,7 @@ export function PageChrome({
                   data-testid="icon-url-input"
                   value={iconUrlInput}
                   onChange={(e) => setIconUrlInput(e.target.value)}
-                  placeholder="Paste link to an image…"
+                  placeholder={t('page.pasteLinkToAnImage')}
                   className="flex-1 rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
                   style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
                 />
@@ -902,7 +909,7 @@ export function PageChrome({
                     }
                   }}
                 >
-                  Submit
+                  {t('page.submit')}
                 </Button>
               </div>
             </div>
@@ -920,7 +927,7 @@ export function PageChrome({
           align="end"
           sideOffset={6}
           data-testid="cover-picker-popover"
-          ariaLabel="Cover picker"
+          ariaLabel={t('page.coverPicker')}
           className="w-[min(460px,calc(100vw-16px))] max-w-[calc(100vw-16px)] p-3 space-y-2.5"
         >
           <div
@@ -942,7 +949,7 @@ export function PageChrome({
                     }}
                     onClick={() => setCoverTab(tab)}
                   >
-                    {tab === 'url' ? 'Link' : tab}
+                    {tab === 'url' ? t('common.link') : tab}
                   </button>
                 );
               })}
@@ -958,7 +965,7 @@ export function PageChrome({
                 }}
               >
                 <Trash2 size={12} />
-                <span>Remove</span>
+                <span>{t('common.remove')}</span>
               </button>
             )}
           </div>
@@ -979,14 +986,14 @@ export function PageChrome({
                       {items.map((item) => (
                         <Tooltip
                           key={item.id}
-                          content={item.label}
+                          content={t(item.label)}
                           side="bottom"
                           className="w-full"
                         >
                           <button
                             type="button"
                             data-testid={`cover-gallery-${item.id}`}
-                            aria-label={item.label}
+                            aria-label={t(item.label)}
                             className="group w-full overflow-hidden rounded-[6px] border text-left transition-[box-shadow,border-color,transform] hover:ring-2 hover:ring-[#2383e2] cursor-pointer"
                             style={{ borderColor: 'var(--yesson-border)' }}
                             onClick={() => {
@@ -997,7 +1004,7 @@ export function PageChrome({
                             {item.type === 'gallery' ? (
                               <img
                                 src={item.value}
-                                alt={item.label}
+                                alt={t(item.label)}
                                 className="h-14 w-full object-cover"
                               />
                             ) : (
@@ -1030,7 +1037,7 @@ export function PageChrome({
                 onClick={() => coverFileRef.current?.click()}
               >
                 <Upload size={14} />
-                Upload cover image
+                {t('page.uploadCoverImage')}
               </Button>
             </div>
           )}
@@ -1042,7 +1049,7 @@ export function PageChrome({
                 data-testid="cover-url-input"
                 value={coverUrlInput}
                 onChange={(e) => setCoverUrlInput(e.target.value)}
-                placeholder="Paste an image link…"
+                placeholder={t('page.pasteAnImageLink')}
                 className="flex-1 rounded-[6px] border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-[#2383e2]"
                 style={{ borderColor: 'var(--yesson-border-strong, var(--yesson-border))' }}
               />
@@ -1058,7 +1065,7 @@ export function PageChrome({
                   }
                 }}
               >
-                Submit
+                {t('page.submit')}
               </Button>
             </div>
           )}

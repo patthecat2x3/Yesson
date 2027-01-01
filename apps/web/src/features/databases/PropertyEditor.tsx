@@ -47,6 +47,7 @@ function DatabaseFileChip({
 }: {
   file: { id?: string; name?: string; url?: string; mimeType?: string };
 }) {
+  const { t } = useI18n();
   const resolvedUrl = useResolvedMediaUrl(file.url);
   const src = resolvedUrl || file.url;
   const isImg = isImageFile(file.name, file.url, file.mimeType);
@@ -56,11 +57,15 @@ function DatabaseFileChip({
       style={{ backgroundColor: 'var(--yesson-bg-subtle)', color: 'var(--yesson-text)' }}
     >
       {isImg && src ? (
-        <img src={src} alt={file.name ?? 'Attachment'} className="h-4 w-4 rounded object-cover" />
+        <img
+          src={src}
+          alt={file.name ?? t('databases.attachment')}
+          className="h-4 w-4 rounded object-cover"
+        />
       ) : (
         <FileText className="h-3 w-3 shrink-0 opacity-70" />
       )}
-      <span className="max-w-[110px] truncate">{file.name ?? file.url ?? 'File'}</span>
+      <span className="max-w-[110px] truncate">{file.name ?? file.url ?? t('databases.file')}</span>
     </span>
   );
 }
@@ -72,6 +77,7 @@ function DatabaseFilePopoverRow({
   file: { id?: string; name?: string; url?: string; mimeType?: string };
   onRemove: () => void;
 }) {
+  const { t } = useI18n();
   const resolvedUrl = useResolvedMediaUrl(file.url);
   const src = resolvedUrl || file.url;
   const isImg = isImageFile(file.name, file.url, file.mimeType);
@@ -88,18 +94,18 @@ function DatabaseFilePopoverRow({
         {isImg && src ? (
           <img
             src={src}
-            alt={file.name ?? 'Preview'}
+            alt={file.name ?? t('history.preview')}
             className="h-7 w-7 shrink-0 rounded object-cover border"
             style={{ borderColor: 'var(--yesson-border)' }}
           />
         ) : (
           <FileText className="h-4 w-4 shrink-0 opacity-70" />
         )}
-        <span className="truncate">{file.name ?? file.url ?? 'Attachment'}</span>
+        <span className="truncate">{file.name ?? file.url ?? t('databases.attachment')}</span>
       </a>
       <button
         type="button"
-        aria-label={`Remove ${file.name ?? 'file'}`}
+        aria-label={t('common.removeName', { name: file.name ?? 'file' })}
         onClick={onRemove}
         className="rounded p-1 yesson-hover cursor-pointer"
         style={{ color: 'var(--yesson-text-muted)' }}
@@ -222,7 +228,7 @@ const MAP_PIN_ICON = (
 const ZAP_ICON = <Zap className="h-3 w-3" style={{ color: 'var(--yesson-status-warn-fg)' }} />;
 
 export function PropertyEditor(props: PropertyEditorProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const [engaged, setEngaged] = useState<{ rowId: string; mode: 'edit' | 'popover' } | null>(null);
   const {
     evalRow,
@@ -262,7 +268,7 @@ export function PropertyEditor(props: PropertyEditorProps) {
             color: evalRow.row.title ? 'var(--yesson-text)' : 'var(--yesson-text-faint)',
           }}
         >
-          {evalRow.row.title || 'Untitled'}
+          {evalRow.row.title || t('common.untitled')}
         </div>
         {onOpenRow && (
           <button
@@ -562,7 +568,7 @@ function PropertyEditorInteractive({
   onEditFormula,
   initialMode,
 }: PropertyEditorProps & { initialMode: null | 'edit' | 'popover' }) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const initialValue = getEffectivePropertyValue(evalRow, property);
   const [editing, setEditing] = useState(initialMode === 'edit' && !readOnly);
   const [draft, setDraft] = useState(() => {
@@ -693,7 +699,7 @@ function PropertyEditorInteractive({
               color: evalRow.row.title ? 'var(--yesson-text)' : 'var(--yesson-text-faint)',
             }}
           >
-            {evalRow.row.title || 'Untitled'}
+            {evalRow.row.title || t('common.untitled')}
           </div>
         )}
         {onOpenRow && !editing && (
@@ -919,7 +925,7 @@ function PropertyEditorInteractive({
             side="bottom"
             align="start"
             data-testid={`select-popover-${slug}`}
-            ariaLabel={`Select ${property.name}`}
+            ariaLabel={t('databases.selectName', { name: property.name })}
             className="w-[232px] p-1.5 overflow-y-auto"
           >
             <div
@@ -931,7 +937,11 @@ function PropertyEditorInteractive({
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={property.type === 'status' ? 'Search status…' : 'Search or create…'}
+                placeholder={
+                  property.type === 'status'
+                    ? t('databases.searchStatus')
+                    : t('databases.searchOrCreate')
+                }
                 className="w-full bg-transparent text-xs focus:outline-none"
                 style={{ color: 'var(--yesson-text)' }}
                 onKeyDown={(e) => {
@@ -989,7 +999,7 @@ function PropertyEditorInteractive({
                           {!collection.isLocked && (
                             <button
                               type="button"
-                              aria-label={`Edit ${opt.name}`}
+                              aria-label={t('databases.editName', { name: opt.name })}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setEditingOptId(editingOptId === opt.id ? null : opt.id);
@@ -1036,7 +1046,7 @@ function PropertyEditorInteractive({
                         {!collection.isLocked && (
                           <button
                             type="button"
-                            aria-label={`Edit ${opt.name}`}
+                            aria-label={t('databases.editName', { name: opt.name })}
                             onClick={(e) => {
                               e.stopPropagation();
                               setEditingOptId(isEditing ? null : opt.id);
@@ -1078,7 +1088,7 @@ function PropertyEditorInteractive({
                             />
                             <button
                               type="button"
-                              aria-label="Delete option"
+                              aria-label={t('databases.deleteOption')}
                               onClick={() => {
                                 store.deleteSelectOption(collection.id, property.id, opt.id);
                                 setEditingOptId(null);
@@ -1094,7 +1104,7 @@ function PropertyEditorInteractive({
                               <button
                                 key={c}
                                 type="button"
-                                aria-label={`Set color ${c}`}
+                                aria-label={t('databases.setColorC', { c })}
                                 onClick={() =>
                                   store.updateSelectOption(collection.id, property.id, opt.id, {
                                     color: c,
@@ -1130,7 +1140,7 @@ function PropertyEditorInteractive({
                       style={{ color: 'var(--yesson-accent)' }}
                     >
                       <Plus className="h-3 w-3" />
-                      Create "{searchQuery.trim()}"
+                      {t('databases.createSearchQuery', { searchQuery: searchQuery.trim() })}
                     </button>
                   )}
 
@@ -1147,7 +1157,7 @@ function PropertyEditorInteractive({
                       color: 'var(--yesson-text-muted)',
                     }}
                   >
-                    Clear selection
+                    {t('databases.clearSelection')}
                   </button>
                 )}
               </div>
@@ -1213,7 +1223,7 @@ function PropertyEditorInteractive({
             side="bottom"
             align="start"
             data-testid={`multi-select-popover-${slug}`}
-            ariaLabel={`Multi-select ${property.name}`}
+            ariaLabel={t('databases.multiSelectName', { name: property.name })}
             className="w-[232px] p-1.5 overflow-y-auto"
           >
             <div
@@ -1225,7 +1235,7 @@ function PropertyEditorInteractive({
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search or create tag…"
+                placeholder={t('databases.searchOrCreateTag')}
                 className="w-full bg-transparent text-xs focus:outline-none"
                 style={{ color: 'var(--yesson-text)' }}
                 onKeyDown={(e) => {
@@ -1293,7 +1303,7 @@ function PropertyEditorInteractive({
                     style={{ color: 'var(--yesson-accent)' }}
                   >
                     <Plus className="h-3 w-3" />
-                    Create "{searchQuery.trim()}"
+                    {t('databases.createSearchQuery', { searchQuery: searchQuery.trim() })}
                   </button>
                 )}
             </div>
@@ -1396,14 +1406,14 @@ function PropertyEditorInteractive({
             side="bottom"
             align="start"
             data-testid={`person-popover-${slug}`}
-            ariaLabel={`Assign ${property.name}`}
+            ariaLabel={t('databases.assignName', { name: property.name })}
             className="w-[216px] p-1.5 overflow-y-auto"
           >
             <input
               autoFocus
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search people…"
+              placeholder={t('databases.searchPeople')}
               className="mb-1.5 h-7 w-full rounded-[6px] border px-2 text-xs focus:outline-none"
               style={{
                 backgroundColor: 'var(--yesson-bg)',
@@ -1455,7 +1465,7 @@ function PropertyEditorInteractive({
             e.stopPropagation();
             onEditFormula?.(property, anchorRef.current);
           }}
-          title="Click to edit Formula 2.0"
+          title={t('databases.clickToEditFormula20')}
           className={`flex min-h-[20px] w-full items-center gap-1 text-left font-mono text-xs hover:underline cursor-pointer ${wrapClass}`}
           style={{ color: 'var(--yesson-color-purple)' }}
         >
@@ -1491,7 +1501,9 @@ function PropertyEditorInteractive({
             (r) =>
               !linkedIds.includes(r.id) &&
               (!searchQuery.trim() ||
-                (r.title || 'Untitled').toLowerCase().includes(searchQuery.trim().toLowerCase())),
+                (r.title || t('common.untitled'))
+                  .toLowerCase()
+                  .includes(searchQuery.trim().toLowerCase())),
           )
         : [];
 
@@ -1524,7 +1536,7 @@ function PropertyEditorInteractive({
                 textDecorationColor: 'var(--yesson-border-strong)',
               }}
             >
-              ↗ {r.title || 'Untitled'}
+              ↗ {r.title || t('common.untitled')}
             </span>
           ))}
           {linkedRows.length === 0 && !compact && (
@@ -1545,7 +1557,7 @@ function PropertyEditorInteractive({
             side="bottom"
             align="start"
             data-testid="relation-popover-menu"
-            ariaLabel={`Relate ${property.name}`}
+            ariaLabel={t('databases.relateName', { name: property.name })}
             className="w-[260px] p-1.5 overflow-y-auto"
           >
             <div
@@ -1558,7 +1570,7 @@ function PropertyEditorInteractive({
                 data-testid="relation-search-input"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={`Search ${targetCol?.title || 'pages'}…`}
+                placeholder={t('databases.searchTitle', { title: targetCol?.title || 'pages' })}
                 className="w-full bg-transparent text-xs focus:outline-none"
                 style={{ color: 'var(--yesson-text)' }}
               />
@@ -1573,7 +1585,7 @@ function PropertyEditorInteractive({
                   className="px-1.5 py-0.5 text-[10px] font-semibold uppercase"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Linked ({linkedRows.length})
+                  {t('databases.linkedCount', { count: linkedRows.length })}
                 </div>
                 {linkedRows.map((r) => (
                   <div
@@ -1591,11 +1603,13 @@ function PropertyEditorInteractive({
                       className="flex min-w-0 flex-1 items-center gap-1 text-left cursor-pointer"
                     >
                       <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60" />
-                      <span className="truncate">{r.title || 'Untitled'}</span>
+                      <span className="truncate">{r.title || t('common.untitled')}</span>
                     </button>
                     <button
                       type="button"
-                      aria-label={`Unlink ${r.title || 'Untitled'}`}
+                      aria-label={t('databases.unlinkTitle', {
+                        title: r.title || t('common.untitled'),
+                      })}
                       onClick={() => {
                         onUpdateRow({
                           properties: { [property.id]: linkedIds.filter((x) => x !== r.id) },
@@ -1621,7 +1635,7 @@ function PropertyEditorInteractive({
                   }}
                   className="flex w-full items-center justify-between rounded-[5px] px-2 py-1 text-left text-xs yesson-hover cursor-pointer"
                 >
-                  <span className="truncate">{r.title || 'Untitled'}</span>
+                  <span className="truncate">{r.title || t('common.untitled')}</span>
                   <Plus className="h-3 w-3 shrink-0 opacity-60" />
                 </button>
               ))}
@@ -1644,7 +1658,7 @@ function PropertyEditorInteractive({
                 style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-accent)' }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                New page in {targetCol.title || 'Database'}
+                {t('databases.newPageInTitle', { title: targetCol.title || t('common.database') })}
               </button>
             )}
           </Popover>
@@ -1712,7 +1726,7 @@ function PropertyEditorInteractive({
             side="bottom"
             align="start"
             data-testid={`files-popover-${slug}`}
-            ariaLabel="Files and media"
+            ariaLabel={t('databases.filesAndMedia2')}
             className="w-[300px] p-2.5 overflow-y-auto"
           >
             {files.length > 0 && (
@@ -1747,7 +1761,7 @@ function PropertyEditorInteractive({
                 }}
               >
                 <Upload className="h-3 w-3" />
-                Upload
+                {t('databases.upload')}
               </button>
               <button
                 type="button"
@@ -1759,7 +1773,7 @@ function PropertyEditorInteractive({
                 }}
               >
                 <Link2 className="h-3 w-3" />
-                Embed link
+                {t('databases.embedLink')}
               </button>
             </div>
 
@@ -1788,7 +1802,7 @@ function PropertyEditorInteractive({
                   }}
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  {uploadingFile ? 'Uploading…' : 'Choose file(s)'}
+                  {uploadingFile ? t('databases.uploading') : t('databases.chooseFileS')}
                 </button>
               </div>
             ) : (
@@ -1811,7 +1825,7 @@ function PropertyEditorInteractive({
                   onClick={() => {
                     const trimmed = embedUrlDraft.trim();
                     if (!trimmed) return;
-                    const name = trimmed.split('/').pop() || 'Link';
+                    const name = trimmed.split('/').pop() || t('common.link');
                     onUpdateRow({
                       properties: {
                         [property.id]: [...files, { name, url: normalizeUrlHref(trimmed) }],
@@ -1825,7 +1839,7 @@ function PropertyEditorInteractive({
                     color: 'var(--yesson-accent-fg)',
                   }}
                 >
-                  Embed
+                  {t('databases.embed')}
                 </button>
               </div>
             )}
@@ -1958,18 +1972,18 @@ function PropertyEditorInteractive({
             side="bottom"
             align="start"
             data-testid={`place-popover-${evalRow.row.id}-${property.id}`}
-            ariaLabel="Location and place"
+            ariaLabel={t('databases.locationAndPlace')}
             className="w-[264px] space-y-2 p-2.5"
           >
             <div
               className="text-[11px] font-semibold"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Location / Place
+              {t('databases.locationPlace')}
             </div>
             <input
               type="text"
-              placeholder="Place name (e.g. San Francisco)"
+              placeholder={t('databases.placeNameEGSanFrancisco')}
               value={placeNameDraft}
               onChange={(e) => setPlaceNameDraft(e.target.value)}
               data-testid="place-name-input"
@@ -1982,7 +1996,7 @@ function PropertyEditorInteractive({
             />
             <input
               type="text"
-              placeholder="Address (optional)"
+              placeholder={t('databases.addressOptional')}
               value={placeAddrDraft}
               onChange={(e) => setPlaceAddrDraft(e.target.value)}
               data-testid="place-address-input"
@@ -1997,7 +2011,7 @@ function PropertyEditorInteractive({
               <input
                 type="number"
                 step="any"
-                placeholder="Latitude"
+                placeholder={t('databases.latitude')}
                 value={placeLatDraft}
                 onChange={(e) => setPlaceLatDraft(e.target.value)}
                 data-testid="place-lat-input"
@@ -2011,7 +2025,7 @@ function PropertyEditorInteractive({
               <input
                 type="number"
                 step="any"
-                placeholder="Longitude"
+                placeholder={t('databases.longitude')}
                 value={placeLngDraft}
                 onChange={(e) => setPlaceLngDraft(e.target.value)}
                 data-testid="place-lng-input"
@@ -2033,7 +2047,7 @@ function PropertyEditorInteractive({
                 className="text-[11px] yesson-hover rounded px-1.5 py-0.5 cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Clear
+                {t('share.clear')}
               </button>
               <button
                 type="button"
@@ -2048,7 +2062,7 @@ function PropertyEditorInteractive({
                   color: 'var(--yesson-accent-fg)',
                 }}
               >
-                Save
+                {t('common.save')}
               </button>
             </div>
           </Popover>
@@ -2060,13 +2074,13 @@ function PropertyEditorInteractive({
   // 12c. Button property (Styled Confirmation Dialog — ZERO window.confirm!)
   if (property.type === 'button') {
     const parsedCfg = ButtonPropertyConfigSchema.safeParse(property.config ?? {});
-    const btnLabel = parsedCfg.success ? parsedCfg.data.label : property.name || 'Run';
+    const btnLabel = parsedCfg.success ? parsedCfg.data.label : property.name || t('databases.run');
     const btnIcon = parsedCfg.success ? (parsedCfg.data.icon ?? '⚡') : '⚡';
     const actions = parsedCfg.success ? parsedCfg.data.actions : [];
 
     const executeRun = async () => {
       const res = await store.runButtonProperty(collection.id, evalRow.row.id, property.id);
-      setButtonFlash(res.status === 'succeeded' ? 'Done' : 'Error');
+      setButtonFlash(res.status === 'succeeded' ? t('editor.done') : t('databases.error'));
       setTimeout(() => setButtonFlash(null), 1200);
       if (res.status === 'succeeded' && res.openPageId) {
         const targetPageId = res.openPageId;
@@ -2079,7 +2093,7 @@ function PropertyEditorInteractive({
           Object.values(allCollections).find((c) => c.rows.some((r) => r.id === targetPageId));
         const matchedRow = matchedCol?.rows.find((r) => r.id === targetPageId);
         const resolvedColId = res.openPageCollectionId ?? matchedCol?.id ?? null;
-        const resolvedTitle = res.openPageTitle || matchedRow?.title || 'Untitled';
+        const resolvedTitle = res.openPageTitle || matchedRow?.title || t('common.untitled');
         const openEvent = new CustomEvent('yesson:open-page', {
           cancelable: true,
           detail: {
@@ -2101,7 +2115,7 @@ function PropertyEditorInteractive({
       const confirmStep = actions.find((a) => a.type === 'show_confirmation');
       if (confirmStep && confirmStep.type === 'show_confirmation') {
         setButtonConfirm({
-          title: confirmStep.title || 'Confirm action',
+          title: confirmStep.title || t('databases.confirmAction'),
           message: confirmStep.message ?? '',
         });
         return;
@@ -2152,7 +2166,7 @@ function PropertyEditorInteractive({
                 className="rounded-[6px] border px-3 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
                 style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -2167,7 +2181,7 @@ function PropertyEditorInteractive({
                   color: 'var(--yesson-accent-fg)',
                 }}
               >
-                Confirm
+                {t('databases.confirm')}
               </button>
             </div>
           </Dialog>
@@ -2246,7 +2260,7 @@ function PropertyEditorInteractive({
           <div className="hidden shrink-0 items-center gap-0.5 group-hover/link:flex">
             <button
               type="button"
-              aria-label="Copy"
+              aria-label={t('common.copy')}
               onClick={(e) => {
                 e.stopPropagation();
                 void navigator.clipboard?.writeText(strVal);
@@ -2261,7 +2275,7 @@ function PropertyEditorInteractive({
             {!readOnly && (
               <button
                 type="button"
-                aria-label="Edit"
+                aria-label={t('databases.edit')}
                 onClick={(e) => {
                   e.stopPropagation();
                   setDraft(strVal);
