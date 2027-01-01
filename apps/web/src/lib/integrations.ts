@@ -18,23 +18,11 @@ import type {
   WebhookSubscription,
   WebhookSubscriptionListResponse,
 } from '@yesson/contracts';
-import { apiFetch } from './api-fetch';
+import { apiFetch, parseJsonResponse } from './api-fetch';
 import { getApiBaseUrl } from './server-config';
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    try {
-      const data = (await res.json()) as { message?: string };
-      if (typeof data.message === 'string' && data.message.trim().length > 0) {
-        message = data.message;
-      }
-    } catch {
-      // ignore non-JSON body
-    }
-    throw new Error(message);
-  }
-  return (await res.json()) as T;
+  return parseJsonResponse<T>(res);
 }
 
 function actorHeaders(actorId?: string): Record<string, string> {

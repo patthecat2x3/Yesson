@@ -383,6 +383,7 @@ describe('useDesktopIntegration startup update-check scheduling & Option A opt-o
       homeWidgets: { recent: true, reminders: true, myTasks: true },
       sidebarWidth: 260,
       sidebarCollapsed: false,
+      rightPanelWidth: 360,
       peekWidth: 520,
       language: 'en-US',
       timezone: 'UTC',

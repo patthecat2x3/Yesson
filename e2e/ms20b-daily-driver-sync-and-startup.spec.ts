@@ -625,7 +625,7 @@ test.describe('TC-M20B: Daily-Driver Cross-Device Sync, Production SW Freshness,
       await expect(mobileEditor).toContainText('Native Tauri Bearer edit', { timeout: 15_000 });
 
       // Native Tauri also creates a new page via cross-site Bearer POST /internal/pages
-      await pageNative.getByTestId('sidebar-new-page-btn').click();
+      await pageNative.getByTestId('sidebar-nav-new-page').click();
       const nativeTitleInput = pageNative.getByRole('textbox', { name: 'Page title' });
       await expect(nativeTitleInput).toBeVisible();
       await nativeTitleInput.fill('Native Tauri Created Page');

@@ -6,7 +6,7 @@ import type {
   User,
 } from '@yesson/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { clearCachedCsrfTokens } from '../lib/api-fetch';
+import { clearCachedCsrfTokens, setLocalOnlyApiMode } from '../lib/api-fetch';
 import {
   getAuthSession,
   getBootstrapStatus,
@@ -440,6 +440,7 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
   }, [bootstrapStatus?.needs_bootstrap]);
 
   const openStartupModePicker = useCallback(() => {
+    setLocalOnlyApiMode(false);
     startupPickerForcedRef.current = true;
     setGate('startup_picker');
   }, []);
@@ -457,6 +458,7 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
 
   const connectToServerOrigin = useCallback(
     async (origin: string, wsUrl?: string | null) => {
+      setLocalOnlyApiMode(false);
       startupPickerForcedRef.current = false;
       setExplicitLocalOnlyOptIn(false);
       setLocalOnlyOptIn(false);

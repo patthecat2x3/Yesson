@@ -76,6 +76,8 @@ export function useOverlayManager({
   const [secondaryPageId, setSecondaryPageId] = useState<string>('page-2');
 
   const [activeRightDrawer, setActiveRightDrawer] = useState<RightDrawerKind>('none');
+  const [updatesTab, setUpdatesTab] = useState<'updates' | 'analytics'>('updates');
+  const [historyFocusSnapshotId, setHistoryFocusSnapshotId] = useState<string | null>(null);
   const localGraphOpen = activeRightDrawer === 'local-graph';
   const commentsOpen = activeRightDrawer === 'comments';
   const updatesOpen = activeRightDrawer === 'updates';
@@ -102,11 +104,27 @@ export function useOverlayManager({
     });
   }, []);
 
+  const openRightPanelAnalytics = useCallback(() => {
+    setUpdatesTab('analytics');
+    setActiveRightDrawer('updates');
+  }, []);
+
+  const openRightPanelUpdates = useCallback(() => {
+    setUpdatesTab('updates');
+    setActiveRightDrawer('updates');
+  }, []);
+
   const setHistoryOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     setActiveRightDrawer((cur) => {
       const resolved = typeof next === 'function' ? next(cur === 'history') : next;
+      if (!resolved) setHistoryFocusSnapshotId(null);
       return resolved ? 'history' : cur === 'history' ? 'none' : cur;
     });
+  }, []);
+
+  const openVersionHistoryAt = useCallback((snapshotId?: string | null) => {
+    setHistoryFocusSnapshotId(snapshotId ?? null);
+    setActiveRightDrawer('history');
   }, []);
 
   // Enforce mutual exclusion with PageTreeSidebar whenever shrinking to <= 960px
@@ -171,32 +189,21 @@ export function useOverlayManager({
     [nav, peekPageId],
   );
 
-  // Auto-overlay right panels whenever remaining editor canvas would fall below 520px
+  // Auto-overlay right panels whenever remaining editor canvas would fall below 520px or < 1024px
   const sidebarVisible = !viewport.isMobile && !prefs.sidebarCollapsed;
-  const commentsAutoOverlay = shouldAutoOverlayRightPanel({
-    viewportWidth: viewport.viewportWidth,
-    sidebarWidth: prefs.sidebarWidth,
-    sidebarVisible,
-    panelWidth: 360,
-  });
-  const updatesAutoOverlay = shouldAutoOverlayRightPanel({
-    viewportWidth: viewport.viewportWidth,
-    sidebarWidth: prefs.sidebarWidth,
-    sidebarVisible,
-    panelWidth: 380,
-  });
-  const historyAutoOverlay = shouldAutoOverlayRightPanel({
-    viewportWidth: viewport.viewportWidth,
-    sidebarWidth: prefs.sidebarWidth,
-    sidebarVisible,
-    panelWidth: 576,
-  });
-  const localGraphAutoOverlay = shouldAutoOverlayRightPanel({
-    viewportWidth: viewport.viewportWidth,
-    sidebarWidth: prefs.sidebarWidth,
-    sidebarVisible,
-    panelWidth: 360,
-  });
+  const effectiveRightPanelWidth = prefs.rightPanelWidth ?? 360;
+  const rightPanelAutoOverlay =
+    viewport.viewportWidth < 1024 ||
+    shouldAutoOverlayRightPanel({
+      viewportWidth: viewport.viewportWidth,
+      sidebarWidth: prefs.sidebarWidth,
+      sidebarVisible,
+      panelWidth: effectiveRightPanelWidth,
+    });
+  const commentsAutoOverlay = rightPanelAutoOverlay;
+  const updatesAutoOverlay = rightPanelAutoOverlay;
+  const historyAutoOverlay = false;
+  const localGraphAutoOverlay = rightPanelAutoOverlay;
   const peekAutoOverlay =
     peekMode === 'center' ||
     shouldAutoOverlayRightPanel({
@@ -367,6 +374,14 @@ export function useOverlayManager({
     setSecondaryPageId,
     activeRightDrawer,
     setActiveRightDrawer,
+    updatesTab,
+    setUpdatesTab,
+    historyFocusSnapshotId,
+    setHistoryFocusSnapshotId,
+    openRightPanelAnalytics,
+    openRightPanelUpdates,
+    openVersionHistoryAt,
+    rightPanelAutoOverlay,
     localGraphOpen,
     setLocalGraphOpen,
     commentsOpen,

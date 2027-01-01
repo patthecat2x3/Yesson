@@ -24,7 +24,7 @@ import type {
   TotpEnrollResponse,
   TotpVerifyResponse,
 } from '@yesson/contracts';
-import { apiFetch } from './api-fetch';
+import { apiFetch, parseJsonResponse } from './api-fetch';
 import {
   clearNativeSessionToken,
   getApiBaseUrl,
@@ -58,31 +58,19 @@ export class AuthApiError extends Error {
 }
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    let code = 'request_error';
-    let details: Record<string, unknown> | undefined;
-    try {
-      const data = (await res.json()) as {
-        message?: string;
-        code?: string;
-        details?: Record<string, unknown>;
-      };
-      if (typeof data.message === 'string' && data.message.trim().length > 0) {
-        message = data.message;
-      }
-      if (typeof data.code === 'string' && data.code.trim().length > 0) {
-        code = data.code;
-      }
-      if (data.details && typeof data.details === 'object') {
-        details = data.details;
-      }
-    } catch {
-      // ignore non-JSON error body
-    }
-    throw new AuthApiError(message, res.status, code, details);
-  }
-  return (await res.json()) as T;
+  return parseJsonResponse<T>(res, {
+    errorFactory: (message, status, body) => {
+      const code =
+        typeof body?.['code'] === 'string' && body['code'].trim().length > 0
+          ? body['code'].trim()
+          : 'request_error';
+      const details =
+        body?.['details'] && typeof body['details'] === 'object'
+          ? (body['details'] as Record<string, unknown>)
+          : undefined;
+      return new AuthApiError(message, status, code, details);
+    },
+  });
 }
 
 async function authFetch<T>(url: string, init: RequestInit = {}): Promise<T> {

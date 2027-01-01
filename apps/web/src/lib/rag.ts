@@ -3,6 +3,9 @@ import {
   type ControlRagBackfillRequest,
   type RagBackfillJob,
   type RagBackfillJobListResponse,
+  type RagChunkItem,
+  type RagChunkListResponse,
+  type RagChunkUpdateRequestInput,
   type RagEmbeddingProviderMode,
   type RagProviderConfig,
   type RagRerankProviderMode,
@@ -10,27 +13,18 @@ import {
   type StartRagBackfillRequest,
   type UpdateRagProviderConfigRequestInput,
 } from '@yesson/contracts';
-import { apiFetch } from './api-fetch';
+import { apiFetch, parseJsonResponse } from './api-fetch';
 import { getApiBaseUrl } from './server-config';
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    try {
-      const data = (await res.json()) as { message?: string };
-      if (typeof data.message === 'string' && data.message.trim().length > 0) {
-        message = data.message;
-      }
-    } catch {
-      // ignore non-JSON body
-    }
-    throw new Error(message);
-  }
-  return (await res.json()) as T;
+  return parseJsonResponse<T>(res);
 }
 
-function actorHeaders(actorId?: string): Record<string, string> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+function actorHeaders(actorId?: string, includeJsonContentType = true): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (includeJsonContentType) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (actorId) {
     headers['x-actor-id'] = actorId;
   }
@@ -200,7 +194,7 @@ export async function detectLocalOllama(
         message: `Local Ollama responded with HTTP ${res.status}.`,
       };
     }
-    const body = (await res.json()) as { models?: Array<{ name?: string }> };
+    const body = await parseJsonResponse<{ models?: Array<{ name?: string }> }>(res);
     const models = (body.models ?? [])
       .map((m) => (typeof m.name === 'string' ? m.name : ''))
       .filter(Boolean);
@@ -416,4 +410,88 @@ export async function controlRagBackfill(
     body: JSON.stringify({ action }),
   });
   return parseJsonOrThrow<RagBackfillJob>(res);
+}
+
+export interface ListRagChunksParams {
+  pageId?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function listRagChunks(
+  workspaceId: string,
+  params: ListRagChunksParams = {},
+  actorId?: string,
+): Promise<RagChunkListResponse> {
+  const qs = new URLSearchParams();
+  if (params.pageId) qs.set('page_id', params.pageId);
+  if (params.q && params.q.trim().length > 0) qs.set('q', params.q.trim());
+  if (params.limit !== undefined) qs.set('limit', String(params.limit));
+  if (params.offset !== undefined) qs.set('offset', String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/chunks${suffix}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: actorHeaders(actorId, false),
+  });
+  return parseJsonOrThrow<RagChunkListResponse>(res);
+}
+
+export async function updateRagChunk(
+  workspaceId: string,
+  chunkId: string,
+  payload: RagChunkUpdateRequestInput,
+  actorId?: string,
+): Promise<RagChunkItem> {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/chunks/${chunkId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: actorHeaders(actorId, true),
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<RagChunkItem>(res);
+}
+
+export async function deleteRagChunk(
+  workspaceId: string,
+  chunkId: string,
+  actorId?: string,
+): Promise<{ deleted: true; id: string }> {
+  const res = await apiFetch(`${getApiBaseUrl()}/workspaces/${workspaceId}/rag/chunks/${chunkId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: actorHeaders(actorId, false),
+  });
+  return parseJsonOrThrow<{ deleted: true; id: string }>(res);
+}
+
+export function buildLocalMcpConfigSnippet(serverUrl: string): string {
+  const cleanUrl = serverUrl.trim().replace(/\/+$/, '') || 'http://127.0.0.1:3001';
+  return JSON.stringify(
+    {
+      mcpServers: {
+        'yesson-local': {
+          command: 'npx',
+          args: ['-y', '@yesson/mcp', '--stdio'],
+          env: {
+            YESSON_API_URL: cleanUrl,
+            YESSON_API_TOKEN: '<PASTE_YOUR_YESSON_INTEGRATION_TOKEN>',
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+}
+
+export function isLoopbackServerOrigin(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
 }

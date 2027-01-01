@@ -7,6 +7,7 @@ import { buildAuditLogExportUrl, queryAuditLog } from '../lib/governance';
 export interface AuditLogSettingsPanelProps {
   workspaceId: string;
   actorId?: string | undefined;
+  isConnectedToServer?: boolean | undefined;
 }
 
 const AUDIT_CATEGORIES: ReadonlyArray<{ id: '' | AuditEventCategory; label: string }> = [
@@ -24,7 +25,15 @@ const AUDIT_CATEGORIES: ReadonlyArray<{ id: '' | AuditEventCategory; label: stri
   { id: 'security', label: 'Security Policy' },
 ];
 
-export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettingsPanelProps) {
+export function AuditLogSettingsPanel({
+  workspaceId,
+  actorId,
+  isConnectedToServer,
+}: AuditLogSettingsPanelProps) {
+  const isRemoteWorkspace =
+    isConnectedToServer !== undefined
+      ? isConnectedToServer && isUuidV7(workspaceId)
+      : isUuidV7(workspaceId);
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -58,7 +67,7 @@ export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettings
 
   const loadEvents = useCallback(
     async (cursor?: string) => {
-      if (!isUuidV7(workspaceId)) {
+      if (!isRemoteWorkspace) {
         setEvents([]);
         setTotalCount(0);
         setNextCursor(null);
@@ -77,7 +86,7 @@ export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettings
         setLoading(false);
       }
     },
-    [workspaceId, actorId, buildQueryParams],
+    [workspaceId, actorId, buildQueryParams, isRemoteWorkspace],
   );
 
   useEffect(() => {
@@ -85,7 +94,7 @@ export function AuditLogSettingsPanel({ workspaceId, actorId }: AuditLogSettings
   }, [loadEvents]);
 
   const handleExport = (format: 'csv' | 'json') => {
-    if (!isUuidV7(workspaceId)) {
+    if (!isRemoteWorkspace) {
       const content =
         format === 'csv'
           ? 'id,occurred_at,category,event_type,actor_email,target_id,summary\r\n'

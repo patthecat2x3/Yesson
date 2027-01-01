@@ -152,29 +152,30 @@ test.describe('P-M07-06 — MS-07 Closeout Gate: Shell Parity, CDP RAM/CPU Profi
     await expect(page.getByTestId('settings-tab-profile')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
-    // 7. Docked right drawers never occlude TopBar (top >= 44px) and are mutually exclusive
+    // 7. Docked right panels (Comments, Updates | Analytics) and full-viewport Version History are mutually exclusive
     await page.getByTestId('tree-row-page-1').click();
     await page.getByTestId('topbar-comments-btn').click();
     const commentsDrawer = page.getByTestId('comments-sidebar-panel');
     await expect(commentsDrawer).toBeVisible();
-    const commentsBox = await commentsDrawer.boundingBox();
-    expect(commentsBox!.y).toBeGreaterThanOrEqual(43);
-
-    // Opening Updates/History closes Comments cleanly (mutual exclusivity)
-    await page.getByTestId('topbar-updates-btn').click();
-    await expect(page.getByTestId('page-history-drawer')).toBeVisible();
+    const rightPanel = page.getByTestId('docked-right-panel');
+    await expect(rightPanel).toBeVisible();
+    await page.getByTestId('right-panel-collapse-btn').click();
     await expect(commentsDrawer).toHaveCount(0);
-    const historyBox = await page.getByTestId('page-history-drawer').boundingBox();
-    expect(historyBox!.y).toBeGreaterThanOrEqual(43);
 
-    // Switch to Updates tab -> History closes, Updates opens below TopBar
-    await page.getByTestId('history-switch-to-updates').click();
+    // Opening Updates | Analytics opens the docked right panel cleanly
+    await page.getByTestId('topbar-updates-btn').click();
     await expect(page.getByTestId('updates-drawer')).toBeVisible();
-    await expect(page.getByTestId('page-history-drawer')).toHaveCount(0);
-    const updatesBox = await page.getByTestId('updates-drawer').boundingBox();
-    expect(updatesBox!.y).toBeGreaterThanOrEqual(43);
-    await page.keyboard.press('Escape');
+    await expect(commentsDrawer).toHaveCount(0);
+    await page.getByTestId('drawer-tab-analytics').click();
+    await expect(page.getByTestId('page-analytics-tab')).toBeVisible();
+
+    // Opening Version History via PageMenu closes right panel and mounts full-viewport Version History
+    await page.getByTestId('page-menu-trigger').click();
+    await page.getByTestId('page-action-history').click();
+    await expect(page.getByTestId('page-history-drawer')).toBeVisible();
     await expect(page.getByTestId('updates-drawer')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('page-history-drawer')).toHaveCount(0);
 
     // 8. Share | Publish two-tab popover (zero "(unlimited)")
     await page.getByTestId('topbar-share-btn').click();

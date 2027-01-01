@@ -196,7 +196,10 @@ test.describe('P-M11-01: 3-Tier Responsive Engine, Half-Screen & High-DPI Layout
       await expect(settingsModal).toBeVisible();
       const expectedSettingsLayout =
         vp.width <= 768 ? 'stacked' : vp.width <= 960 ? 'compact' : 'wide';
-      await expect(settingsModal).toHaveAttribute('data-settings-layout', expectedSettingsLayout);
+      await expect(settingsModal.locator('[data-settings-layout]')).toHaveAttribute(
+        'data-settings-layout',
+        expectedSettingsLayout,
+      );
       if (vp.width <= 768) {
         await expect(page.getByTestId('settings-mobile-nav')).toBeVisible();
       }
@@ -220,19 +223,19 @@ test.describe('P-M11-01: 3-Tier Responsive Engine, Half-Screen & High-DPI Layout
       await page.getByTestId('templates-modal-close').click();
       await expect(templatesModal).toHaveCount(0);
 
-      // 6. CommentsPanel + UpdatesDrawer zero overflow
+      // 6. CommentsPanel + Updates/Analytics docked right panel zero overflow
       await page.getByTestId('topbar-comments-btn').click();
       await expect(page.getByTestId('comments-sidebar-panel')).toBeVisible();
       await assertNoHorizontalOverflow(page, `${vp.label} CommentsPanel`);
-      await page.getByTestId('comments-sidebar-close').click();
+      await page.getByTestId('right-panel-collapse-btn').click();
 
       await page.getByTestId('topbar-updates-btn').click();
-      const historyDrawer = page.getByTestId('page-history-drawer');
-      await expect(historyDrawer).toBeVisible();
-      await page.getByTestId('history-switch-to-updates').click();
       await expect(page.getByTestId('updates-drawer')).toBeVisible();
       await assertNoHorizontalOverflow(page, `${vp.label} UpdatesDrawer`);
-      await page.getByTestId('updates-drawer-close').click();
+      await page.getByTestId('drawer-tab-analytics').click();
+      await expect(page.getByTestId('page-analytics-tab')).toBeVisible();
+      await assertNoHorizontalOverflow(page, `${vp.label} PageAnalyticsTab`);
+      await page.getByTestId('right-panel-collapse-btn').click();
 
       // 7. Inline Database toolbar: zero horizontal overflow & zero overlapping toolbar buttons
       await pm.click();

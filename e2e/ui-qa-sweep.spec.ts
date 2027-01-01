@@ -178,10 +178,12 @@ test.describe('MS-23B: 30-Surface Notion-100% UI/UX Geometry & Copy Sweep', () =
     await assertGeometryAndCopyClean(page, 'Desktop Editor (Dark 1440)');
     await maybeCapture(page, '01-desktop-editor-dark-1440.png');
 
-    // 1b. Screenshot 1: Page Analytics Popover (clean hover, bounded tooltip, zero dark focus box)
-    await page.getByTestId('topbar-analytics-btn').click();
-    await expect(page.getByTestId('page-analytics-popover')).toBeVisible();
-    await expect(page.getByTestId('page-analytics-popover')).toContainText('Daily views & edits');
+    // 1b. Screenshot 1: Docked Page Analytics Tab inside Updates | Analytics right panel (1:1 Notion parity)
+    await page.getByTestId('topbar-updates-btn').click();
+    await expect(page.getByTestId('docked-right-panel')).toBeVisible();
+    await page.getByTestId('drawer-tab-analytics').click();
+    await expect(page.getByTestId('page-analytics-tab')).toBeVisible();
+    await expect(page.getByTestId('page-analytics-tab')).toContainText('Views');
     const chartEl = page.getByTestId('page-analytics-chart');
     const chartBox = await chartEl.boundingBox();
     if (chartBox) {
@@ -189,9 +191,9 @@ test.describe('MS-23B: 30-Surface Notion-100% UI/UX Geometry & Copy Sweep', () =
       await page.mouse.click(chartBox.x + chartBox.width - 20, chartBox.y + chartBox.height / 2);
       await page.waitForTimeout(80);
     }
-    await assertGeometryAndCopyClean(page, 'Page Analytics Popover (Dark 1440)');
+    await assertGeometryAndCopyClean(page, 'Page Analytics Tab (Dark 1440)');
     await maybeCapture(page, '20-page-analytics-dark-1440.png');
-    await page.keyboard.press('Escape');
+    await page.getByTestId('right-panel-collapse-btn').click();
 
     // 1c. Screenshot 2 & 3: Toast SVG close button + Workspace Switcher monogram
     await page.getByTestId('workspace-switcher-btn').click();
@@ -287,11 +289,11 @@ test.describe('MS-23B: 30-Surface Notion-100% UI/UX Geometry & Copy Sweep', () =
     await maybeCapture(page, '23-security-preset-dropdown-help-dark-1440.png');
     await page.keyboard.press('Escape');
 
-    // Screenshot 7: Search & Indexing Simple view
+    // Screenshot 7: Search & RAG Simple view (honest offline status in Local-Only mode)
     await page.getByTestId('settings-tab-search-rag').click();
     await expect(page.getByTestId('search-rag-admin-panel')).toBeVisible();
-    await expect(page.getByTestId('rag-mcp-ready-badge')).toContainText('Ready');
-    await assertGeometryAndCopyClean(page, 'Settings Search & Indexing Simple (Dark 1440)');
+    await expect(page.getByTestId('rag-mcp-ready-badge')).toContainText('Offline · Not connected');
+    await assertGeometryAndCopyClean(page, 'Settings Search & RAG Simple (Dark 1440)');
     await maybeCapture(page, '25-search-rag-simple-dark-1440.png');
 
     await page.getByTestId('close-settings-modal').click();
@@ -394,9 +396,9 @@ test.describe('MS-23B: 30-Surface Notion-100% UI/UX Geometry & Copy Sweep', () =
     await assertGeometryAndCopyClean(page, 'Interactive Security ? Popup Compare (Dark 1440)');
     await page.keyboard.press('Escape');
 
-    // Interactive Search & Indexing: Simple view (toggle ON -> toggle OFF clears dirty -> Cloud preset + error guard) & Advanced view
+    // Interactive Search & RAG: Simple view (toggle ON -> toggle OFF clears dirty -> Cloud preset + error guard) & Advanced view
     await page.getByTestId('settings-tab-search-rag').click();
-    await expect(page.getByTestId('rag-mcp-ready-badge')).toContainText('Ready');
+    await expect(page.getByTestId('rag-mcp-ready-badge')).toContainText('Offline · Not connected');
     await page.getByTestId('rag-enabled-switch').click();
     await expect(page.getByTestId('rag-unsaved-badge')).toBeVisible();
     await expect(page.getByTestId('rag-preset-ollama')).toBeVisible();

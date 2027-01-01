@@ -529,6 +529,24 @@ export interface DesktopDataDirPickResult {
   error: string | null;
 }
 
+export interface DesktopLocalDbInfo {
+  running: boolean;
+  state: DesktopHostLifecycleState;
+  bindMode: DesktopHostBindMode;
+  postgresHost: string;
+  postgresPort: number;
+  databaseName: string;
+  postgresUser: string;
+  serverUrl: string;
+  dataDir: string;
+  postgresDataDir: string;
+  postgresBinaryFound: boolean;
+  serverBinaryFound: boolean;
+  pgvectorBundled: boolean;
+  runtimeStaged: boolean;
+  mcpStdioConfigJson: string;
+}
+
 export interface DesktopSwitchBindModeRequest {
   bindMode: DesktopHostBindMode;
   requireAuth?: boolean;
@@ -602,6 +620,14 @@ export async function hostClearLogs(): Promise<void> {
 
 export async function hostGetLanStatus(): Promise<DesktopHostLanStatusSummary | null> {
   return invokeDesktopOnly<DesktopHostLanStatusSummary>('host_get_lan_status');
+}
+
+export async function hostGetLocalDbInfo(): Promise<DesktopLocalDbInfo | null> {
+  return invokeDesktopOnly<DesktopLocalDbInfo>('host_get_local_db_info');
+}
+
+export async function hostOpenDataDir(): Promise<string | null> {
+  return invokeDesktopOnly<string>('host_open_data_dir');
 }
 
 export async function desktopWindowMinimize(): Promise<void> {

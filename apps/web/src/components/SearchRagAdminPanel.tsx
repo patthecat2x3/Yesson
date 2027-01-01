@@ -2,6 +2,7 @@ import {
   isUuidV7,
   type RagBackfillJob,
   type RagBackfillTrigger,
+  type RagChunkItem,
   type RagEmbeddingProviderMode,
   type RagProviderConfig,
   type RagRerankProviderMode,
@@ -21,27 +22,56 @@ import {
   Switch,
   Tabs,
 } from '@yesson/ui';
-import { Check, Cloud, Laptop, Pause, Play, RefreshCw, ShieldCheck, Square } from 'lucide-react';
+import {
+  Check,
+  Cloud,
+  Copy,
+  Database,
+  FolderOpen,
+  Laptop,
+  Pause,
+  Pencil,
+  Play,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Square,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  type DesktopLocalDbInfo,
+  hostGetLocalDbInfo,
+  hostOpenDataDir,
+  hostStart,
+  isDesktopTauri,
+} from '../lib/desktop-bridge';
+import {
+  buildLocalMcpConfigSnippet,
   computeBackfillProgressPercent,
   controlRagBackfill,
   createDefaultRagProviderConfig,
+  deleteRagChunk,
   detectCloudPresetFromUrl,
   detectLocalOllama,
   formatAllowedDomainsInput,
   getRagProviderConfig,
+  isLoopbackServerOrigin,
   isRagDraftDirty,
   listRagBackfillJobs,
+  listRagChunks,
   parseAllowedDomainsInput,
   RAG_CLOUD_PRESETS,
   RAG_LOCAL_OLLAMA_PRESET,
   type RagCloudPresetId,
   replaceCloudPresetDomain,
   startRagBackfill,
+  updateRagChunk,
   updateRagProviderConfig,
   validateRagAdminFormDraft,
 } from '../lib/rag';
+import { getApiBaseUrl, getConfiguredServerOrigin } from '../lib/server-config';
 import type { TeamspaceRecord } from '../types/workspace';
 
 export interface SearchRagAdminPanelProps {
@@ -49,6 +79,7 @@ export interface SearchRagAdminPanelProps {
   actorId?: string | undefined;
   teamspaces?: readonly TeamspaceRecord[];
   isLocalOnlyMode?: boolean | undefined;
+  isConnectedToServer?: boolean | undefined;
   onConnectServer?: (() => void) | undefined;
 }
 
@@ -66,9 +97,13 @@ export function SearchRagAdminPanel({
   actorId,
   teamspaces = [],
   isLocalOnlyMode = false,
+  isConnectedToServer,
   onConnectServer,
 }: SearchRagAdminPanelProps) {
-  const isRemoteWorkspace = isUuidV7(workspaceId);
+  const isRemoteWorkspace =
+    isConnectedToServer !== undefined
+      ? isConnectedToServer && isUuidV7(workspaceId)
+      : !isLocalOnlyMode && isUuidV7(workspaceId);
   const isReadOnlyLocalMode = isLocalOnlyMode && !isRemoteWorkspace;
 
   const [config, setConfig] = useState<RagProviderConfig>(() =>
@@ -124,6 +159,191 @@ export function SearchRagAdminPanel({
   const [controllingJobId, setControllingJobId] = useState<string | null>(null);
   const [backfillFeedback, setBackfillFeedback] = useState<string | null>(null);
 
+  // Desktop Local-Host Engine (127.0.0.1) & Database/MCP details state
+  const isDesktopRuntime = isDesktopTauri();
+  const [localDbInfo, setLocalDbInfo] = useState<DesktopLocalDbInfo | null>(null);
+  const [startingLocalEngine, setStartingLocalEngine] = useState(false);
+  const [localEngineFeedback, setLocalEngineFeedback] = useState<string | null>(null);
+  const [localEngineError, setLocalEngineError] = useState<string | null>(null);
+  const [mcpCopied, setMcpCopied] = useState(false);
+
+  // In-app Indexed Chunks Inspector & Editor state
+  const CHUNK_PAGE_SIZE = 10;
+  const [chunks, setChunks] = useState<RagChunkItem[]>([]);
+  const [chunksTotal, setChunksTotal] = useState(0);
+  const [chunksOffset, setChunksOffset] = useState(0);
+  const [chunksHasMore, setChunksHasMore] = useState(false);
+  const [chunksSearchDraft, setChunksSearchDraft] = useState('');
+  const [chunksSearchActive, setChunksSearchActive] = useState('');
+  const [chunksLoading, setChunksLoading] = useState(false);
+  const [chunksError, setChunksError] = useState<string | null>(null);
+  const [editingChunkId, setEditingChunkId] = useState<string | null>(null);
+  const [editingChunkContent, setEditingChunkContent] = useState('');
+  const [savingChunk, setSavingChunk] = useState(false);
+  const [deletingChunkId, setDeletingChunkId] = useState<string | null>(null);
+
+  const refreshLocalDbInfo = useCallback(async () => {
+    if (!isDesktopRuntime) return;
+    try {
+      const info = await hostGetLocalDbInfo();
+      if (info) setLocalDbInfo(info);
+    } catch {
+      // Ignore if host manager IPC is unavailable in web/mock environments
+    }
+  }, [isDesktopRuntime]);
+
+  useEffect(() => {
+    void refreshLocalDbInfo();
+  }, [refreshLocalDbInfo]);
+
+  const loadChunks = useCallback(
+    async (opts?: { q?: string; offset?: number }) => {
+      if (!isRemoteWorkspace) {
+        setChunks([]);
+        setChunksTotal(0);
+        setChunksHasMore(false);
+        return;
+      }
+      const nextQ = opts?.q !== undefined ? opts.q : chunksSearchActive;
+      const nextOffset = opts?.offset !== undefined ? opts.offset : chunksOffset;
+      setChunksLoading(true);
+      setChunksError(null);
+      try {
+        const res = await listRagChunks(
+          workspaceId,
+          { q: nextQ, limit: CHUNK_PAGE_SIZE, offset: nextOffset },
+          actorId,
+        );
+        setChunks(res.results);
+        setChunksTotal(res.total);
+        setChunksOffset(res.offset);
+        setChunksHasMore(res.has_more);
+      } catch (err) {
+        setChunksError(err instanceof Error ? err.message : 'Unable to load indexed chunks');
+      } finally {
+        setChunksLoading(false);
+      }
+    },
+    [actorId, chunksOffset, chunksSearchActive, isRemoteWorkspace, workspaceId],
+  );
+
+  useEffect(() => {
+    if (!isRemoteWorkspace) {
+      setChunks([]);
+      setChunksTotal(0);
+      setChunksHasMore(false);
+      return;
+    }
+    void loadChunks({ q: '', offset: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRemoteWorkspace, workspaceId, actorId]);
+
+  const handleStartLocalEngine = async () => {
+    setStartingLocalEngine(true);
+    setLocalEngineFeedback(null);
+    setLocalEngineError(null);
+    try {
+      const snapshot = await hostStart();
+      await refreshLocalDbInfo();
+      if (snapshot && snapshot.state === 'running') {
+        setLocalEngineFeedback(
+          `Local engine started offline at ${snapshot.lanStatus.primaryUrl}. Connect to it to enable vector indexing and MCP.`,
+        );
+      } else {
+        setLocalEngineFeedback(
+          'Local engine start requested. Check Desktop host status or connect a local server if PostgreSQL binaries are not staged yet.',
+        );
+      }
+    } catch (err) {
+      setLocalEngineError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to start the offline Local Engine on this device.',
+      );
+    } finally {
+      setStartingLocalEngine(false);
+    }
+  };
+
+  const handleOpenDataDir = async () => {
+    setLocalEngineError(null);
+    try {
+      const opened = await hostOpenDataDir();
+      if (opened) {
+        setLocalEngineFeedback(`Opened local database folder: ${opened}`);
+      }
+    } catch (err) {
+      setLocalEngineError(
+        err instanceof Error ? err.message : 'Unable to open local database folder.',
+      );
+    }
+  };
+
+  const handleSaveEditedChunk = async (chunkId: string) => {
+    const trimmed = editingChunkContent.trim();
+    if (!trimmed) {
+      setChunksError('Chunk content cannot be empty.');
+      return;
+    }
+    setSavingChunk(true);
+    setChunksError(null);
+    try {
+      const updated = await updateRagChunk(
+        workspaceId,
+        chunkId,
+        { content: trimmed, reembed: config.enabled },
+        actorId,
+      );
+      setChunks((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setEditingChunkId(null);
+      setEditingChunkContent('');
+    } catch (err) {
+      setChunksError(err instanceof Error ? err.message : 'Failed to update chunk');
+    } finally {
+      setSavingChunk(false);
+    }
+  };
+
+  const handleDeleteChunk = async (chunkId: string) => {
+    setDeletingChunkId(chunkId);
+    setChunksError(null);
+    try {
+      await deleteRagChunk(workspaceId, chunkId, actorId);
+      setChunks((prev) => prev.filter((c) => c.id !== chunkId));
+      setChunksTotal((prev) => Math.max(0, prev - 1));
+      if (editingChunkId === chunkId) {
+        setEditingChunkId(null);
+        setEditingChunkContent('');
+      }
+    } catch (err) {
+      setChunksError(err instanceof Error ? err.message : 'Failed to delete chunk');
+    } finally {
+      setDeletingChunkId(null);
+    }
+  };
+
+  const mcpSnippetText = useMemo(() => {
+    if (localDbInfo?.mcpStdioConfigJson) {
+      return localDbInfo.mcpStdioConfigJson;
+    }
+    const origin =
+      getConfiguredServerOrigin() ??
+      (isRemoteWorkspace ? getApiBaseUrl().replace(/\/api$/, '') : 'http://127.0.0.1:3001');
+    return buildLocalMcpConfigSnippet(origin);
+  }, [isRemoteWorkspace, localDbInfo?.mcpStdioConfigJson]);
+
+  const handleCopyMcpConfig = async () => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(mcpSnippetText);
+      }
+      setMcpCopied(true);
+      window.setTimeout(() => setMcpCopied(false), 2000);
+    } catch {
+      setMcpCopied(false);
+    }
+  };
+
   const hydrateFromConfig = useCallback((cfg: RagProviderConfig) => {
     setConfig(cfg);
     setEnabled(cfg.enabled);
@@ -161,10 +381,13 @@ export function SearchRagAdminPanel({
     try {
       const list = await listRagBackfillJobs(workspaceId, actorId);
       setJobs(list);
+      if (list.some((j) => j.status === 'completed')) {
+        void loadChunks();
+      }
     } catch {
       // Keep last known job list if transient network hiccup occurs
     }
-  }, [actorId, isRemoteWorkspace, workspaceId]);
+  }, [actorId, isRemoteWorkspace, loadChunks, workspaceId]);
 
   useEffect(() => {
     const fallback = createDefaultRagProviderConfig(workspaceId);
@@ -499,13 +722,25 @@ export function SearchRagAdminPanel({
       : 'Enabled · Cloud'
     : 'Disabled · 0 outbound calls';
 
+  const activeServerOrigin = getConfiguredServerOrigin() ?? getApiBaseUrl();
+  const isConnectedLoopback = isRemoteWorkspace && isLoopbackServerOrigin(activeServerOrigin);
+  const isLocalEngineRunning = Boolean(localDbInfo?.running);
+
+  const engineStatusBadge: { variant: 'ok' | 'warn' | 'neutral'; label: string } = isRemoteWorkspace
+    ? isConnectedLoopback
+      ? { variant: 'ok', label: 'Local Engine · Ready' }
+      : { variant: 'ok', label: 'Server Connected · Ready' }
+    : isLocalEngineRunning
+      ? { variant: 'ok', label: 'Local Engine · Running on 127.0.0.1' }
+      : { variant: 'warn', label: 'Offline · Not connected' };
+
   const simpleSourceTab = embeddingMode === 'byo_external' ? 'cloud' : 'ollama';
   const activeCloudPresetInfo = RAG_CLOUD_PRESETS[cloudPreset];
   const simpleConsentChecked = allowExternalEgress && adminConsentAcknowledged;
 
   return (
     <div data-testid="search-rag-admin-panel" className="space-y-5 text-xs">
-      {/* 1. Built-in AI Search & Retrieval (MCP) Status Header */}
+      {/* 1. Accurate AI Search, RAG & MCP Status Header */}
       <div
         data-testid="rag-mcp-ready-card"
         className="rounded-lg border p-3.5 space-y-2"
@@ -516,21 +751,29 @@ export function SearchRagAdminPanel({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ShieldCheck size={15} style={{ color: 'var(--yesson-status-ok-fg)' }} />
-            <span className="text-[13px] font-semibold">AI Search &amp; Retrieval (MCP)</span>
-            <Badge variant="ok" dot data-testid="rag-mcp-ready-badge">
-              Ready
+            <ShieldCheck
+              size={15}
+              style={{
+                color:
+                  engineStatusBadge.variant === 'ok'
+                    ? 'var(--yesson-status-ok-fg)'
+                    : 'var(--yesson-status-warn-fg)',
+              }}
+            />
+            <span className="text-[13px] font-semibold">Search, RAG &amp; MCP Retrieval</span>
+            <Badge variant={engineStatusBadge.variant} dot data-testid="rag-mcp-ready-badge">
+              {engineStatusBadge.label}
             </Badge>
             <HelpTip
-              title="What connected AI tools get automatically"
-              content="Whenever you connect Claude, ChatGPT, Cursor, or another MCP client in Settings → Connections, Yesson handles retrieval automatically — no endpoint URL or model setup required."
+              title="How Search, RAG & MCP work in Yesson"
+              content="Yesson stores indexed text chunks and optional pgvector embeddings in PostgreSQL (either locally on 127.0.0.1 or on your self-hosted server) so external MCP clients like Claude or Cursor retrieve exact block citations under workspace permissions."
               items={[
                 'Fast keyword & heading search across large workspaces',
+                'Optional pgvector meaning-based search (local Ollama or cloud provider)',
                 'Compact page outlines & exact block citations (forced-truth provenance)',
-                'Link-graph navigation across backlinks and database relations',
                 'Strict workspace & page permission enforcement on every result',
               ]}
-              ariaLabel="About automatic AI search and retrieval"
+              ariaLabel="About Search, RAG and MCP retrieval"
             />
           </div>
 
@@ -542,30 +785,76 @@ export function SearchRagAdminPanel({
         </div>
 
         <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-          Connected AI assistants automatically get fast keyword search, page outlines, exact block
-          citations, and workspace permission enforcement — zero setup required.
+          {isRemoteWorkspace
+            ? 'Connected AI assistants automatically get fast keyword search, optional meaning-based retrieval, page outlines, exact block citations, and workspace permission enforcement.'
+            : isLocalEngineRunning
+              ? 'Your offline Local Engine is running on 127.0.0.1. Connect to it to enable vector indexing, chunk editing, and local MCP access.'
+              : 'In-app quick search works offline on this device. Start the offline Local Engine or connect a self-hosted Yesson server to unlock PostgreSQL pgvector indexing, chunk editing, and external MCP clients.'}
         </p>
       </div>
 
-      {/* Local-Only Mode Notice */}
+      {/* Offline / Local-Only Action Banner */}
       {isReadOnlyLocalMode && (
         <Callout
           variant="info"
-          title="Connect a server for meaning-based indexing"
+          title="Start the offline Local Engine or connect a server"
           data-testid="rag-local-only-notice"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              In Local-only mode, quick search runs directly on this device with zero network calls.
-              Server-side indexing and optional meaning-based search become available once connected
-              to a Yesson server.
-            </span>
-            {onConnectServer && (
-              <Button size="sm" variant="secondary" onClick={onConnectServer}>
-                Connect server…
-              </Button>
-            )}
+          <div className="space-y-2.5">
+            <p className="leading-relaxed">
+              Vector search, indexed chunk storage, and external MCP tools run on local PostgreSQL
+              (127.0.0.1, 100% offline with zero cloud accounts) or on your self-hosted server.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {isDesktopRuntime && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  data-testid="rag-start-local-engine-btn"
+                  disabled={startingLocalEngine}
+                  onClick={() => void handleStartLocalEngine()}
+                >
+                  <Play size={12} />
+                  {startingLocalEngine
+                    ? 'Starting Local Engine…'
+                    : 'Start Local Engine (100% Offline)'}
+                </Button>
+              )}
+              {isDesktopRuntime && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-testid="rag-open-db-folder-btn"
+                  onClick={() => void handleOpenDataDir()}
+                >
+                  <FolderOpen size={12} />
+                  Open database folder
+                </Button>
+              )}
+              {onConnectServer && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-testid="rag-connect-server-btn"
+                  onClick={onConnectServer}
+                >
+                  Connect server…
+                </Button>
+              )}
+            </div>
           </div>
+        </Callout>
+      )}
+
+      {localEngineFeedback && (
+        <Callout variant="info" data-testid="rag-local-engine-feedback">
+          {localEngineFeedback}
+        </Callout>
+      )}
+
+      {localEngineError && (
+        <Callout variant="critical" data-testid="rag-local-engine-error">
+          {localEngineError}
         </Callout>
       )}
 
@@ -1472,6 +1761,354 @@ export function SearchRagAdminPanel({
           </div>
         </AdvancedDisclosure>
       )}
+
+      {/* 5. In-App Indexed Chunks Inspector & Manual Editor */}
+      <SettingSection
+        title={
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span>Indexed Chunks Inspector</span>
+            {isRemoteWorkspace && (
+              <Badge variant="neutral" data-testid="rag-chunks-count-badge">
+                {chunksTotal} {chunksTotal === 1 ? 'chunk' : 'chunks'}
+              </Badge>
+            )}
+          </span>
+        }
+        description="Search, inspect, manually edit, or delete indexed retrieval chunks stored in your workspace database."
+      >
+        <div data-testid="rag-chunk-inspector" className="py-2.5 space-y-3">
+          {!isRemoteWorkspace ? (
+            <div
+              data-testid="rag-chunk-inspector-offline"
+              className="rounded-lg border p-3 text-[11.5px] leading-relaxed"
+              style={{
+                borderColor: 'var(--yesson-border)',
+                backgroundColor: 'var(--yesson-bg-subtle)',
+                color: 'var(--yesson-text-muted)',
+              }}
+            >
+              Indexed chunks are stored in the local PostgreSQL rag_chunk table once the offline
+              Local Engine or a Yesson server is connected. You can inspect, edit, or delete any
+              chunk right here — or open the database directly in DBeaver or pgAdmin.
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex-1 min-w-[200px]">
+                  <Input
+                    type="text"
+                    inputSize="md"
+                    aria-label="Search indexed chunks"
+                    data-testid="rag-chunks-search-input"
+                    value={chunksSearchDraft}
+                    onChange={(e) => setChunksSearchDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        setChunksSearchActive(chunksSearchDraft);
+                        void loadChunks({ q: chunksSearchDraft, offset: 0 });
+                      }
+                    }}
+                    placeholder="Filter chunks by page title or text…"
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-testid="rag-chunks-search-btn"
+                  disabled={chunksLoading}
+                  onClick={() => {
+                    setChunksSearchActive(chunksSearchDraft);
+                    void loadChunks({ q: chunksSearchDraft, offset: 0 });
+                  }}
+                >
+                  <Search size={12} />
+                  Search
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-testid="rag-chunks-refresh-btn"
+                  disabled={chunksLoading}
+                  onClick={() => void loadChunks()}
+                >
+                  <RefreshCw size={12} className={chunksLoading ? 'animate-spin' : ''} />
+                  Refresh
+                </Button>
+              </div>
+
+              {chunksError && (
+                <Callout variant="critical" data-testid="rag-chunks-error">
+                  {chunksError}
+                </Callout>
+              )}
+
+              {chunksLoading && chunks.length === 0 ? (
+                <div
+                  className="flex items-center gap-2 py-2 text-[11.5px]"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  <RefreshCw size={12} className="animate-spin" />
+                  <span>Loading indexed chunks…</span>
+                </div>
+              ) : chunks.length === 0 ? (
+                <div
+                  data-testid="rag-chunks-empty"
+                  className="rounded-lg border p-3 text-[11.5px]"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    color: 'var(--yesson-text-muted)',
+                  }}
+                >
+                  No indexed chunks match your filter yet. Edit a page or run an index backfill to
+                  populate chunks.
+                </div>
+              ) : (
+                <div data-testid="rag-chunks-list" className="space-y-2">
+                  {chunks.map((chunk) => {
+                    const isEditing = editingChunkId === chunk.id;
+                    const isDeleting = deletingChunkId === chunk.id;
+                    return (
+                      <div
+                        key={chunk.id}
+                        data-testid={`rag-chunk-row-${chunk.id}`}
+                        className="rounded-lg border p-3 space-y-2"
+                        style={{
+                          borderColor: 'var(--yesson-border)',
+                          backgroundColor: 'var(--yesson-bg-subtle)',
+                        }}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <span className="font-semibold text-[12px] truncate">
+                              {chunk.page_title}
+                            </span>
+                            {chunk.heading_path.length > 0 && (
+                              <span
+                                className="text-[11px] truncate"
+                                style={{ color: 'var(--yesson-text-muted)' }}
+                              >
+                                · {chunk.heading_path.join(' / ')}
+                              </span>
+                            )}
+                            <Badge variant={chunk.has_embedding ? 'ok' : 'neutral'}>
+                              {chunk.has_embedding
+                                ? `Embedded (${chunk.embedding_dimensions ?? '?'}d)`
+                                : 'Lexical only'}
+                            </Badge>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            {!isEditing && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                data-testid={`rag-chunk-edit-btn-${chunk.id}`}
+                                disabled={isDeleting}
+                                onClick={() => {
+                                  setEditingChunkId(chunk.id);
+                                  setEditingChunkContent(chunk.content);
+                                  setChunksError(null);
+                                }}
+                              >
+                                <Pencil size={11} />
+                                Edit
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              data-testid={`rag-chunk-delete-btn-${chunk.id}`}
+                              disabled={isDeleting || savingChunk}
+                              onClick={() => void handleDeleteChunk(chunk.id)}
+                            >
+                              <Trash2 size={11} />
+                              {isDeleting ? 'Deleting…' : 'Delete'}
+                            </Button>
+                          </div>
+                        </div>
+
+                        {isEditing ? (
+                          <div className="space-y-2">
+                            <textarea
+                              aria-label="Edit indexed chunk content"
+                              data-testid="rag-chunk-edit-textarea"
+                              rows={4}
+                              value={editingChunkContent}
+                              onChange={(e) => setEditingChunkContent(e.target.value)}
+                              className="w-full rounded-md border p-2 text-[12px] leading-relaxed outline-none"
+                              style={{
+                                borderColor: 'var(--yesson-border-strong)',
+                                backgroundColor: 'var(--yesson-bg)',
+                                color: 'var(--yesson-text)',
+                              }}
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                data-testid="rag-chunk-cancel-btn"
+                                disabled={savingChunk}
+                                onClick={() => {
+                                  setEditingChunkId(null);
+                                  setEditingChunkContent('');
+                                }}
+                              >
+                                <X size={11} />
+                                Cancel
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                data-testid="rag-chunk-save-btn"
+                                disabled={savingChunk}
+                                onClick={() => void handleSaveEditedChunk(chunk.id)}
+                              >
+                                <Check size={11} />
+                                {savingChunk ? 'Saving…' : 'Save chunk'}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p
+                            className="whitespace-pre-wrap text-[11.5px] leading-relaxed"
+                            style={{ color: 'var(--yesson-text)' }}
+                          >
+                            {chunk.content}
+                          </p>
+                        )}
+
+                        <div
+                          className="flex flex-wrap gap-x-3 gap-y-1 text-[10.5px] font-mono"
+                          style={{ color: 'var(--yesson-text-muted)' }}
+                        >
+                          <span>Chunk #{chunk.chunk_index}</span>
+                          <span>~{chunk.token_estimate} tokens</span>
+                          <span>SHA-256: {chunk.content_hash.slice(0, 12)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {(chunksOffset > 0 || chunksHasMore) && (
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                    Showing {chunksOffset + 1}–{chunksOffset + chunks.length} of {chunksTotal}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={chunksOffset === 0 || chunksLoading}
+                      onClick={() =>
+                        void loadChunks({ offset: Math.max(0, chunksOffset - CHUNK_PAGE_SIZE) })
+                      }
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!chunksHasMore || chunksLoading}
+                      onClick={() => void loadChunks({ offset: chunksOffset + CHUNK_PAGE_SIZE })}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </SettingSection>
+
+      {/* 6. Collapsible Database & MCP Connection Details */}
+      <AdvancedDisclosure
+        label="Database & MCP Connection Details"
+        description="Local PostgreSQL 127.0.0.1:54329 details for DBeaver/pgAdmin & MCP stdio config"
+        data-testid="rag-db-mcp-details"
+      >
+        <div
+          className="rounded-lg border p-3.5 space-y-3"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-semibold text-[12px]">
+              <Database size={13} />
+              <span>Local PostgreSQL + pgvector Connection</span>
+            </div>
+            {isDesktopRuntime && (
+              <Button
+                size="sm"
+                variant="secondary"
+                data-testid="rag-db-details-open-folder-btn"
+                onClick={() => void handleOpenDataDir()}
+              >
+                <FolderOpen size={12} />
+                Open database folder
+              </Button>
+            )}
+          </div>
+
+          <div
+            className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-md border p-2.5 font-mono text-[11px]"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+            }}
+          >
+            <div>Host: {localDbInfo?.postgresHost ?? '127.0.0.1'}</div>
+            <div>Port: {localDbInfo?.postgresPort ?? 54329}</div>
+            <div>Database: {localDbInfo?.databaseName ?? 'yesson'}</div>
+            <div>User: {localDbInfo?.postgresUser ?? 'postgres'}</div>
+          </div>
+
+          {localDbInfo?.dataDir && (
+            <div
+              className="text-[11px] font-mono break-all"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              Data folder: {localDbInfo.dataDir}
+            </div>
+          )}
+
+          <p className="text-[11px] leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+            Connect directly with DBeaver or pgAdmin to inspect or edit the rag_chunk table. For
+            security, the generated database password is stored only in your local
+            secrets/postgres.password file inside the data folder.
+          </p>
+        </div>
+
+        <div
+          className="rounded-lg border p-3.5 space-y-2.5"
+          style={{ borderColor: 'var(--yesson-border)' }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-[12px]">MCP stdio configuration</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="rag-copy-mcp-config-btn"
+              onClick={() => void handleCopyMcpConfig()}
+            >
+              {mcpCopied ? <Check size={12} /> : <Copy size={12} />}
+              {mcpCopied ? 'Copied' : 'Copy MCP config'}
+            </Button>
+          </div>
+          <pre
+            data-testid="rag-mcp-config-snippet"
+            className="overflow-x-auto rounded-md border p-2.5 font-mono text-[11px] leading-relaxed"
+            style={{
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-subtle)',
+              color: 'var(--yesson-text)',
+            }}
+          >
+            {mcpSnippetText}
+          </pre>
+        </div>
+      </AdvancedDisclosure>
     </div>
   );
 }

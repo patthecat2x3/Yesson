@@ -7,13 +7,10 @@ import type { OverlayManager } from '../hooks/useOverlayManager';
 import type { PagesController } from '../hooks/usePagesController';
 import type { WorkspaceStore } from '../hooks/useWorkspaceStore';
 import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
-import { getConfiguredServerOrigin } from '../lib/server-config';
-import { canCommentWithLevel } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import type { TeamspaceRecord, UserPreferences } from '../types/workspace';
 import { AppUpdateBanner } from './AppUpdateBanner';
 import { BulkExportModal } from './BulkExportModal';
-import { CommentsSidebarPanel } from './CommentsPanel';
 import { MobileBottomNav } from './MobileBottomNav';
 import { PageEditorHost } from './PageEditorHost';
 import { PeekOverlay } from './PeekOverlay';
@@ -25,7 +22,6 @@ import { SettingsModal } from './SettingsModal';
 import { ShareMenu } from './ShareMenu';
 import { TemplatesModal } from './ShellViews';
 import { ShortcutsModal } from './ShortcutsModal';
-import { UpdatesDrawer } from './UpdatesDrawer';
 
 export interface AppShellModalsProps {
   auth: AuthSessionController;
@@ -58,7 +54,6 @@ export function AppShellModals({
   workspaceTeamspaces,
   activePagePolicy,
 }: AppShellModalsProps) {
-  const activePage = pagesCtrl.activePage;
   const peekPage = pagesCtrl.peekPage;
 
   const quickSearchPeople = useMemo<readonly WorkspacePerson[]>(() => {
@@ -205,78 +200,6 @@ export function AppShellModals({
         </PeekOverlay>
       )}
 
-      {overlay.commentsOpen && (
-        <CommentsSidebarPanel
-          threads={collab.activePageComments}
-          activeThreadId={collab.activeCommentThreadId}
-          pendingDraft={collab.pendingCommentTarget?.draft ?? null}
-          currentUserId={collab.currentUser.id}
-          canComment={canCommentWithLevel(collab.permissionLevel)}
-          people={workspace.workspacePeople}
-          workspaceId={workspace.activeWorkspaceId}
-          apiBaseUrl={getConfiguredServerOrigin() ?? ''}
-          enterAddsNewline={prefs.enterAddsNewline}
-          layoutMode={overlay.commentsAutoOverlay ? 'overlay' : 'docked'}
-          onClose={() => {
-            overlay.setCommentsOpen(false);
-            collab.setPendingCommentTarget(null);
-            collab.pendingInlineMarkApplierRef.current = null;
-          }}
-          onCancelDraft={() => {
-            collab.setPendingCommentTarget(null);
-            collab.pendingInlineMarkApplierRef.current = null;
-          }}
-          onSubmitDraft={(draft, body, mentions, attachments) =>
-            collab.handleCreateCommentThread(
-              collab.activeCommentsPageId,
-              draft,
-              body,
-              mentions,
-              attachments,
-            )
-          }
-          onSelectThread={(tid) => collab.setActiveCommentThreadId(tid)}
-          onReply={(tid, body, mentions, attachments) =>
-            collab.handleAddCommentReply(
-              collab.activeCommentsPageId,
-              tid,
-              body,
-              mentions,
-              attachments,
-            )
-          }
-          onEditMessage={(tid, mid, newBody) =>
-            collab.handleEditCommentMessage(collab.activeCommentsPageId, tid, mid, newBody)
-          }
-          onDeleteMessage={(tid, mid) =>
-            collab.handleDeleteCommentMessage(collab.activeCommentsPageId, tid, mid)
-          }
-          onToggleReaction={(tid, mid, emoji) =>
-            collab.handleToggleCommentReaction(collab.activeCommentsPageId, tid, mid, emoji)
-          }
-          onSetStatus={(tid, status) =>
-            collab.handleSetCommentThreadStatus(collab.activeCommentsPageId, tid, status)
-          }
-        />
-      )}
-
-      {overlay.updatesOpen && (
-        <UpdatesDrawer
-          pageTitle={activePage.title}
-          isFollowing={collab.isFollowingActivePage}
-          layoutMode={overlay.updatesAutoOverlay ? 'overlay' : 'docked'}
-          onToggleFollow={() =>
-            collab.setFollowedPageIds((prev) => ({
-              ...prev,
-              [activePage.id]: !prev[activePage.id],
-            }))
-          }
-          activities={collab.activePageActivities}
-          onSwitchToHistory={() => overlay.setHistoryOpen(true)}
-          onClose={() => overlay.setUpdatesOpen(false)}
-        />
-      )}
-
       {overlay.settingsOpen && (
         <SettingsModal
           open={true}
@@ -345,6 +268,7 @@ export function AppShellModals({
           onDownloadUpdateApk={desktop.isNativeApp ? desktop.handleDownloadUpdateApk : undefined}
           authenticatedUser={auth.authenticatedUser}
           serverOnline={auth.serverOnline}
+          isConnectedToServer={workspace.adapterMode === 'server-api'}
           isLocalOnlyMode={
             workspace.adapterMode === 'local-offline' &&
             (auth.localOnlyOptIn || desktop.isNativeApp || Boolean(import.meta.env.PROD))
@@ -375,6 +299,7 @@ export function AppShellModals({
           pageCount={workspace.activePages.length}
           actorId={collab.currentUser.id}
           exportDisabled={Boolean(activePagePolicy.disable_export)}
+          isConnectedToServer={workspace.adapterMode === 'server-api'}
           pdfExportAvailable={workspace.meta?.capabilities.pdf_export ?? true}
           pdfExportUnavailableReason={workspace.meta?.capabilities.pdf_export_reason ?? null}
           onJobCompleted={(job) => {

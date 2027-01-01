@@ -8,6 +8,7 @@ import { getWorkspaceAnalytics } from '../lib/governance';
 export interface WorkspaceAnalyticsPanelProps {
   workspaceId: string;
   actorId?: string | undefined;
+  isConnectedToServer?: boolean | undefined;
   localPageCount?: number;
   localVerifiedCount?: number;
 }
@@ -47,9 +48,14 @@ function buildFallbackWorkspaceAnalytics(
 export function WorkspaceAnalyticsPanel({
   workspaceId,
   actorId,
+  isConnectedToServer,
   localPageCount = 0,
   localVerifiedCount = 0,
 }: WorkspaceAnalyticsPanelProps) {
+  const isRemoteWorkspace =
+    isConnectedToServer !== undefined
+      ? isConnectedToServer && isUuidV7(workspaceId)
+      : isUuidV7(workspaceId);
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [data, setData] = useState<WorkspaceAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -60,7 +66,7 @@ export function WorkspaceAnalyticsPanel({
   );
 
   useEffect(() => {
-    if (!isUuidV7(workspaceId)) {
+    if (!isRemoteWorkspace) {
       setData(fallback);
       return;
     }
@@ -79,7 +85,7 @@ export function WorkspaceAnalyticsPanel({
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, days, actorId, fallback]);
+  }, [workspaceId, days, actorId, fallback, isRemoteWorkspace]);
 
   const effective = data ?? fallback;
   const chartData = useMemo(

@@ -38,6 +38,7 @@ export interface BulkExportModalProps {
   pageCount?: number;
   actorId?: string;
   exportDisabled?: boolean;
+  isConnectedToServer?: boolean | undefined;
   pdfExportAvailable?: boolean;
   pdfExportUnavailableReason?: string | null;
   onJobCompleted?: (job: LocalBulkExportJobRecord) => void;
@@ -80,6 +81,7 @@ export function BulkExportModal({
   pageCount = 1,
   actorId,
   exportDisabled = false,
+  isConnectedToServer,
   pdfExportAvailable = true,
   pdfExportUnavailableReason = null,
   onJobCompleted,
@@ -132,10 +134,11 @@ export function BulkExportModal({
     setError(null);
 
     try {
-      if (
-        isUuidV7(workspaceId) &&
-        (scope === 'workspace' || (rootBlockId && isUuidV7(rootBlockId)))
-      ) {
+      const canUseServerApi =
+        isConnectedToServer !== undefined
+          ? isConnectedToServer && isUuidV7(workspaceId)
+          : isUuidV7(workspaceId);
+      if (canUseServerApi && (scope === 'workspace' || (rootBlockId && isUuidV7(rootBlockId)))) {
         const created = await createBulkExportJobApi({
           workspace_id: workspaceId,
           scope,

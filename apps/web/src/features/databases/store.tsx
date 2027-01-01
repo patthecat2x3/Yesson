@@ -1310,7 +1310,87 @@ export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
         properties?: Record<string, unknown>;
       },
     ) => {
-      const prevRowsSnapshot = collectionsRef.current[collectionId]?.rows ?? null;
+      const prevCollection = collectionsRef.current[collectionId] ?? null;
+      const prevRowsSnapshot = prevCollection?.rows ?? null;
+
+      // Emit structured propertyDiff event for Notion-style Updates stream (zero overhead on scroll/render)
+      if (patch.properties && prevCollection && typeof window !== 'undefined') {
+        const existingRow = prevCollection.rows.find((r) => r.id === rowId);
+        if (existingRow) {
+          const resolveDisplayValue = (
+            prop: ClientPropertyDef,
+            rawVal: unknown,
+          ): { text: string; color?: string } => {
+            if (rawVal === null || rawVal === undefined || rawVal === '') {
+              return { text: 'Empty' };
+            }
+            if (prop.type === 'select' || prop.type === 'status') {
+              const cfg = prop.config as {
+                options?: ReadonlyArray<{ id: string; name: string; color?: string }>;
+              };
+              const valStr = String(rawVal);
+              const opt = cfg.options?.find((o) => o.id === valStr || o.name === valStr);
+              if (opt) {
+                return opt.color ? { text: opt.name, color: opt.color } : { text: opt.name };
+              }
+              return { text: valStr };
+            }
+            if (prop.type === 'multi_select' && Array.isArray(rawVal)) {
+              const cfg = prop.config as {
+                options?: ReadonlyArray<{ id: string; name: string; color?: string }>;
+              };
+              const labels: string[] = [];
+              let firstColor: string | undefined;
+              for (const id of rawVal) {
+                const s = String(id);
+                const opt = cfg.options?.find((o) => o.id === s || o.name === s);
+                labels.push(opt ? opt.name : s);
+                if (!firstColor && opt?.color) firstColor = opt.color;
+              }
+              const joined = labels.join(', ') || 'Empty';
+              return firstColor ? { text: joined, color: firstColor } : { text: joined };
+            }
+            if (prop.type === 'checkbox') {
+              return { text: rawVal ? 'Checked' : 'Unchecked', color: rawVal ? 'green' : 'gray' };
+            }
+            if (typeof rawVal === 'string' || typeof rawVal === 'number') {
+              return { text: String(rawVal) };
+            }
+            if (typeof rawVal === 'object' && 'start' in rawVal) {
+              const d = rawVal as { start?: unknown; end?: unknown };
+              const start = typeof d.start === 'string' ? d.start : '';
+              const end = typeof d.end === 'string' && d.end !== start ? ` -> ${d.end}` : '';
+              return { text: start ? `${start}${end}` : 'Empty' };
+            }
+            return { text: JSON.stringify(rawVal) };
+          };
+
+          for (const [propId, nextRaw] of Object.entries(patch.properties)) {
+            const propDef = prevCollection.properties.find((p) => p.id === propId);
+            if (!propDef) continue;
+            const prevRaw = existingRow.properties[propId];
+            if (JSON.stringify(prevRaw) === JSON.stringify(nextRaw)) continue;
+            const beforeInfo = resolveDisplayValue(propDef, prevRaw);
+            const afterInfo = resolveDisplayValue(propDef, nextRaw);
+            if (beforeInfo.text === afterInfo.text) continue;
+            window.dispatchEvent(
+              new CustomEvent('yesson:db-property-updated', {
+                detail: {
+                  collectionId,
+                  rowId,
+                  rowTitle: patch.title ?? existingRow.title ?? 'Untitled',
+                  rowIcon: patch.icon ?? existingRow.icon ?? undefined,
+                  propertyName: propDef.name,
+                  before: beforeInfo.text,
+                  after: afterInfo.text,
+                  beforeColor: beforeInfo.color,
+                  afterColor: afterInfo.color,
+                },
+              }),
+            );
+          }
+        }
+      }
 
       setCollections((prev) => {
         const col = prev[collectionId];

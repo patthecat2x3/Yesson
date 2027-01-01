@@ -27,6 +27,9 @@ import {
   RagBackfillTelemetrySchema,
   RagBackfillTriggerSchema,
   RagChunkCitationSchema,
+  RagChunkItemSchema,
+  RagChunkListResponseSchema,
+  RagChunkUpdateRequestSchema,
   RagEgressPolicySchema,
   RagEmbeddingProviderModeSchema,
   RagMatchSourceSchema,
@@ -595,6 +598,9 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('StartRagBackfillRequest', StartRagBackfillRequestSchema);
   registry.register('ControlRagBackfillRequest', ControlRagBackfillRequestSchema);
   registry.register('RagBackfillJobListResponse', RagBackfillJobListResponseSchema);
+  registry.register('RagChunkItem', RagChunkItemSchema);
+  registry.register('RagChunkListResponse', RagChunkListResponseSchema);
+  registry.register('RagChunkUpdateRequest', RagChunkUpdateRequestSchema);
   registry.register('Reminder', ReminderSchema);
   registry.register('CreateReminderRequest', CreateReminderRequestSchema);
   registry.register('UpdateReminderRequest', UpdateReminderRequestSchema);
@@ -4932,6 +4938,97 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       },
       404: {
         description: 'Backfill job not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/rag/chunks',
+    summary: 'List and filter indexed workspace RAG chunks for admin inspection',
+    tags: ['RAG Infrastructure'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+      query: z.object({
+        page_id: uuidV7Schema.optional(),
+        q: z.string().optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+        offset: z.coerce.number().int().min(0).optional(),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'Paginated workspace RAG chunks',
+        content: { 'application/json': { schema: RagChunkListResponseSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/workspaces/{workspaceId}/rag/chunks/{chunkId}',
+    summary:
+      'Manually edit an indexed RAG chunk, recalculate SHA-256 content hash, and optionally re-embed',
+    tags: ['RAG Infrastructure'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema, chunkId: uuidV7Schema }),
+      body: {
+        content: { 'application/json': { schema: RagChunkUpdateRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated RAG chunk item',
+        content: { 'application/json': { schema: RagChunkItemSchema } },
+      },
+      404: {
+        description: 'Chunk not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/workspaces/{workspaceId}/rag/chunks/{chunkId}',
+    summary: 'Delete an indexed RAG chunk from PostgreSQL and any configured external vector store',
+    tags: ['RAG Infrastructure'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema, chunkId: uuidV7Schema }),
+    },
+    responses: {
+      200: {
+        description: 'Deleted RAG chunk confirmation',
+        content: {
+          'application/json': {
+            schema: z.object({ deleted: z.literal(true), id: uuidV7Schema }),
+          },
+        },
+      },
+      404: {
+        description: 'Chunk not found',
         content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
       },
       401: {

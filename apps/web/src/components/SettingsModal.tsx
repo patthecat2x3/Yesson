@@ -164,6 +164,7 @@ export interface SettingsModalProps {
   onDownloadUpdateApk?: ((url: string) => void) | undefined;
   authenticatedUser?: AuthUser | null;
   serverOnline?: boolean;
+  isConnectedToServer?: boolean;
   isLocalOnlyMode?: boolean;
   onConnectServer?: (() => void) | undefined;
   onSessionRevoked?: (() => void) | undefined;
@@ -247,11 +248,14 @@ export function SettingsModal({
   onDownloadUpdateApk,
   authenticatedUser = null,
   serverOnline = false,
+  isConnectedToServer,
   isLocalOnlyMode = false,
   onConnectServer,
   onSessionRevoked,
   onRequestSignIn,
 }: SettingsModalProps) {
+  const effectiveConnectedToServer =
+    isConnectedToServer !== undefined ? isConnectedToServer : serverOnline && !isLocalOnlyMode;
   const escapeId = useId();
   const headingId = `settings-modal-heading-${escapeId}`;
   const panelId = `settings-modal-panel-${escapeId}`;
@@ -490,11 +494,11 @@ export function SettingsModal({
     });
     entries.push({
       id: 'search_rag',
-      label: 'Search & Indexing',
+      label: 'Search & RAG',
       group: 'Admin',
       icon: <Database size={14} />,
       keywords:
-        'admin search indexing rag retrieval pgvector qdrant vector embeddings rerank backfill egress teamspace opt-out',
+        'admin search rag indexing retrieval chunks pgvector qdrant vector database postgres local engine mcp embeddings rerank backfill egress teamspace opt-out',
       testId: 'settings-tab-search-rag',
     });
 
@@ -506,7 +510,6 @@ export function SettingsModal({
       'audit_log',
       'analytics',
       'retention',
-      'search_rag',
     ]);
     if (isLocalOnlyMode && !showServerTabsInLocal) {
       return entries.filter((entry) => !SERVER_ONLY_TABS.has(entry.id) || entry.id === tab);
@@ -1461,13 +1464,37 @@ export function SettingsModal({
             )}
 
             {/* WORKSPACE -> IMPORT */}
-            {tab === 'import' && <NotionImportPanel workspaceId={activeWorkspace.id} />}
+            {tab === 'import' && (
+              <NotionImportPanel
+                workspaceId={activeWorkspace.id}
+                isLocalOnlyMode={isLocalOnlyMode}
+                isConnectedToServer={effectiveConnectedToServer}
+                onConnectServer={
+                  onConnectServer
+                    ? () => {
+                        onClose();
+                        onConnectServer();
+                      }
+                    : undefined
+                }
+              />
+            )}
 
             {/* FEATURES -> CONNECTIONS (Unified API, Webhooks & MCP AI Assistants) */}
             {tab === 'connections' && (
               <ConnectionsSettingsPanel
                 workspaceId={activeWorkspace.id}
                 actorId={currentUser?.id}
+                isLocalOnlyMode={isLocalOnlyMode}
+                isConnectedToServer={effectiveConnectedToServer}
+                onConnectServer={
+                  onConnectServer
+                    ? () => {
+                        onClose();
+                        onConnectServer();
+                      }
+                    : undefined
+                }
                 onOpenSearchRag={() => setTab('search_rag')}
               />
             )}
@@ -1814,6 +1841,7 @@ export function SettingsModal({
                   onPolicyUpdated={onWorkspaceSecurityPolicyChange}
                   onNavigateTab={(nextTab) => setTab(nextTab)}
                   isLocalOnlyMode={isLocalOnlyMode}
+                  isConnectedToServer={effectiveConnectedToServer}
                   onConnectServer={
                     onConnectServer
                       ? () => {
@@ -1829,7 +1857,11 @@ export function SettingsModal({
             {/* ADMIN -> AUDIT LOG */}
             {tab === 'audit_log' && (
               <section>
-                <AuditLogSettingsPanel workspaceId={activeWorkspace.id} actorId={currentUser?.id} />
+                <AuditLogSettingsPanel
+                  workspaceId={activeWorkspace.id}
+                  actorId={currentUser?.id}
+                  isConnectedToServer={effectiveConnectedToServer}
+                />
               </section>
             )}
 
@@ -1839,6 +1871,7 @@ export function SettingsModal({
                 <WorkspaceAnalyticsPanel
                   workspaceId={activeWorkspace.id}
                   actorId={currentUser?.id}
+                  isConnectedToServer={effectiveConnectedToServer}
                   localPageCount={localPageCount}
                   localVerifiedCount={localVerifiedCount}
                 />
@@ -1851,6 +1884,7 @@ export function SettingsModal({
                 <RetentionSettingsPanel
                   workspaceId={activeWorkspace.id}
                   actorId={currentUser?.id}
+                  isConnectedToServer={effectiveConnectedToServer}
                 />
               </section>
             )}
@@ -1863,6 +1897,7 @@ export function SettingsModal({
                   actorId={currentUser?.id}
                   teamspaces={teamspaces}
                   isLocalOnlyMode={isLocalOnlyMode}
+                  isConnectedToServer={effectiveConnectedToServer}
                   onConnectServer={
                     onConnectServer
                       ? () => {

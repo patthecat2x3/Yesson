@@ -37,6 +37,7 @@ import * as m0023 from './migrations/0023_rag_chunks_and_embeddings.js';
 import * as m0024 from './migrations/0024_blob_asset_block_ownership.js';
 import * as m0025 from './migrations/0025_synced_block_state.js';
 import * as m0026 from './migrations/0026_page_snapshot_label.js';
+import * as m0027 from './migrations/0027_page_viewer_history.js';
 
 export const migrations: Record<string, Migration> = {
   '0001_initial_workspace_and_healthcheck': m0001,
@@ -65,6 +66,7 @@ export const migrations: Record<string, Migration> = {
   '0024_blob_asset_block_ownership': m0024,
   '0025_synced_block_state': m0025,
   '0026_page_snapshot_label': m0026,
+  '0027_page_viewer_history': m0027,
 };
 
 /**

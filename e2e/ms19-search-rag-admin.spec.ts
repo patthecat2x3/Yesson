@@ -135,11 +135,29 @@ test.describe('P-M19-03: Settings -> Admin -> Search & RAG Infrastructure Panel'
       );
 
       const now = new Date();
+      const seededChunkId = createUuidV7();
+      const seededBlockId = createUuidV7();
+      const seededText = 'Initial indexed chunk text for live Chunk Inspector E2E.';
+      const seededHash = crypto.createHash('sha256').update(seededText, 'utf8').digest('hex');
       await pool.query(
         `INSERT INTO block (id, workspace_id, teamspace_id, type, title, sort_key, created_at, updated_at)
          VALUES ($1, $2, $3, 'page', 'Architecture Spec', 'a0', $5, $5),
                 ($4, $2, $6, 'page', 'Legal Agreement', 'a1', $5, $5)`,
         [page1Id, workspaceId, tsEngId, page2Id, now, tsLegalId],
+      );
+      await pool.query(
+        `INSERT INTO rag_chunk (id, workspace_id, page_id, start_block_uuid, end_block_uuid, heading_path, chunk_index, content, content_hash, token_estimate, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $4, $5::jsonb, 0, $6, $7, 15, $8, $8)`,
+        [
+          seededChunkId,
+          workspaceId,
+          page1Id,
+          seededBlockId,
+          JSON.stringify(['Architecture']),
+          seededText,
+          seededHash,
+          now,
+        ],
       );
 
       serverProc = spawn(
@@ -258,12 +276,35 @@ test.describe('P-M19-03: Settings -> Admin -> Search & RAG Infrastructure Panel'
       await expect(page.getByTestId('rag-backfill-feedback')).toContainText('Backfill job queued', {
         timeout: 10_000,
       });
-      await expect(page.getByTestId('rag-backfill-jobs-list')).toContainText(
-        /Completed|Running|Queued/,
-        {
-          timeout: 10_000,
-        },
+      await expect(page.getByTestId('rag-backfill-jobs-list')).toContainText('Completed', {
+        timeout: 15_000,
+      });
+
+      // 4b. P-M23D-05: In-App Indexed Chunks Inspector — refresh after backfill completes, inspect, manually edit + save, and delete
+      await page.getByTestId('rag-chunks-refresh-btn').click();
+      await expect(page.getByTestId(`rag-chunk-row-${seededChunkId}`)).toHaveCount(0, {
+        timeout: 10_000,
+      });
+      const firstChunkRow = page.locator('[data-testid^="rag-chunk-row-"]').first();
+      await expect(firstChunkRow).toBeVisible({ timeout: 10_000 });
+      const chunkRowTestId = await firstChunkRow.getAttribute('data-testid');
+      expect(chunkRowTestId).toBeTruthy();
+      const liveChunkId = chunkRowTestId!.replace('rag-chunk-row-', '');
+
+      await page.getByTestId(`rag-chunk-edit-btn-${liveChunkId}`).click();
+      await page
+        .getByTestId('rag-chunk-edit-textarea')
+        .fill('Manually edited chunk content verified via Search & RAG Inspector.');
+      await page.getByTestId('rag-chunk-save-btn').click();
+      await expect(page.getByTestId('rag-chunk-edit-textarea')).toHaveCount(0, { timeout: 10_000 });
+      await expect(page.getByTestId(`rag-chunk-row-${liveChunkId}`)).toContainText(
+        'Manually edited chunk content verified via Search & RAG Inspector.',
+        { timeout: 10_000 },
       );
+      await page.getByTestId(`rag-chunk-delete-btn-${liveChunkId}`).click();
+      await expect(page.getByTestId(`rag-chunk-row-${liveChunkId}`)).toHaveCount(0, {
+        timeout: 10_000,
+      });
 
       // 5. WCAG 2.1 AA Accessibility Audit (0 critical/serious violations in Light & Dark modes)
       const lightAxe = await new AxeBuilder({ page })

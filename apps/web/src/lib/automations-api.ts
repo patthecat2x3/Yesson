@@ -14,7 +14,7 @@ import {
   ProcessAutomationsResponseSchema,
   isUuidV7,
 } from '@yesson/contracts';
-import { apiFetch } from './api-fetch';
+import { apiFetch, parseJsonResponse } from './api-fetch';
 import { CSRF_HEADER_NAME, getCsrfTokenFromCookie } from './csrf';
 import { getApiBaseUrl } from './server-config';
 
@@ -70,24 +70,14 @@ async function requestAutomationJson<T>(
     ...(hasBody ? { body: JSON.stringify(options.body) } : {}),
   });
 
-  if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-    let code: string | undefined;
-    try {
-      const payload = (await response.json()) as { message?: string; code?: string };
-      if (typeof payload.message === 'string' && payload.message.trim().length > 0) {
-        message = payload.message;
-      }
-      if (typeof payload.code === 'string') {
-        code = payload.code;
-      }
-    } catch {
-      // Ignore non-JSON error body
-    }
-    throw new AutomationsApiError(message, response.status, code);
-  }
-
-  return (await response.json()) as T;
+  return parseJsonResponse<T>(response, {
+    errorFactory: (message, status, body) =>
+      new AutomationsApiError(
+        message,
+        status,
+        typeof body?.['code'] === 'string' ? body['code'] : undefined,
+      ),
+  });
 }
 
 export async function listAutomationRules(

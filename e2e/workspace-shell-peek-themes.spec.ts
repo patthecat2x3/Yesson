@@ -126,13 +126,14 @@ test.describe('P-M02-01 — Workspace Shell, Sidebar, Peek Modes, Breadcrumbs & 
     await fwdBtn.click();
     await expect(page.getByTestId('page-title-input')).toHaveValue('Second Page');
 
-    // Share stub & Updates button
+    // Share stub & Updates | Analytics docked panel button
     await page.getByTestId('topbar-share-btn').click();
     await expect(page.getByTestId('share-popover')).toBeVisible();
     expect(await page.getByTestId('share-popover').innerText()).not.toMatch(/Upgrade|Billing/i);
+    await page.keyboard.press('Escape');
     await page.getByTestId('topbar-updates-btn').click();
-    await expect(page.getByTestId('page-history-drawer')).toBeVisible();
-    await page.getByTestId('history-close-btn').click();
+    await expect(page.getByTestId('updates-drawer')).toBeVisible();
+    await page.getByTestId('right-panel-collapse-btn').click();
 
     // Navigate to page-1, then open page-2 in Side Peek
     await page.getByTestId('tree-row-page-1').click();

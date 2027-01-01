@@ -14,6 +14,7 @@ export interface PageConnectionsMenuProps {
   pageId: string;
   actorId?: string | undefined;
   canManage?: boolean | undefined;
+  isLocalOnlyMode?: boolean | undefined;
   onOpenManageSettings?: (() => void) | undefined;
   onCloseMenu?: (() => void) | undefined;
 }
@@ -23,17 +24,25 @@ export function PageConnectionsMenu({
   pageId,
   actorId,
   canManage = true,
+  isLocalOnlyMode = false,
   onOpenManageSettings,
   onCloseMenu,
 }: PageConnectionsMenuProps) {
   const [search, setSearch] = useState('');
   const [allApps, setAllApps] = useState<IntegrationApp[]>([]);
   const [connections, setConnections] = useState<PageConnection[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isLocalOnlyMode);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    if (isLocalOnlyMode) {
+      setAllApps([]);
+      setConnections([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -48,7 +57,7 @@ export function PageConnectionsMenu({
     } finally {
       setLoading(false);
     }
-  }, [workspaceId, pageId, actorId]);
+  }, [workspaceId, pageId, actorId, isLocalOnlyMode]);
 
   useEffect(() => {
     void load();
@@ -124,7 +133,20 @@ export function PageConnectionsMenu({
         </div>
       )}
 
-      {loading ? (
+      {isLocalOnlyMode ? (
+        <div
+          data-testid="page-connections-local-only"
+          className="px-2 py-2 space-y-1 text-[11px]"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
+          <div className="font-medium" style={{ color: 'var(--yesson-text)' }}>
+            No connections in Local-Only mode
+          </div>
+          <p className="leading-snug">
+            Connect a self-hosted Yesson server to manage API and OAuth integrations.
+          </p>
+        </div>
+      ) : loading ? (
         <div className="px-2 py-2 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
           Loading connections…
         </div>

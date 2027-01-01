@@ -24,13 +24,15 @@ test.describe('P-M09-02: Teamspaces Governance, Wiki Verification, Audit Log, An
     await expect(badge).toHaveAttribute('data-status', 'verified');
     await expect(badge).toContainText('Verified');
 
-    // 2. Page Analytics popover from TopBar
-    await page.getByTestId('topbar-analytics-btn').click();
-    const analyticsPopover = page.getByTestId('page-analytics-popover');
-    await expect(analyticsPopover).toBeVisible();
+    // 2. Docked Page Analytics tab inside Updates | Analytics right panel
+    await page.getByTestId('topbar-updates-btn').click();
+    await page.getByTestId('drawer-tab-analytics').click();
+    const analyticsTab = page.getByTestId('page-analytics-tab');
+    await expect(analyticsTab).toBeVisible();
     await expect(page.getByTestId('page-analytics-views')).toBeVisible();
-    await expect(page.getByTestId('page-analytics-unique')).toBeVisible();
     await expect(page.getByTestId('page-analytics-chart')).toBeVisible();
+    await expect(page.getByTestId('page-analytics-viewers-section')).toBeVisible();
+    await expect(page.getByTestId('page-analytics-editors-section')).toBeVisible();
     await page.keyboard.press('Escape');
 
     // 3. Open Settings -> Admin tabs (Teamspaces, Audit log, Analytics, Data retention)

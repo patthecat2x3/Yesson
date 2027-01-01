@@ -1,233 +1,468 @@
-import { pushEscapeHandler } from '@yesson/ui';
-import { Bell, BellOff, Edit3, FileDiff, MessageSquare, Shield, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
-import type { ClientPageActivityCategory, ClientPageActivityItem } from '../types/collaboration';
+import { pushEscapeHandler, Tooltip } from '@yesson/ui';
+import { Bell, BellOff, ChevronRight, Clock, FileText, Type, X } from 'lucide-react';
+import { useEffect, useId, useRef } from 'react';
+import { computeInlineTokenDiff } from '../lib/inline-diff';
+import type { ClientPageActivityItem } from '../types/collaboration';
+import type { WorkspacePerson } from '../types/inbox';
+import { PageAnalyticsTab } from './PageAnalyticsTab';
 
-function formatActivityTime(iso: string): string {
+function formatNotionDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('en-US', {
+  return d.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
+    year: 'numeric',
   });
 }
 
+function ActivityAvatar({ name, avatar }: { name: string; avatar?: string | null | undefined }) {
+  const trimmed = avatar?.trim() ?? '';
+  const isUrl =
+    trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:');
+  if (isUrl) {
+    return <img src={trimmed} alt={name} className="h-6 w-6 shrink-0 rounded-full object-cover" />;
+  }
+  const initial =
+    trimmed && trimmed.length <= 2 ? trimmed : (name.trim().charAt(0) || 'Y').toUpperCase();
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+      style={{
+        backgroundColor: 'var(--yesson-bg-active)',
+        color: 'var(--yesson-text)',
+      }}
+    >
+      {initial}
+    </span>
+  );
+}
+
+function InlineTitleDiffBlock({ before, after }: { before: string; after: string }) {
+  const tokens = computeInlineTokenDiff(before, after);
+  return (
+    <div className="mt-2 space-y-1 text-[12.5px]">
+      <div
+        className="flex items-center gap-1.5 text-[11.5px]"
+        style={{ color: 'var(--yesson-text-muted)' }}
+      >
+        <Type size={12} className="opacity-75" />
+        <span>Title</span>
+      </div>
+      <div className="leading-snug" style={{ color: 'var(--yesson-text)' }}>
+        {tokens.map((tok, i) => {
+          if (tok.kind === 'removed') {
+            return (
+              <span key={i} className="line-through" style={{ color: 'var(--yesson-text-muted)' }}>
+                {tok.text}
+              </span>
+            );
+          }
+          if (tok.kind === 'added') {
+            return (
+              <span
+                key={i}
+                className="rounded-[3px] px-0.5 font-medium"
+                style={{
+                  backgroundColor: 'var(--yesson-accent-subtle)',
+                  color: 'var(--yesson-accent)',
+                }}
+              >
+                {tok.text}
+              </span>
+            );
+          }
+          return <span key={i}>{tok.text}</span>;
+        })}
+      </div>
+    </div>
+  );
+}
+
+const VALID_TAG_COLORS = new Set([
+  'gray',
+  'brown',
+  'orange',
+  'yellow',
+  'green',
+  'blue',
+  'purple',
+  'pink',
+  'red',
+]);
+
+function resolveTagColorVars(
+  color: string | undefined,
+  fallback: 'yellow' | 'green',
+): { bg: string; fg: string } {
+  const normalized = color && VALID_TAG_COLORS.has(color) ? color : fallback;
+  return {
+    bg: `var(--yesson-bg-${normalized})`,
+    fg: `var(--yesson-color-${normalized})`,
+  };
+}
+
+function PropertyPillDiffBlock({
+  propertyName,
+  before,
+  after,
+  beforeColor,
+  afterColor,
+}: {
+  propertyName: string;
+  before: string;
+  after: string;
+  beforeColor?: string | undefined;
+  afterColor?: string | undefined;
+}) {
+  const beforeVars = resolveTagColorVars(beforeColor, 'yellow');
+  const afterVars = resolveTagColorVars(afterColor, 'green');
+  return (
+    <div data-testid="updates-property-diff" className="mt-2 space-y-1.5 text-[12px]">
+      <div className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+        {propertyName}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span
+          className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[11.5px] font-medium"
+          style={{
+            backgroundColor: beforeVars.bg,
+            color: beforeVars.fg,
+          }}
+        >
+          {before}
+        </span>
+        <ChevronRight size={12} style={{ color: 'var(--yesson-text-muted)' }} />
+        <span
+          className="inline-flex items-center rounded-[4px] px-1.5 py-0.5 text-[11.5px] font-medium"
+          style={{
+            backgroundColor: afterVars.bg,
+            color: afterVars.fg,
+          }}
+        >
+          {after}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export interface UpdatesDrawerProps {
+  workspaceId: string;
+  pageId: string;
   pageTitle: string;
+  pageIcon?: string | undefined;
+  breadcrumbPath?: string | undefined;
+  activeTab?: 'updates' | 'analytics';
+  onTabChange?: ((tab: 'updates' | 'analytics') => void) | undefined;
   isFollowing: boolean;
   onToggleFollow: () => void;
   activities: readonly ClientPageActivityItem[];
-  onSwitchToHistory?: (() => void) | undefined;
-  /** `'docked'` reserves main-canvas width; `'overlay'` floats above editor without flex-squeezing. */
+  onSwitchToHistory?: ((snapshotId?: string | null) => void) | undefined;
+  /** When true, rendered inside DockedRightPanel without its own fixed positioning or duplicate top bar. */
+  embedded?: boolean;
   layoutMode?: 'docked' | 'overlay';
   onClose: () => void;
+  // Analytics props
+  actorId?: string | undefined;
+  isConnectedToServer: boolean;
+  currentUser: WorkspacePerson;
+  localViewCount?: number;
+  localEditCount?: number;
+  createdAt?: string | undefined;
+  createdByName?: string | undefined;
+  createdByAvatar?: string | null | undefined;
+  lastEditedAt?: string | undefined;
+  lastEditedByName?: string | undefined;
+  lastEditedByAvatar?: string | null | undefined;
 }
 
 export function UpdatesDrawer({
+  workspaceId,
+  pageId,
   pageTitle,
+  pageIcon,
+  breadcrumbPath,
+  activeTab = 'updates',
+  onTabChange,
   isFollowing,
   onToggleFollow,
   activities,
   onSwitchToHistory,
-  layoutMode = 'overlay',
+  embedded = false,
+  layoutMode = 'docked',
   onClose,
+  actorId,
+  isConnectedToServer,
+  currentUser,
+  localViewCount = 1,
+  localEditCount = 0,
+  createdAt,
+  createdByName,
+  createdByAvatar,
+  lastEditedAt,
+  lastEditedByName,
+  lastEditedByAvatar,
 }: UpdatesDrawerProps) {
-  const [filter, setFilter] = useState<'all' | ClientPageActivityCategory>('all');
   const escapeId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
+    if (embedded) return;
     return pushEscapeHandler(`updates-drawer-${escapeId}`, () => onCloseRef.current(), {
       modal: false,
     });
-  }, [escapeId]);
+  }, [escapeId, embedded]);
 
-  const visible = filter === 'all' ? activities : activities.filter((a) => a.category === filter);
-
-  const isOverlay = layoutMode === 'overlay';
-
-  return (
-    <aside
+  const content = (
+    <div
       data-testid="updates-drawer"
       data-panel-layout={layoutMode}
-      aria-label={`Updates for ${pageTitle || 'Untitled'}`}
-      className={`yesson-animate-drawer-right-in fixed right-0 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height))] bottom-0 flex w-[min(380px,100vw)] max-w-full flex-col border-l ${
-        isOverlay
-          ? 'z-[var(--yesson-z-drawer,40)] shadow-2xl'
-          : 'z-[var(--yesson-z-sidebar,30)] shadow-lg'
-      }`}
+      className="flex h-full min-h-0 flex-1 flex-col overflow-hidden"
       style={{
-        borderColor: 'var(--yesson-border)',
         backgroundColor: 'var(--yesson-bg)',
+        color: 'var(--yesson-text)',
       }}
     >
-      {/* Unified Tabbed Header: Updates | Version history */}
+      {/* 1:1 Notion Tab Header: Updates | Analytics */}
       <div
-        className="flex items-center justify-between gap-2 border-b px-4 pt-2.5"
+        className="flex shrink-0 items-center justify-between gap-2 border-b px-4 pt-1 select-none"
         style={{ borderColor: 'var(--yesson-border)' }}
       >
         <div
           role="tablist"
-          aria-label="Page updates and history"
+          aria-label="Page updates and analytics"
           className="flex items-center gap-4"
         >
           <button
             type="button"
             role="tab"
-            aria-selected="true"
+            aria-selected={activeTab === 'updates'}
             data-testid="drawer-tab-updates"
-            className="border-b-2 pb-2 text-xs font-semibold cursor-pointer"
-            style={{ borderColor: 'var(--yesson-text)', color: 'var(--yesson-text)' }}
+            onClick={() => onTabChange?.('updates')}
+            className="border-b-2 pb-2 text-[13px] transition-colors cursor-pointer"
+            style={{
+              borderColor: activeTab === 'updates' ? 'var(--yesson-text)' : 'transparent',
+              color: activeTab === 'updates' ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+              fontWeight: activeTab === 'updates' ? 600 : 500,
+            }}
           >
             Updates
           </button>
-          {onSwitchToHistory && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected="false"
-              data-testid="updates-switch-to-history"
-              onClick={onSwitchToHistory}
-              className="border-b-2 border-transparent pb-2 text-xs font-medium opacity-60 hover:opacity-100 cursor-pointer"
-            >
-              Version history
-            </button>
-          )}
-        </div>
-
-        <div className="mb-1.5 flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            data-testid="page-follow-toggle"
-            aria-pressed={isFollowing}
-            onClick={onToggleFollow}
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer ${
-              isFollowing ? '' : 'yesson-hover'
-            }`}
-            style={
-              isFollowing
-                ? {
-                    borderColor: 'var(--yesson-accent)',
-                    backgroundColor: 'var(--yesson-accent-subtle)',
-                    color: 'var(--yesson-accent)',
-                  }
-                : { borderColor: 'var(--yesson-border)' }
-            }
-          >
-            {isFollowing ? <Bell size={11} /> : <BellOff size={11} />}
-            <span>{isFollowing ? 'Following' : 'Follow'}</span>
-          </button>
 
           <button
             type="button"
-            data-testid="updates-drawer-close"
-            aria-label="Close Updates"
-            onClick={onClose}
-            className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
-          >
-            <X size={14} />
-          </button>
-        </div>
-      </div>
-
-      {/* Category Filter Pills */}
-      <div
-        className="flex flex-wrap items-center gap-1 border-b px-4 py-2 text-[11px]"
-        style={{
-          borderColor: 'var(--yesson-border)',
-          backgroundColor: 'var(--yesson-bg-subtle)',
-        }}
-      >
-        {(
-          [
-            ['all', 'All'],
-            ['edit', 'Edits'],
-            ['comment', 'Comments'],
-            ['suggestion', 'Suggestions'],
-            ['permission', 'Permissions'],
-          ] as const
-        ).map(([cat, label]) => (
-          <button
-            key={cat}
-            type="button"
-            data-testid={`updates-filter-${cat}`}
-            aria-pressed={filter === cat}
-            onClick={() => setFilter(cat)}
-            className={`rounded-md px-2 py-0.5 font-medium cursor-pointer ${
-              filter === cat ? '' : 'opacity-70 hover:opacity-100'
-            }`}
-            style={
-              filter === cat
-                ? {
-                    backgroundColor: 'var(--yesson-accent-subtle)',
-                    color: 'var(--yesson-accent)',
-                  }
-                : undefined
-            }
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Chronological Feed */}
-      <div className="flex-1 overflow-y-auto p-4">
-        {visible.length === 0 ? (
-          <div
-            data-testid="updates-drawer-empty"
-            className="rounded-lg border border-dashed p-6 text-center text-xs"
+            role="tab"
+            aria-selected={activeTab === 'analytics'}
+            data-testid="drawer-tab-analytics"
+            onClick={() => onTabChange?.('analytics')}
+            className="border-b-2 pb-2 text-[13px] transition-colors cursor-pointer"
             style={{
-              borderColor: 'var(--yesson-border)',
-              color: 'var(--yesson-text-muted)',
+              borderColor: activeTab === 'analytics' ? 'var(--yesson-text)' : 'transparent',
+              color: activeTab === 'analytics' ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
+              fontWeight: activeTab === 'analytics' ? 600 : 500,
             }}
           >
-            No activity recorded for this page yet.
-          </div>
-        ) : (
-          <ul data-testid="updates-activity-list" className="space-y-2.5">
-            {visible.map((item) => (
-              <li
-                key={item.id}
-                data-testid={`updates-item-${item.category}`}
-                className="flex items-start gap-2.5 rounded-lg border p-2.5 text-xs"
-                style={{
-                  borderColor: 'var(--yesson-border)',
-                  backgroundColor: 'var(--yesson-bg-elevated)',
-                }}
+            Analytics
+          </button>
+        </div>
+
+        <div className="mb-1.5 flex items-center gap-1 shrink-0">
+          <Tooltip content={isFollowing ? 'Unfollow page updates' : 'Follow page updates'} asChild>
+            <button
+              type="button"
+              data-testid="page-follow-toggle"
+              aria-pressed={isFollowing}
+              aria-label={isFollowing ? 'Following page updates' : 'Follow page updates'}
+              onClick={onToggleFollow}
+              className="flex h-6 w-6 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
+              style={{
+                color: isFollowing ? 'var(--yesson-accent)' : 'var(--yesson-text-muted)',
+              }}
+            >
+              {isFollowing ? <Bell size={13.5} /> : <BellOff size={13.5} />}
+            </button>
+          </Tooltip>
+
+          {!embedded && (
+            <Tooltip content="Close updates" asChild>
+              <button
+                type="button"
+                data-testid="updates-drawer-close"
+                aria-label="Close Updates"
+                onClick={onClose}
+                className="flex h-6 w-6 items-center justify-center rounded-[5px] opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
               >
-                <div className="mt-0.5 shrink-0">
-                  {item.category === 'comment' ? (
-                    <MessageSquare size={14} style={{ color: 'var(--yesson-status-warn-fg)' }} />
-                  ) : item.category === 'suggestion' ? (
-                    <FileDiff size={14} style={{ color: 'var(--yesson-color-purple)' }} />
-                  ) : item.category === 'permission' ? (
-                    <Shield size={14} style={{ color: 'var(--yesson-status-info-fg)' }} />
-                  ) : (
-                    <Edit3 size={14} style={{ color: 'var(--yesson-status-ok-fg)' }} />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold truncate">
-                      {item.actorAvatar} {item.actorName}
-                    </span>
-                    <span
-                      className="shrink-0 text-[10px]"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                    >
-                      {formatActivityTime(item.createdAt)}
-                    </span>
-                  </div>
-                  <p className="text-xs opacity-85 leading-snug">{item.summary}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+                <X size={14} />
+              </button>
+            </Tooltip>
+          )}
+        </div>
       </div>
+
+      {/* Tab Panel Body */}
+      {activeTab === 'analytics' ? (
+        <PageAnalyticsTab
+          workspaceId={workspaceId}
+          pageId={pageId}
+          actorId={actorId}
+          isConnectedToServer={isConnectedToServer}
+          currentUser={currentUser}
+          localViewCount={localViewCount}
+          localEditCount={localEditCount}
+          createdAt={createdAt}
+          createdByName={createdByName}
+          createdByAvatar={createdByAvatar}
+          lastEditedAt={lastEditedAt}
+          lastEditedByName={lastEditedByName}
+          lastEditedByAvatar={lastEditedByAvatar}
+        />
+      ) : (
+        <div className="flex-1 overflow-y-auto px-4 py-3">
+          {activities.length === 0 ? (
+            <div
+              data-testid="updates-drawer-empty"
+              className="py-10 text-center text-xs"
+              style={{ color: 'var(--yesson-text-muted)' }}
+            >
+              No activity recorded for this page yet.
+            </div>
+          ) : (
+            <ul
+              data-testid="updates-activity-list"
+              className="divide-y divide-[var(--yesson-border-subtle)]"
+            >
+              {activities.map((item) => {
+                const actorDisplay =
+                  item.actorId === currentUser.id ? 'You' : item.actorName || 'You';
+                const actionVerb =
+                  item.category === 'comment'
+                    ? 'commented on'
+                    : item.category === 'permission'
+                      ? 'updated access on'
+                      : item.category === 'suggestion'
+                        ? 'suggested changes on'
+                        : 'edited';
+                const resolvedTitle = item.pageTitle || pageTitle || 'Untitled';
+                const resolvedIcon = item.pageIcon ?? pageIcon;
+                const resolvedPath = item.breadcrumbPath ?? breadcrumbPath;
+
+                return (
+                  <li
+                    key={item.id}
+                    data-testid={`updates-item-${item.category}`}
+                    className="flex items-start gap-2.5 py-3.5 first:pt-1 text-[13px]"
+                    style={{ borderColor: 'var(--yesson-border-subtle)' }}
+                  >
+                    <div className="mt-0.5 shrink-0">
+                      <ActivityAvatar name={item.actorName || 'You'} avatar={item.actorAvatar} />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 leading-snug break-words">
+                          <span>{actorDisplay} </span>
+                          <span>{actionVerb} </span>
+                          <span className="font-semibold">
+                            {resolvedIcon ? (
+                              <span
+                                aria-hidden="true"
+                                className="mr-1 inline-block align-baseline text-[12.5px]"
+                              >
+                                {resolvedIcon}
+                              </span>
+                            ) : (
+                              <FileText
+                                size={12.5}
+                                className="mr-1 inline-block align-[-2px] opacity-65"
+                              />
+                            )}
+                            {resolvedTitle}
+                          </span>
+                        </div>
+
+                        {onSwitchToHistory && (
+                          <Tooltip content="View in version history" side="left" asChild>
+                            <button
+                              type="button"
+                              data-testid="update-item-history-btn"
+                              aria-label="View version history"
+                              onClick={() => onSwitchToHistory(item.snapshotId ?? null)}
+                              className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] opacity-55 hover:opacity-100 yesson-hover cursor-pointer"
+                            >
+                              <Clock size={13.5} />
+                            </button>
+                          </Tooltip>
+                        )}
+                      </div>
+
+                      {/* Muted Date · Workspace / ... / Parent breadcrumb */}
+                      <div
+                        className="mt-1 truncate text-[11.5px]"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        {formatNotionDate(item.createdAt)}
+                        {resolvedPath ? ` · ${resolvedPath}` : ''}
+                      </div>
+
+                      {/* Structured Title Diff (Notion Screenshot 1 parity) */}
+                      {item.titleDiff && (
+                        <InlineTitleDiffBlock
+                          before={item.titleDiff.before}
+                          after={item.titleDiff.after}
+                        />
+                      )}
+
+                      {/* Structured DB Property Pill Diff (Notion Screenshot 4/5 parity) */}
+                      {item.propertyDiff && (
+                        <PropertyPillDiffBlock
+                          propertyName={item.propertyDiff.propertyName}
+                          before={item.propertyDiff.before}
+                          after={item.propertyDiff.after}
+                          beforeColor={item.propertyDiff.beforeColor}
+                          afterColor={item.propertyDiff.afterColor}
+                        />
+                      )}
+
+                      {/* Clean fallback summary when distinct from the header line */}
+                      {!item.titleDiff &&
+                        !item.propertyDiff &&
+                        item.summary &&
+                        item.summary.trim() !== `Edited "${resolvedTitle}"` && (
+                          <p
+                            className="mt-1.5 text-[12px] leading-snug"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            {item.summary}
+                          </p>
+                        )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  if (embedded) {
+    return content;
+  }
+
+  return (
+    <aside
+      aria-label={`Updates for ${pageTitle || 'Untitled'}`}
+      className="yesson-animate-drawer-right-in fixed right-0 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height))] bottom-0 z-[var(--yesson-z-drawer,40)] flex w-[min(360px,100vw)] max-w-full flex-col border-l shadow-xl"
+      style={{
+        borderColor: 'var(--yesson-border)',
+        backgroundColor: 'var(--yesson-bg)',
+      }}
+    >
+      {content}
     </aside>
   );
 }

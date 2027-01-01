@@ -74,6 +74,7 @@ export interface PageMenuProps {
   activePageId?: string | undefined;
   actorId?: string | undefined;
   canManageConnections?: boolean | undefined;
+  isLocalOnlyMode?: boolean | undefined;
   onOpenConnectionsSettings?: (() => void) | undefined;
   securityPolicy?: EffectiveSecurityPolicy | undefined;
   onDuplicateToWorkspace?: (() => void) | undefined;
@@ -150,6 +151,7 @@ export function PageMenu({
   activePageId,
   actorId,
   canManageConnections = true,
+  isLocalOnlyMode = false,
   onOpenConnectionsSettings,
   securityPolicy,
   onDuplicateToWorkspace,
@@ -787,6 +789,7 @@ export function PageMenu({
                   pageId={activePageId}
                   actorId={actorId}
                   canManage={canManageConnections}
+                  isLocalOnlyMode={isLocalOnlyMode}
                   onOpenManageSettings={onOpenConnectionsSettings}
                   onCloseMenu={closeMenu}
                 />

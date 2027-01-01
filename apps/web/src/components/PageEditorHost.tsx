@@ -340,6 +340,7 @@ export function PageEditorHost({
       historyOpenControlled={isPrimary ? overlay.historyOpen : undefined}
       onHistoryOpenChange={isPrimary ? overlay.setHistoryOpen : undefined}
       historyLayoutMode={overlay.historyAutoOverlay ? 'overlay' : 'docked'}
+      disableBuiltInHistoryDrawer={isPrimary}
       verificationSlot={
         isPrimary ? (
           <WikiVerificationPopover

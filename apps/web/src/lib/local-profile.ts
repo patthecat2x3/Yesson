@@ -5,9 +5,9 @@ const LOCAL_PROFILE_EVENT = 'yesson:local-profile-updated';
 
 export const DEFAULT_LOCAL_PROFILE: WorkspacePerson = {
   id: 'local-user',
-  name: 'Local User',
-  handle: 'local',
-  avatar: 'L',
+  name: 'You',
+  handle: 'you',
+  avatar: 'Y',
 };
 
 export function readLocalUserProfile(): WorkspacePerson {
@@ -16,8 +16,7 @@ export function readLocalUserProfile(): WorkspacePerson {
     const raw = window.localStorage.getItem(STORAGE_KEY_LOCAL_PROFILE);
     if (!raw) return DEFAULT_LOCAL_PROFILE;
     const parsed = JSON.parse(raw) as Partial<WorkspacePerson>;
-    const name =
-      typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : 'Local User';
+    const name = typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : 'You';
     const handle =
       typeof parsed.handle === 'string' && parsed.handle.trim()
         ? parsed.handle.trim()

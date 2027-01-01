@@ -383,3 +383,67 @@ export const RagBackfillJobListResponseSchema = z
   .openapi('RagBackfillJobListResponse');
 
 export type RagBackfillJobListResponse = z.infer<typeof RagBackfillJobListResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// RAG Chunk Inspector & Manual Editor Schemas (P-M23D-05)
+// Workspace-admin inspection, manual chunk text editing, re-embedding & deletion.
+// ---------------------------------------------------------------------------
+
+export const RagChunkItemSchema = z
+  .object({
+    id: uuidV7Schema,
+    workspace_id: uuidV7Schema,
+    page_id: uuidV7Schema,
+    page_title: z.string(),
+    start_block_uuid: uuidV7Schema,
+    end_block_uuid: uuidV7Schema,
+    heading_path: z.array(z.string().max(500)).max(32).default([]),
+    chunk_index: z.number().int().nonnegative(),
+    content: z.string(),
+    content_hash: z.string().regex(/^[0-9a-f]{64}$/i, 'content_hash must be a 64-char SHA-256 hex'),
+    token_estimate: z.number().int().nonnegative(),
+    has_embedding: z.boolean(),
+    embedding_model: z.string().nullable().default(null),
+    embedding_dimensions: z.number().int().positive().nullable().default(null),
+    embedded_at: z.string().datetime().nullable().default(null),
+    created_at: z.string().datetime(),
+    updated_at: z.string().datetime(),
+  })
+  .openapi('RagChunkItem');
+
+export type RagChunkItem = z.infer<typeof RagChunkItemSchema>;
+
+export const RagChunkListQuerySchema = z
+  .object({
+    page_id: uuidV7Schema.optional(),
+    q: z.string().trim().max(500).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional().default(25),
+    offset: z.coerce.number().int().min(0).max(100_000).optional().default(0),
+  })
+  .openapi('RagChunkListQuery');
+
+export type RagChunkListQuery = z.infer<typeof RagChunkListQuerySchema>;
+
+export const RagChunkListResponseSchema = z
+  .object({
+    object: z.literal('list'),
+    total: z.number().int().nonnegative(),
+    limit: z.number().int().min(1).max(100),
+    offset: z.number().int().nonnegative(),
+    has_more: z.boolean(),
+    results: z.array(RagChunkItemSchema),
+  })
+  .openapi('RagChunkListResponse');
+
+export type RagChunkListResponse = z.infer<typeof RagChunkListResponseSchema>;
+
+export const RagChunkUpdateRequestSchema = z
+  .object({
+    content: z.string().trim().min(1).max(32_000),
+    heading_path: z.array(z.string().trim().min(1).max(500)).max(32).optional(),
+    reembed: z.boolean().optional().default(true),
+  })
+  .openapi('RagChunkUpdateRequest');
+
+export type RagChunkUpdateRequest = z.infer<typeof RagChunkUpdateRequestSchema>;
+export type RagChunkUpdateRequestInput = z.input<typeof RagChunkUpdateRequestSchema>;

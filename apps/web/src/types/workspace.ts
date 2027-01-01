@@ -54,6 +54,7 @@ export interface UserPreferences {
   notifications?: NotificationPreferences;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
+  rightPanelWidth: number;
   peekWidth: number;
   language: string;
   timezone: string;
@@ -76,6 +77,8 @@ export interface EditorViewSnapshot {
 
 export interface PageEditorHandle {
   getStats: () => { words: number; chars: number; blocks: number };
+  getCurrentMarkdown: () => string;
+  stopUndoCapturing: () => void;
   openHistory: () => void;
   exportMarkdown: () => void;
   exportHtml: () => void;

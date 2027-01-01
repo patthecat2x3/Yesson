@@ -3,6 +3,7 @@ import type { PageSnapshotEntry } from '../types/page';
 const SNAPSHOT_IDB_NAME = 'yesson-snapshots-v1';
 const SNAPSHOT_STORE_NAME = 'snapshots';
 const SNAPSHOT_IDB_VERSION = 1;
+export const MAX_LOCAL_SNAPSHOTS_PER_PAGE = 200;
 
 interface StoredSnapshotRecord {
   id: string;
@@ -139,14 +140,30 @@ export async function saveLocalSnapshot(
   if (!db) {
     const key = fallbackKey(workspaceId, pageId);
     const existing = memoryFallback.get(key) ?? [];
-    memoryFallback.set(key, [record, ...existing.filter((r) => r.id !== record.id)]);
+    const nextList = [record, ...existing.filter((r) => r.id !== record.id)].slice(
+      0,
+      MAX_LOCAL_SNAPSHOTS_PER_PAGE,
+    );
+    memoryFallback.set(key, nextList);
     return;
   }
 
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(SNAPSHOT_STORE_NAME, 'readwrite');
-      tx.objectStore(SNAPSHOT_STORE_NAME).put(record);
+      const store = tx.objectStore(SNAPSHOT_STORE_NAME);
+      store.put(record);
+      const index = store.index('by_workspace_page');
+      const allReq = index.getAll(IDBKeyRange.only([workspaceId, pageId]));
+      allReq.onsuccess = () => {
+        const rows = (allReq.result as StoredSnapshotRecord[] | undefined) ?? [];
+        if (rows.length > MAX_LOCAL_SNAPSHOTS_PER_PAGE) {
+          const sorted = [...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+          for (const stale of sorted.slice(MAX_LOCAL_SNAPSHOTS_PER_PAGE)) {
+            store.delete(stale.id);
+          }
+        }
+      };
       tx.oncomplete = () => {
         db.close();
         resolve();

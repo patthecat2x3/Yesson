@@ -33,6 +33,9 @@ import { IntegrationWebhooksSection } from './IntegrationWebhooksSection';
 export interface ConnectionsSettingsPanelProps {
   workspaceId: string;
   actorId?: string | undefined;
+  isLocalOnlyMode?: boolean | undefined;
+  isConnectedToServer?: boolean | undefined;
+  onConnectServer?: (() => void) | undefined;
   onOpenSearchRag?: (() => void) | undefined;
 }
 
@@ -45,10 +48,14 @@ function defaultCapabilitiesForKind(kind: IntegrationKind): IntegrationCapabilit
 export function ConnectionsSettingsPanel({
   workspaceId,
   actorId,
+  isLocalOnlyMode = false,
+  isConnectedToServer,
+  onConnectServer,
   onOpenSearchRag,
 }: ConnectionsSettingsPanelProps) {
+  const isOfflineLocal = isConnectedToServer === false || isLocalOnlyMode;
   const [integrations, setIntegrations] = useState<IntegrationApp[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isOfflineLocal);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | IntegrationKind>('all');
 
@@ -71,6 +78,12 @@ export function ConnectionsSettingsPanel({
   const [copiedSecret, setCopiedSecret] = useState(false);
 
   const refresh = useCallback(async () => {
+    if (isOfflineLocal) {
+      setIntegrations([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -81,7 +94,7 @@ export function ConnectionsSettingsPanel({
     } finally {
       setLoading(false);
     }
-  }, [workspaceId, actorId]);
+  }, [workspaceId, actorId, isOfflineLocal]);
 
   useEffect(() => {
     void refresh();
@@ -238,6 +251,28 @@ export function ConnectionsSettingsPanel({
         open={showConnectivitySetup}
         onClose={() => setShowConnectivitySetup(false)}
       />
+
+      {/* Local-Only Calm Empty State */}
+      {isOfflineLocal && (
+        <div
+          data-testid="connections-local-only-notice"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+            color: 'var(--yesson-text-muted)',
+          }}
+        >
+          <span>
+            API tokens, OAuth 2.1 apps, and outbound webhooks require a connected Yesson server.
+          </span>
+          {onConnectServer && (
+            <Button size="sm" variant="secondary" onClick={onConnectServer}>
+              Connect server
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Filter Tabs */}
       <div className="flex items-center gap-1.5">
@@ -625,6 +660,7 @@ export function ConnectionsSettingsPanel({
                 appId={app.id}
                 appName={app.name}
                 actorId={actorId}
+                isLocalOnlyMode={isOfflineLocal}
                 onSecretRevealed={(payload) => {
                   setRevealedSecret(payload);
                   setCopiedSecret(false);

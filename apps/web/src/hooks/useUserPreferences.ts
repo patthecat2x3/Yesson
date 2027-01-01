@@ -12,6 +12,15 @@ import type { UserPreferences } from '../types/workspace';
 
 const STORAGE_KEY = 'yesson:prefs:v1';
 
+export const RIGHT_PANEL_WIDTH_DEFAULT = 360;
+export const RIGHT_PANEL_WIDTH_MIN = 300;
+export const RIGHT_PANEL_WIDTH_MAX = 640;
+
+export function clampRightPanelWidth(width: number): number {
+  if (!Number.isFinite(width)) return RIGHT_PANEL_WIDTH_DEFAULT;
+  return Math.max(RIGHT_PANEL_WIDTH_MIN, Math.min(RIGHT_PANEL_WIDTH_MAX, Math.round(width)));
+}
+
 function detectDefaultTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -37,6 +46,7 @@ export function getDefaultPreferences(): UserPreferences {
     },
     sidebarWidth: SIDEBAR_WIDTH_DEFAULT,
     sidebarCollapsed: false,
+    rightPanelWidth: RIGHT_PANEL_WIDTH_DEFAULT,
     peekWidth: PEEK_WIDTH_DEFAULT,
     language: 'en-US',
     timezone: detectDefaultTimezone(),
@@ -98,6 +108,10 @@ function loadStoredPreferences(): UserPreferences {
         typeof parsed.sidebarCollapsed === 'boolean'
           ? parsed.sidebarCollapsed
           : defaults.sidebarCollapsed,
+      rightPanelWidth:
+        typeof parsed.rightPanelWidth === 'number'
+          ? clampRightPanelWidth(parsed.rightPanelWidth)
+          : defaults.rightPanelWidth,
       peekWidth:
         typeof parsed.peekWidth === 'number'
           ? clampPeekWidth(parsed.peekWidth)
@@ -168,6 +182,10 @@ export function useUserPreferences() {
         patch.sidebarWidth !== undefined
           ? clampSidebarWidth(patch.sidebarWidth)
           : prev.sidebarWidth,
+      rightPanelWidth:
+        patch.rightPanelWidth !== undefined
+          ? clampRightPanelWidth(patch.rightPanelWidth)
+          : prev.rightPanelWidth,
       peekWidth: patch.peekWidth !== undefined ? clampPeekWidth(patch.peekWidth) : prev.peekWidth,
     }));
   }, []);

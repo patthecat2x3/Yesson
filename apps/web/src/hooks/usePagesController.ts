@@ -55,7 +55,7 @@ import {
   DEFAULT_LOCAL_WORKSPACE_ID,
   type WorkspaceDataAdapter,
 } from '../lib/workspace-adapter';
-import type { ClientPageActivityCategory } from '../types/collaboration';
+import type { ClientPageActivityCategory, ClientPageActivityItem } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import {
   DEFAULT_PAGE_SETTINGS,
@@ -194,6 +194,12 @@ export interface UsePagesControllerOptions {
     category: ClientPageActivityCategory,
     eventType: string,
     summary: string,
+    extras?: Partial<
+      Pick<
+        ClientPageActivityItem,
+        'pageTitle' | 'pageIcon' | 'breadcrumbPath' | 'titleDiff' | 'propertyDiff' | 'snapshotId'
+      >
+    >,
   ) => void;
 }
 
@@ -292,6 +298,11 @@ export function usePagesController({
   const docMutateTimerRef = useRef<number | null>(null);
   const docMutateIdleRef = useRef<number | null>(null);
   const pendingDocMutateRef = useRef<{ pageId: string; title: string } | null>(null);
+  const autoSnapshotTimersRef = useRef<Map<string, number>>(new Map());
+  const scheduleAutoSnapshotRef = useRef<(pageId: string) => void>(() => {});
+  const renameActivityTimersRef = useRef<Map<string, { timer: number; beforeTitle: string }>>(
+    new Map(),
+  );
 
   useEffect(() => {
     const docsMap = ydocsRef.current;
@@ -300,6 +311,8 @@ export function usePagesController({
     const offlineMgr = offlineYjsRef.current;
     const renameTimers = renameTimersRef.current;
     const renamePropTimers = renamePropTimersRef.current;
+    const autoSnapshotTimers = autoSnapshotTimersRef.current;
+    const renameActivityTimers = renameActivityTimersRef.current;
     return () => {
       syncedRegistry.destroy();
       void offlineMgr.destroyAll();
@@ -317,6 +330,14 @@ export function usePagesController({
         window.clearTimeout(timer);
       }
       renamePropTimers.clear();
+      for (const timer of autoSnapshotTimers.values()) {
+        window.clearTimeout(timer);
+      }
+      autoSnapshotTimers.clear();
+      for (const entry of renameActivityTimers.values()) {
+        window.clearTimeout(entry.timer);
+      }
+      renameActivityTimers.clear();
       if (docMutateTimerRef.current !== null) {
         window.clearTimeout(docMutateTimerRef.current);
       }
@@ -650,6 +671,38 @@ export function usePagesController({
       }, 200);
       renamePropTimersRef.current.set(pageId, propTimer);
 
+      // Debounced structured titleDiff activity for Notion-style Updates stream
+      const prevRenameAct = renameActivityTimersRef.current.get(pageId);
+      const beforeTitle = prevRenameAct?.beforeTitle ?? prevPage.title;
+      if (prevRenameAct) {
+        window.clearTimeout(prevRenameAct.timer);
+      }
+      const renameActTimer = window.setTimeout(() => {
+        renameActivityTimersRef.current.delete(pageId);
+        if (beforeTitle !== nextTitle) {
+          const ancestors = getAncestorsForPage(pageId);
+          const wsName =
+            workspacesRef.current.find((w) => w.id === activeWorkspaceIdRef.current)?.name ??
+            'Workspace';
+          const parentNames = ancestors.slice(0, -1).map((a) => a.title || 'Untitled');
+          const breadcrumbPath = [wsName, ...parentNames].join(' / ');
+          recordPageActivity(
+            pageId,
+            'edit',
+            'page.renamed',
+            `Renamed "${beforeTitle}" to "${nextTitle}"`,
+            {
+              pageTitle: nextTitle || 'Untitled',
+              pageIcon: prevPage.icon ? iconToShortString(prevPage.icon) : undefined,
+              breadcrumbPath,
+              titleDiff: { before: beforeTitle || 'Untitled', after: nextTitle || 'Untitled' },
+            },
+          );
+          scheduleAutoSnapshotRef.current(pageId);
+        }
+      }, 900);
+      renameActivityTimersRef.current.set(pageId, { timer: renameActTimer, beforeTitle });
+
       const wsId = activeWorkspaceIdRef.current;
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
         const existingTimer = renameTimersRef.current.get(pageId);
@@ -691,7 +744,15 @@ export function usePagesController({
         renameBaseTitleRef.current.delete(pageId);
       }
     },
-    [activeWorkspaceIdRef, adapterRef, dbStore, persistPagePatch, setPages],
+    [
+      activeWorkspaceIdRef,
+      adapterRef,
+      dbStore,
+      getAncestorsForPage,
+      persistPagePatch,
+      recordPageActivity,
+      setPages,
+    ],
   );
 
   const handleChangePageIcon = useCallback(
@@ -2078,6 +2139,117 @@ export function usePagesController({
     return () => window.removeEventListener('yesson:open-page', handler);
   }, [handleOpenDatabaseRowPage, onNavigate]);
 
+  // Wire structured DB property mutations into Notion-style Updates stream (`Triaged > Fixed`)
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const detail = (
+        ev as CustomEvent<{
+          collectionId: string;
+          rowId: string;
+          rowTitle?: string;
+          rowIcon?: string;
+          propertyName: string;
+          before: string;
+          after: string;
+          beforeColor?: string;
+          afterColor?: string;
+        }>
+      ).detail;
+      if (!detail?.collectionId || !detail.propertyName) return;
+
+      const dbPage =
+        pagesRef.current.find((p) => p.databaseCollectionId === detail.collectionId) ??
+        pagesRef.current.find((p) => p.id === activePageId);
+      const rowPage = pagesRef.current.find(
+        (p) =>
+          p.id === detail.rowId ||
+          (p.databaseRowMeta?.collectionId === detail.collectionId &&
+            p.databaseRowMeta?.rowId === detail.rowId),
+      );
+      const targetPageIds = new Set<string>();
+      if (dbPage) targetPageIds.add(dbPage.id);
+      if (rowPage) targetPageIds.add(rowPage.id);
+      if (targetPageIds.size === 0) return;
+
+      const nowIso = new Date().toISOString();
+      setPages((prev) =>
+        prev.map((p) => (targetPageIds.has(p.id) ? { ...p, updatedAt: nowIso } : p)),
+      );
+
+      const wsName =
+        workspacesRef.current.find((w) => w.id === activeWorkspaceIdRef.current)?.name ??
+        'Workspace';
+      const parentTitle = dbPage?.title || 'Database';
+
+      for (const pid of targetPageIds) {
+        const ancestors = getAncestorsForPage(pid);
+        const parentNames = ancestors.slice(0, -1).map((a) => a.title || 'Untitled');
+        const breadcrumbPath = [
+          wsName,
+          ...parentNames,
+          ...(pid === dbPage?.id ? [parentTitle] : []),
+        ]
+          .filter(Boolean)
+          .join(' / ');
+        recordPageActivity(
+          pid,
+          'edit',
+          'database.property_updated',
+          `Updated ${detail.propertyName}: ${detail.before} → ${detail.after}`,
+          {
+            pageTitle: detail.rowTitle || 'Untitled',
+            pageIcon: detail.rowIcon,
+            breadcrumbPath,
+            propertyDiff: {
+              propertyName: detail.propertyName,
+              before: detail.before,
+              after: detail.after,
+              ...(detail.beforeColor ? { beforeColor: detail.beforeColor } : {}),
+              ...(detail.afterColor ? { afterColor: detail.afterColor } : {}),
+            },
+          },
+        );
+      }
+    };
+    window.addEventListener('yesson:db-property-updated', handler);
+    return () => window.removeEventListener('yesson:db-property-updated', handler);
+  }, [activePageId, activeWorkspaceIdRef, getAncestorsForPage, recordPageActivity, setPages]);
+
+  const scheduleLocalAutoSnapshot = useCallback(
+    (pageId: string) => {
+      if (adapterRef.current.mode === 'server-api') return;
+      const existingAutoTimer = autoSnapshotTimersRef.current.get(pageId);
+      if (existingAutoTimer !== undefined) {
+        window.clearTimeout(existingAutoTimer);
+      }
+      const configuredDelay =
+        typeof window !== 'undefined' &&
+        typeof (window as unknown as Record<string, unknown>)['__yessonAutoSnapshotDelayMs'] ===
+          'number'
+          ? Number((window as unknown as Record<string, unknown>)['__yessonAutoSnapshotDelayMs'])
+          : 60_000;
+      const autoTimer = window.setTimeout(
+        () => {
+          autoSnapshotTimersRef.current.delete(pageId);
+          const doc = ydocsRef.current.get(pageId);
+          if (!doc) return;
+          const yjsUpdate = Y.encodeStateAsUpdate(doc);
+          const md = decodeSnapshotMarkdown(yjsUpdate);
+          const liveTitle = pagesRef.current.find((p) => p.id === pageId)?.title ?? 'Untitled';
+          const latest = snapshotsByPageRef.current[pageId]?.[0];
+          if (latest && latest.markdown === md && latest.title === liveTitle) {
+            return;
+          }
+          handleSaveSnapshot(pageId, md, null);
+        },
+        Math.max(250, configuredDelay),
+      );
+      autoSnapshotTimersRef.current.set(pageId, autoTimer);
+    },
+    [adapterRef, handleSaveSnapshot],
+  );
+  scheduleAutoSnapshotRef.current = scheduleLocalAutoSnapshot;
+
   const consumePendingViewState = useCallback(() => {
     setPendingViewState(null);
   }, []);
@@ -2101,7 +2273,27 @@ export function usePagesController({
           pendingDocMutateRef.current = null;
           if (!pending) return;
           bumpLinkIndex();
-          recordPageActivity(pending.pageId, 'edit', 'block.updated', `Edited "${pending.title}"`);
+          const nowIso = new Date().toISOString();
+          setPages((prev) =>
+            prev.map((p) => (p.id === pending.pageId ? { ...p, updatedAt: nowIso } : p)),
+          );
+          const ancestors = getAncestorsForPage(pending.pageId);
+          const wsName =
+            workspacesRef.current.find((w) => w.id === activeWorkspaceIdRef.current)?.name ??
+            'Workspace';
+          const targetPage = pagesRef.current.find((p) => p.id === pending.pageId);
+          const parentNames = ancestors.slice(0, -1).map((a) => a.title || 'Untitled');
+          const breadcrumbPath = [wsName, ...parentNames].join(' / ');
+          const latestSnapId = snapshotsByPageRef.current[pending.pageId]?.[0]?.id;
+          recordPageActivity(pending.pageId, 'edit', 'block.updated', `Edited "${pending.title}"`, {
+            pageTitle: pending.title,
+            pageIcon: targetPage?.icon ? iconToShortString(targetPage.icon) : undefined,
+            breadcrumbPath,
+            ...(latestSnapId ? { snapshotId: latestSnapId } : {}),
+          });
+
+          // Debounced automatic Local-Only checkpoint (60s idle, bounded to 200 per page, never blocks typing)
+          scheduleLocalAutoSnapshot(pending.pageId);
         };
         if (typeof window.requestIdleCallback === 'function') {
           docMutateIdleRef.current = window.requestIdleCallback(flush, { timeout: 1000 });
@@ -2110,7 +2302,14 @@ export function usePagesController({
         }
       }, 800);
     },
-    [bumpLinkIndex, recordPageActivity],
+    [
+      activeWorkspaceIdRef,
+      bumpLinkIndex,
+      getAncestorsForPage,
+      recordPageActivity,
+      scheduleLocalAutoSnapshot,
+      setPages,
+    ],
   );
 
   const activePage = activePages.find((p) => p.id === activePageId) ?? activePages[0]!;
@@ -2417,7 +2616,11 @@ export function usePagesController({
 
   const handleExportSinglePdf = useCallback(async () => {
     const page = activePage;
-    if (isUuidV7(activeWorkspaceId) && isUuidV7(page.id)) {
+    if (
+      adapterRef.current.mode === 'server-api' &&
+      isUuidV7(activeWorkspaceId) &&
+      isUuidV7(page.id)
+    ) {
       try {
         const actorForApi = adapterRef.current.actorId ?? currentUser.id;
         const blob = await exportSinglePagePdfApi({

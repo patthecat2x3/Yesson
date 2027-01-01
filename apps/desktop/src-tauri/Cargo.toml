@@ -1,6 +1,6 @@
 [package]
 name = "yesson-desktop"
-version = "2.1.7"
+version = "2.2.0"
 description = "Yesson — Self-Hosted Offline-First Workspace Desktop App (Tauri v2)"
 authors = ["Yesson Contributors"]
 license = "AGPL-3.0-only"

@@ -57,9 +57,7 @@ export function WorkspaceCanvas({
       data-testid="main-scroll-container"
       className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${
         overlay.viewport.isMobile ? 'pb-[calc(64px+env(safe-area-inset-bottom,0px))]' : ''
-      } ${overlay.commentsOpen && !overlay.commentsAutoOverlay ? 'pr-[360px]' : ''} ${
-        overlay.updatesOpen && !overlay.updatesAutoOverlay ? 'pr-[380px]' : ''
-      } ${overlay.historyOpen && !overlay.historyAutoOverlay ? 'pr-[576px]' : ''}`}
+      }`}
     >
       {overlay.activeView === 'new_tab' ? (
         <NewTabView
@@ -194,37 +192,6 @@ export function WorkspaceCanvas({
             style={overlay.viewport.isMobile ? { borderColor: 'var(--yesson-border)' } : undefined}
           >
             <PageEditorHost {...editorHostShared} page={pagesCtrl.secondaryPage} role="secondary" />
-          </div>
-        </main>
-      ) : overlay.localGraphOpen ? (
-        <main aria-label="Page editor and local graph" className="relative flex h-full min-h-0">
-          <div className="min-w-0 flex-1 overflow-y-auto">
-            <PageEditorHost {...editorHostShared} page={activePage} role="primary" />
-          </div>
-          <div
-            data-panel-layout={overlay.localGraphAutoOverlay ? 'overlay' : 'docked'}
-            className={
-              overlay.localGraphAutoOverlay
-                ? 'fixed right-0 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height))] bottom-0 z-[var(--yesson-z-drawer,40)] w-[min(360px,100vw)] max-w-full shadow-2xl'
-                : 'w-[360px] shrink-0 h-full'
-            }
-          >
-            <GraphView
-              mode="local"
-              pages={workspace.activePages}
-              links={pagesCtrl.workspaceLinkIndex.links}
-              snippetsByPage={pagesCtrl.workspaceLinkIndex.snippetsByPage}
-              teamspaces={workspaceTeamspaces}
-              centerPageId={activePage.id}
-              theme={resolvedTheme}
-              onOpenPage={(id) => overlay.nav.navigate({ view: 'page', pageId: id })}
-              onOpenPagePeek={(id) => overlay.handleOpenPageInPeek(id, 'side')}
-              onClose={() => overlay.setLocalGraphOpen(false)}
-              onExpandToGlobal={() => {
-                overlay.setLocalGraphOpen(false);
-                overlay.nav.navigate({ view: 'graph' });
-              }}
-            />
           </div>
         </main>
       ) : (

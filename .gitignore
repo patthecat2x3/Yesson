@@ -12,6 +12,7 @@ build/
 # Tauri / Rust build outputs
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/resources/local-host/
 
 # Environment & local secrets
 .env

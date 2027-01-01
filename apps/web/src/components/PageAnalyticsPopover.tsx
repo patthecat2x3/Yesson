@@ -56,6 +56,7 @@ export interface PageAnalyticsPopoverProps {
   workspaceId: string;
   pageId: string;
   actorId?: string | undefined;
+  isConnectedToServer?: boolean | undefined;
   localViewCount?: number;
   localEditCount?: number;
   lastEditedAt?: string | undefined;
@@ -100,12 +101,17 @@ export function PageAnalyticsPopover({
   workspaceId,
   pageId,
   actorId,
+  isConnectedToServer,
   localViewCount = 1,
   localEditCount = 0,
   lastEditedAt,
   open: controlledOpen,
   onOpenChange,
 }: PageAnalyticsPopoverProps) {
+  const isRemoteWorkspace =
+    isConnectedToServer !== undefined
+      ? isConnectedToServer && isUuidV7(workspaceId) && isUuidV7(pageId)
+      : isUuidV7(workspaceId) && isUuidV7(pageId);
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const setOpen = (next: boolean) => {
@@ -135,7 +141,7 @@ export function PageAnalyticsPopover({
 
   useEffect(() => {
     if (!open) return;
-    if (!isUuidV7(workspaceId) || !isUuidV7(pageId)) {
+    if (!isRemoteWorkspace) {
       setData(fallback);
       return;
     }
@@ -154,7 +160,7 @@ export function PageAnalyticsPopover({
     return () => {
       cancelled = true;
     };
-  }, [open, workspaceId, pageId, days, actorId, fallback]);
+  }, [open, workspaceId, pageId, days, actorId, fallback, isRemoteWorkspace]);
 
   const effective = data ?? fallback;
   const chartData = useMemo(

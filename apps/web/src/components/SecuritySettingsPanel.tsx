@@ -93,6 +93,7 @@ export interface SecuritySettingsPanelProps {
   onPolicyUpdated?: ((policy: WorkspaceSecurityPolicy) => void) | undefined;
   onNavigateTab?: ((tab: 'profile' | 'teamspaces') => void) | undefined;
   isLocalOnlyMode?: boolean | undefined;
+  isConnectedToServer?: boolean | undefined;
   onConnectServer?: (() => void) | undefined;
 }
 
@@ -228,6 +229,7 @@ export function SecuritySettingsPanel({
   onPolicyUpdated,
   onNavigateTab,
   isLocalOnlyMode = false,
+  isConnectedToServer,
   onConnectServer,
 }: SecuritySettingsPanelProps) {
   const [policy, setPolicy] = useState<WorkspaceSecurityPolicy>(
@@ -288,7 +290,10 @@ export function SecuritySettingsPanel({
   const scimBaseUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/scim/v2` : '/scim/v2';
 
-  const isLiveWorkspace = isUuidV7(workspaceId);
+  const isLiveWorkspace =
+    isConnectedToServer !== undefined
+      ? isConnectedToServer && isUuidV7(workspaceId)
+      : !isLocalOnlyMode && isUuidV7(workspaceId);
   const isReadOnlyLocalMode = isLocalOnlyMode && !isLiveWorkspace;
 
   const profile: ResolvedSecurityProfile = useMemo(() => {
@@ -311,7 +316,7 @@ export function SecuritySettingsPanel({
   };
 
   const refresh = useCallback(async () => {
-    if (!isUuidV7(workspaceId)) {
+    if (!isLiveWorkspace) {
       setServerProfile(null);
       setInstanceConfig(null);
       return;
@@ -337,7 +342,7 @@ export function SecuritySettingsPanel({
     } finally {
       setLoading(false);
     }
-  }, [workspaceId, actorId]);
+  }, [workspaceId, actorId, isLiveWorkspace]);
 
   useEffect(() => {
     void refresh();

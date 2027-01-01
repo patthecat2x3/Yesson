@@ -1701,7 +1701,6 @@ export function TableView({
                     }}
                     type="button"
                     data-testid={`footer-calc-trigger-${propSlug}`}
-                    aria-label={`Calculation for ${prop.name}`}
                     onClick={() => setOpenCalcPropId((prev) => (prev === prop.id ? null : prop.id))}
                     className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-opacity yesson-hover cursor-pointer ${
                       entry.calc !== 'none'
@@ -1713,15 +1712,19 @@ export function TableView({
                       {entry.calc === 'none' ? 'Calculate' : CALCULATION_LABELS[entry.calc]}
                     </span>
                     {entry.calc !== 'none' && (
-                      <span
-                        data-testid={`footer-calc-value-${prop.id}`}
-                        className="font-mono text-xs font-semibold"
-                        style={{ color: 'var(--yesson-text)' }}
-                      >
-                        {String(entry.value ?? '')}
-                      </span>
+                      <>
+                        {' '}
+                        <span
+                          data-testid={`footer-calc-value-${prop.id}`}
+                          className="font-mono text-xs font-semibold"
+                          style={{ color: 'var(--yesson-text)' }}
+                        >
+                          {String(entry.value ?? '')}
+                        </span>
+                      </>
                     )}
-                    <ChevronDown className="h-3 w-3 opacity-60" />
+                    <span className="sr-only"> ({prop.name})</span>
+                    <ChevronDown className="h-3 w-3 opacity-60" aria-hidden="true" />
                   </button>
                 </div>
               );

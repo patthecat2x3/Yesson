@@ -1,6 +1,6 @@
 import type { UploadedMediaAsset } from '@yesson/editor';
 import { useEffect, useState } from 'react';
-import { apiFetch } from './api-fetch';
+import { apiFetch, parseJsonResponse } from './api-fetch';
 import { isDesktopTauri } from './desktop-bridge';
 
 const DB_NAME = 'yesson-local-blobs-v1';
@@ -512,13 +512,13 @@ export async function uploadWorkspaceMedia(
         body: file,
       });
       if (res.ok) {
-        const asset = (await res.json()) as {
+        const asset = await parseJsonResponse<{
           id: string;
           url: string;
           original_filename: string;
           mime_type: string;
           byte_size: number;
-        };
+        }>(res);
         return {
           id: asset.id,
           url: `${apiBaseUrl}${asset.url}`,

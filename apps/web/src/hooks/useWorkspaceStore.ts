@@ -14,7 +14,7 @@ import {
 } from '@yesson/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDatabaseStore } from '../features/databases/store';
-import { apiFetch } from '../lib/api-fetch';
+import { apiFetch, setLocalOnlyApiMode } from '../lib/api-fetch';
 import { getPageVerification, recordPageView, unverifyPage, verifyPage } from '../lib/governance';
 import {
   getOfflinePins,
@@ -121,7 +121,7 @@ export function computeInitialWorkspaceBootstrap(): InitialWorkspaceBootstrap {
           settings: { ...DEFAULT_PAGE_SETTINGS },
           isLocked: false,
           deletedAt: null,
-          createdBy: 'person-alex',
+          createdBy: 'local-user',
           createdAt: nowIso,
           updatedAt: nowIso,
         },
@@ -176,6 +176,14 @@ export function useWorkspaceStore({
   adapterRef.current = adapter;
   const adapterMode: AdapterMode = adapter.mode;
   const [serverHydrated, setServerHydrated] = useState(false);
+
+  // Sync Local-Only API barrier so relative /api/* calls never hit static HTML fallback
+  useEffect(() => {
+    setLocalOnlyApiMode(serverHydrated && adapterMode === 'local-offline');
+    return () => {
+      setLocalOnlyApiMode(false);
+    };
+  }, [adapterMode, serverHydrated]);
 
   const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>(initialBootstrap.workspaces);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(initialBootstrap.workspaceId);
@@ -594,7 +602,7 @@ export function useWorkspaceStore({
   );
 
   useEffect(() => {
-    if (!authReady || !isUuidV7(activeWorkspaceId)) return;
+    if (!authReady || adapterMode !== 'server-api' || !isUuidV7(activeWorkspaceId)) return;
     let cancelled = false;
     const rawActor = adapterRef.current.actorId ?? currentUserId;
     const actorForApi = isUuidV7(rawActor) ? rawActor : undefined;
@@ -608,14 +616,19 @@ export function useWorkspaceStore({
     return () => {
       cancelled = true;
     };
-  }, [authReady, activeWorkspaceId, currentUserId]);
+  }, [authReady, adapterMode, activeWorkspaceId, currentUserId]);
 
   // Record privacy-respecting page view & hydrate Wiki Verification on active page change
   useEffect(() => {
     if (!authReady || activeView !== 'page' || !activePageId) return;
     const pid = activePageId;
     setLocalViewsByPage((prev) => ({ ...prev, [pid]: (prev[pid] ?? 0) + 1 }));
-    if (serverHydrated && isUuidV7(activeWorkspaceId) && isUuidV7(pid)) {
+    if (
+      adapterMode === 'server-api' &&
+      serverHydrated &&
+      isUuidV7(activeWorkspaceId) &&
+      isUuidV7(pid)
+    ) {
       const rawActor = adapterRef.current.actorId ?? currentUserId;
       const actorForApi = isUuidV7(rawActor) ? rawActor : undefined;
       void recordPageView(activeWorkspaceId, pid, actorForApi).catch(() => {});
@@ -627,7 +640,15 @@ export function useWorkspaceStore({
         })
         .catch(() => {});
     }
-  }, [authReady, activeView, activePageId, activeWorkspaceId, currentUserId, serverHydrated]);
+  }, [
+    authReady,
+    adapterMode,
+    activeView,
+    activePageId,
+    activeWorkspaceId,
+    currentUserId,
+    serverHydrated,
+  ]);
 
   // Derived selectors
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]!;

@@ -11,6 +11,156 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const cachedCsrfTokensByOrigin = new Map<string, string>();
 const inFlightCsrfFetchByOrigin = new Map<string, Promise<string | null>>();
 
+let localOnlyApiMode = false;
+
+export class LocalOnlyOfflineError extends Error {
+  readonly code = 'local_only_offline';
+  readonly status = 0;
+
+  constructor(message = 'This feature requires a connected Yesson server.') {
+    super(message);
+    this.name = 'LocalOnlyOfflineError';
+  }
+}
+
+export function setLocalOnlyApiMode(enabled: boolean): void {
+  localOnlyApiMode = enabled;
+}
+
+export function isLocalOnlyApiMode(): boolean {
+  return localOnlyApiMode;
+}
+
+function isProtectedApiEndpoint(input: RequestInfo | URL): boolean {
+  const raw =
+    typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  if (!raw) return false;
+  if (
+    raw.startsWith('/api/') ||
+    raw === '/api' ||
+    raw.startsWith('/internal/') ||
+    raw === '/internal'
+  ) {
+    return true;
+  }
+  try {
+    const parsed = new URL(
+      raw,
+      typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
+    );
+    return (
+      parsed.pathname === '/api' ||
+      parsed.pathname.startsWith('/api/') ||
+      parsed.pathname === '/internal' ||
+      parsed.pathname.startsWith('/internal/')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function looksLikeHtmlDocument(text: string): boolean {
+  const trimmed = text.trimStart();
+  return (
+    trimmed.startsWith('<!') ||
+    trimmed.startsWith('<html') ||
+    trimmed.startsWith('<HTML') ||
+    trimmed.startsWith('<')
+  );
+}
+
+export interface ParseJsonResponseOptions {
+  errorFactory?: (message: string, status: number, body?: Record<string, unknown>) => Error;
+}
+
+/**
+ * Canonical JSON response parser for all Yesson API clients.
+ * Prevents raw `SyntaxError: Unexpected token '<', "<!DOCTYPE "...` crashes when
+ * static SPA / Tauri / proxy endpoints return HTML instead of JSON.
+ */
+export async function parseJsonResponse<T>(
+  res: Response,
+  options: ParseJsonResponseOptions = {},
+): Promise<T> {
+  const makeError = (message: string, status: number, body?: Record<string, unknown>): Error =>
+    options.errorFactory ? options.errorFactory(message, status, body) : new Error(message);
+
+  const contentType =
+    typeof res.headers?.get === 'function'
+      ? (res.headers.get('content-type') ?? '').toLowerCase()
+      : '';
+  const isHtmlContentType = contentType.includes('text/html');
+
+  const readParsedBody = async (): Promise<{
+    parsed: unknown;
+    isHtml: boolean;
+    parseFailed: boolean;
+    isEmpty: boolean;
+  }> => {
+    if (typeof res.text === 'function') {
+      const rawText = await res.text();
+      if (rawText.trim().length === 0) {
+        return { parsed: undefined, isHtml: isHtmlContentType, parseFailed: false, isEmpty: true };
+      }
+      if (isHtmlContentType || looksLikeHtmlDocument(rawText)) {
+        return { parsed: undefined, isHtml: true, parseFailed: true, isEmpty: false };
+      }
+      try {
+        return {
+          parsed: JSON.parse(rawText) as unknown,
+          isHtml: false,
+          parseFailed: false,
+          isEmpty: false,
+        };
+      } catch {
+        return { parsed: undefined, isHtml: false, parseFailed: true, isEmpty: false };
+      }
+    }
+    if (isHtmlContentType) {
+      return { parsed: undefined, isHtml: true, parseFailed: true, isEmpty: false };
+    }
+    try {
+      return {
+        parsed: (await res.json()) as unknown,
+        isHtml: false,
+        parseFailed: false,
+        isEmpty: false,
+      };
+    } catch {
+      return { parsed: undefined, isHtml: false, parseFailed: true, isEmpty: false };
+    }
+  };
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    let bodyObj: Record<string, unknown> | undefined;
+    const result = await readParsedBody();
+    if (result.parsed && typeof result.parsed === 'object' && !Array.isArray(result.parsed)) {
+      bodyObj = result.parsed as Record<string, unknown>;
+      if (typeof bodyObj['message'] === 'string' && bodyObj['message'].trim().length > 0) {
+        message = bodyObj['message'].trim();
+      }
+    }
+    throw makeError(message, res.status, bodyObj);
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const result = await readParsedBody();
+  if (result.isHtml) {
+    throw makeError(
+      'Server returned a web page instead of a JSON API response. Connect to a Yesson server or check the server URL.',
+      res.status,
+    );
+  }
+  if (result.parseFailed) {
+    throw makeError('Server returned an invalid JSON response.', res.status);
+  }
+  return result.parsed as T;
+}
+
 function getNativeOrGlobalFetch(): typeof fetch {
   return globalThis.fetch.bind(globalThis);
 }
@@ -154,6 +304,10 @@ export async function apiFetch(
   const firstParty = isFirstPartyApiUrl(input);
   if (!firstParty) {
     return fetchImpl(input, init);
+  }
+
+  if (localOnlyApiMode && isProtectedApiEndpoint(input)) {
+    throw new LocalOnlyOfflineError();
   }
 
   const method = (

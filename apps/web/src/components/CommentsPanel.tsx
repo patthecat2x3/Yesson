@@ -1005,6 +1005,8 @@ export interface CommentsSidebarPanelProps {
   workspaceId?: string | undefined;
   apiBaseUrl?: string | undefined;
   enterAddsNewline?: boolean;
+  /** When true, rendered inside DockedRightPanel without fixed positioning or duplicate shadow. */
+  embedded?: boolean;
   /** `'docked'` reserves main-canvas width; `'overlay'` floats above editor without flex-squeezing. */
   layoutMode?: 'docked' | 'overlay';
   onClose: () => void;
@@ -1038,6 +1040,7 @@ export function CommentsSidebarPanel({
   workspaceId,
   apiBaseUrl,
   enterAddsNewline = false,
+  embedded = false,
   layoutMode = 'docked',
   onClose,
   onCancelDraft,
@@ -1060,10 +1063,11 @@ export function CommentsSidebarPanel({
   onCloseRef.current = onClose;
 
   useEffect(() => {
+    if (embedded) return;
     return pushEscapeHandler(`comments-drawer-${escapeId}`, () => onCloseRef.current(), {
       modal: false,
     });
-  }, [escapeId]);
+  }, [escapeId, embedded]);
 
   useEffect(() => {
     return () => {
@@ -1131,35 +1135,41 @@ export function CommentsSidebarPanel({
     <aside
       data-testid="comments-sidebar-panel"
       data-panel-layout={layoutMode}
-      className={`yesson-animate-drawer-right-in fixed right-0 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height))] bottom-0 flex w-[min(360px,100vw)] max-w-full flex-col border-l ${
-        isOverlay
-          ? 'z-[var(--yesson-z-drawer,40)] shadow-2xl'
-          : 'z-[var(--yesson-z-sidebar,30)] shadow-lg'
-      }`}
+      className={
+        embedded
+          ? 'flex h-full min-h-0 flex-1 flex-col overflow-hidden'
+          : `yesson-animate-drawer-right-in fixed right-0 top-[calc(var(--yesson-tabbar-height)+var(--yesson-topbar-height))] bottom-0 flex w-[min(360px,100vw)] max-w-full flex-col border-l ${
+              isOverlay
+                ? 'z-[var(--yesson-z-drawer,40)] shadow-2xl'
+                : 'z-[var(--yesson-z-sidebar,30)] shadow-lg'
+            }`
+      }
       style={{
         borderColor: 'var(--yesson-border)',
-        backgroundColor: 'var(--yesson-bg-elevated)',
+        backgroundColor: embedded ? 'var(--yesson-bg)' : 'var(--yesson-bg-elevated)',
       }}
     >
       {/* Header */}
-      <div
-        className="flex items-center justify-between border-b px-3.5 py-2.5"
-        style={{ borderColor: 'var(--yesson-border)' }}
-      >
-        <div className="flex items-center gap-1.5 text-xs font-semibold">
-          <MessageSquare size={14} />
-          <span>Comments</span>
-        </div>
-        <button
-          type="button"
-          data-testid="comments-sidebar-close"
-          aria-label="Close Comments"
-          onClick={onClose}
-          className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
+      {!embedded && (
+        <div
+          className="flex items-center justify-between border-b px-3.5 py-2.5"
+          style={{ borderColor: 'var(--yesson-border)' }}
         >
-          <X size={14} />
-        </button>
-      </div>
+          <div className="flex items-center gap-1.5 text-xs font-semibold">
+            <MessageSquare size={14} />
+            <span>Comments</span>
+          </div>
+          <button
+            type="button"
+            data-testid="comments-sidebar-close"
+            aria-label="Close Comments"
+            onClick={onClose}
+            className="rounded p-1 opacity-65 yesson-hover hover:opacity-100 cursor-pointer"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Open / Resolved Filter Tabs */}
       <div

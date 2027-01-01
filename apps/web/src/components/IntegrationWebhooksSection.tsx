@@ -30,6 +30,7 @@ export interface IntegrationWebhooksSectionProps {
   appId: string;
   appName: string;
   actorId?: string | undefined;
+  isLocalOnlyMode?: boolean | undefined;
   onSecretRevealed: (payload: { label: string; value: string; appName: string }) => void;
 }
 
@@ -72,6 +73,7 @@ export function IntegrationWebhooksSection({
   appId,
   appName,
   actorId,
+  isLocalOnlyMode = false,
   onSecretRevealed,
 }: IntegrationWebhooksSectionProps) {
   const [expanded, setExpanded] = useState(false);
@@ -93,6 +95,12 @@ export function IntegrationWebhooksSection({
   const [loadingLogsSubId, setLoadingLogsSubId] = useState<string | null>(null);
 
   const loadSubscriptions = useCallback(async () => {
+    if (isLocalOnlyMode) {
+      setSubscriptions([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -103,7 +111,7 @@ export function IntegrationWebhooksSection({
     } finally {
       setLoading(false);
     }
-  }, [workspaceId, appId, actorId]);
+  }, [workspaceId, appId, actorId, isLocalOnlyMode]);
 
   useEffect(() => {
     if (expanded) {

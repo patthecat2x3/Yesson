@@ -36,6 +36,49 @@ export const PageViewDailyPointSchema = z
 
 export type PageViewDailyPoint = z.infer<typeof PageViewDailyPointSchema>;
 
+export const PageAnalyticsViewerSchema = z
+  .object({
+    user_id: uuidV7Schema,
+    name: z.string(),
+    avatar_url: z.string().nullable().optional(),
+    last_viewed_at: z.string().datetime(),
+    view_count: z.number().int().positive(),
+  })
+  .openapi('PageAnalyticsViewer');
+
+export type PageAnalyticsViewer = z.infer<typeof PageAnalyticsViewerSchema>;
+
+export const PageAnalyticsEditorSchema = z
+  .object({
+    user_id: uuidV7Schema.nullable(),
+    name: z.string(),
+    avatar_url: z.string().nullable().optional(),
+    at: z.string().datetime(),
+  })
+  .openapi('PageAnalyticsEditor');
+
+export type PageAnalyticsEditor = z.infer<typeof PageAnalyticsEditorSchema>;
+
+export const UpdateViewerHistoryPrefRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    allow: z.boolean(),
+    actor_id: uuidV7Schema.nullable().optional(),
+  })
+  .openapi('UpdateViewerHistoryPrefRequest');
+
+export type UpdateViewerHistoryPrefRequest = z.infer<typeof UpdateViewerHistoryPrefRequestSchema>;
+
+export const UpdateViewerHistoryPrefResponseSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    block_id: uuidV7Schema,
+    allow: z.boolean(),
+  })
+  .openapi('UpdateViewerHistoryPrefResponse');
+
+export type UpdateViewerHistoryPrefResponse = z.infer<typeof UpdateViewerHistoryPrefResponseSchema>;
+
 export const PageAnalyticsResponseSchema = z
   .object({
     workspace_id: uuidV7Schema,
@@ -46,6 +89,10 @@ export const PageAnalyticsResponseSchema = z
     total_edits: z.number().int().nonnegative(),
     last_edited_at: z.string().datetime().nullable(),
     daily: z.array(PageViewDailyPointSchema),
+    viewer_history_allowed: z.boolean().optional(),
+    viewers: z.array(PageAnalyticsViewerSchema).optional(),
+    created_by: PageAnalyticsEditorSchema.nullable().optional(),
+    last_edited_by: PageAnalyticsEditorSchema.nullable().optional(),
   })
   .openapi('PageAnalyticsResponse');
 

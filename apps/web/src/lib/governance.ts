@@ -7,28 +7,17 @@ import type {
   RunTrashRetentionPurgeResponse,
   TeamspaceMemberDetail,
   TeamspaceMemberRole,
+  UpdateViewerHistoryPrefResponse,
   UpdateWorkspaceRetentionPolicyRequest,
   VerificationPreset,
   WorkspaceAnalyticsResponse,
   WorkspaceRetentionPolicy,
 } from '@yesson/contracts';
-import { apiFetch } from './api-fetch';
+import { apiFetch, parseJsonResponse } from './api-fetch';
 import { getApiBaseUrl } from './server-config';
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    try {
-      const data = (await res.json()) as { message?: string };
-      if (typeof data.message === 'string' && data.message.trim().length > 0) {
-        message = data.message;
-      }
-    } catch {
-      // ignore non-JSON body
-    }
-    throw new Error(message);
-  }
-  return (await res.json()) as T;
+  return parseJsonResponse<T>(res);
 }
 
 function actorHeaders(actorId?: string): Record<string, string> {
@@ -287,6 +276,27 @@ export async function getPageAnalytics(
     headers: actorHeaders(actorId),
   });
   return parseJsonOrThrow<PageAnalyticsResponse>(res);
+}
+
+export async function setPageViewerHistoryPreference(
+  workspaceId: string,
+  pageId: string,
+  allow: boolean,
+  actorId?: string,
+): Promise<UpdateViewerHistoryPrefResponse> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/pages/${encodeURIComponent(pageId)}/analytics/viewer-preference`,
+    {
+      method: 'PUT',
+      headers: actorHeaders(actorId),
+      body: JSON.stringify({
+        workspace_id: workspaceId,
+        allow,
+        ...(actorId ? { actor_id: actorId } : {}),
+      }),
+    },
+  );
+  return parseJsonOrThrow<UpdateViewerHistoryPrefResponse>(res);
 }
 
 export async function getWorkspaceAnalytics(

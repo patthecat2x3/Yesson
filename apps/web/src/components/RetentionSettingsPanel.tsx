@@ -12,11 +12,20 @@ import {
 export interface RetentionSettingsPanelProps {
   workspaceId: string;
   actorId?: string | undefined;
+  isConnectedToServer?: boolean | undefined;
 }
 
 const PRESET_DAYS = [30, 60, 90, 180, 365] as const;
 
-export function RetentionSettingsPanel({ workspaceId, actorId }: RetentionSettingsPanelProps) {
+export function RetentionSettingsPanel({
+  workspaceId,
+  actorId,
+  isConnectedToServer,
+}: RetentionSettingsPanelProps) {
+  const isRemoteWorkspace =
+    isConnectedToServer !== undefined
+      ? isConnectedToServer && isUuidV7(workspaceId)
+      : isUuidV7(workspaceId);
   const [policy, setPolicy] = useState<WorkspaceRetentionPolicy>(() =>
     createDefaultRetentionPolicy(workspaceId),
   );
@@ -29,7 +38,7 @@ export function RetentionSettingsPanel({ workspaceId, actorId }: RetentionSettin
 
   useEffect(() => {
     const fallback = createDefaultRetentionPolicy(workspaceId);
-    if (!isUuidV7(workspaceId)) {
+    if (!isRemoteWorkspace) {
       setPolicy(fallback);
       setAutoPurgeEnabled(false);
       setRetentionDays(30);
@@ -52,7 +61,7 @@ export function RetentionSettingsPanel({ workspaceId, actorId }: RetentionSettin
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, actorId]);
+  }, [workspaceId, actorId, isRemoteWorkspace]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -60,7 +69,7 @@ export function RetentionSettingsPanel({ workspaceId, actorId }: RetentionSettin
     setStatusMessage(null);
     const nextDays = autoPurgeEnabled ? Math.max(1, Math.floor(retentionDays || 30)) : null;
 
-    if (!isUuidV7(workspaceId)) {
+    if (!isRemoteWorkspace) {
       const nextLocal: WorkspaceRetentionPolicy = {
         ...policy,
         auto_purge_enabled: autoPurgeEnabled,
@@ -100,7 +109,7 @@ export function RetentionSettingsPanel({ workspaceId, actorId }: RetentionSettin
   };
 
   const handleRunPurge = async () => {
-    if (!isUuidV7(workspaceId)) {
+    if (!isRemoteWorkspace) {
       setStatusMessage('Auto-purge dry check complete: 0 expired items.');
       return;
     }

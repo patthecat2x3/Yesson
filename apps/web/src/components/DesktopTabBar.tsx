@@ -204,7 +204,7 @@ export function DesktopTabBar({
       data-testid="desktop-tab-bar"
       className="flex h-[38px] shrink-0 items-center select-none overflow-hidden border-b pl-2"
       style={{
-        backgroundColor: 'var(--yesson-bg-subtle)',
+        backgroundColor: 'var(--yesson-bg)',
         borderColor: 'var(--yesson-border-subtle)',
         color: 'var(--yesson-text)',
       }}
@@ -214,71 +214,71 @@ export function DesktopTabBar({
         void desktopWindowToggleMaximize().then(setIsMaximized);
       }}
     >
-      {/* Left Desktop Utility Cluster (Notion 2026 Desktop parity, original Yesson monogram) */}
+      {/* Left Desktop Utility Cluster: folds into tab bar only when Left Sidebar is collapsed */}
       <div className="flex shrink-0 items-center gap-0.5 pr-1.5">
-        <span
-          aria-hidden="true"
-          data-tauri-drag-region
-          className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[11px] font-bold tracking-tight"
-          style={{
-            backgroundColor: 'var(--yesson-bg-active)',
-            color: 'var(--yesson-text)',
-          }}
-        >
-          Y
-        </span>
-
-        {onToggleSidebar && (
-          <Tooltip
-            content={sidebarCollapsed ? 'Open sidebar' : 'Close sidebar'}
-            shortcut="Ctrl+\"
-            asChild
-          >
-            <button
-              type="button"
-              data-testid="desktop-titlebar-sidebar-toggle"
-              aria-label={sidebarCollapsed ? 'Open sidebar' : 'Close sidebar'}
-              onClick={onToggleSidebar}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+        {sidebarCollapsed && (
+          <>
+            <span
+              aria-hidden="true"
+              data-tauri-drag-region
+              className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[11px] font-bold tracking-tight"
+              style={{
+                backgroundColor: 'var(--yesson-bg-active)',
+                color: 'var(--yesson-text)',
+              }}
             >
-              <PanelLeft size={14.5} />
-            </button>
-          </Tooltip>
-        )}
+              Y
+            </span>
 
-        {onOpenInbox && (
-          <Tooltip content="Inbox" asChild>
-            <button
-              type="button"
-              data-testid="desktop-titlebar-inbox-btn"
-              aria-label="Open Inbox"
-              onClick={onOpenInbox}
-              className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
-            >
-              <Inbox size={14.5} />
-              {inboxUnreadCount > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: 'var(--yesson-accent-bg)' }}
-                />
-              )}
-            </button>
-          </Tooltip>
-        )}
+            {onToggleSidebar && (
+              <Tooltip content="Open sidebar" shortcut="Ctrl+\" asChild>
+                <button
+                  type="button"
+                  data-testid="desktop-titlebar-sidebar-toggle"
+                  aria-label="Open sidebar"
+                  onClick={onToggleSidebar}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                >
+                  <PanelLeft size={14.5} />
+                </button>
+              </Tooltip>
+            )}
 
-        {onQuickCreatePage && (
-          <Tooltip content="New page" shortcut="Ctrl+N" asChild>
-            <button
-              type="button"
-              data-testid="desktop-titlebar-new-page-btn"
-              aria-label="Create new page"
-              onClick={onQuickCreatePage}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
-            >
-              <SquarePen size={14} />
-            </button>
-          </Tooltip>
+            {onOpenInbox && (
+              <Tooltip content="Inbox" asChild>
+                <button
+                  type="button"
+                  data-testid="desktop-titlebar-inbox-btn"
+                  aria-label="Open Inbox"
+                  onClick={onOpenInbox}
+                  className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                >
+                  <Inbox size={14.5} />
+                  {inboxUnreadCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: 'var(--yesson-accent-bg)' }}
+                    />
+                  )}
+                </button>
+              </Tooltip>
+            )}
+
+            {onQuickCreatePage && (
+              <Tooltip content="New page" shortcut="Ctrl+N" asChild>
+                <button
+                  type="button"
+                  data-testid="desktop-titlebar-new-page-btn"
+                  aria-label="Create new page"
+                  onClick={onQuickCreatePage}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                >
+                  <SquarePen size={14} />
+                </button>
+              </Tooltip>
+            )}
+          </>
         )}
 
         {onGoBack && onGoForward && (
@@ -373,11 +373,9 @@ export function DesktopTabBar({
                   isActive ? 'font-medium' : 'yesson-hover'
                 }`}
                 style={{
-                  backgroundColor: isActive ? 'var(--yesson-bg)' : 'transparent',
+                  backgroundColor: isActive ? 'var(--yesson-bg-active)' : 'transparent',
                   color: isActive ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
-                  boxShadow: isActive
-                    ? '0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--yesson-border)'
-                    : undefined,
+                  boxShadow: isActive ? '0 0 0 1px var(--yesson-border-subtle)' : undefined,
                   transform: translateX !== 0 ? `translate3d(${translateX}px, 0, 0)` : undefined,
                   transition: isDraggingThis
                     ? 'none'

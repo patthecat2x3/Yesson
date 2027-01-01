@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
 import {
   createUuidV7,
+  type PageAnalyticsEditor,
   type PageAnalyticsResponse,
+  type PageAnalyticsViewer,
   type PageViewDailyPoint,
   type RecordPageViewResponse,
+  type UpdateViewerHistoryPrefResponse,
   type WorkspaceAnalyticsResponse,
 } from '@yesson/contracts';
 import { type Kysely, sql } from 'kysely';
@@ -117,6 +120,40 @@ export class AnalyticsService {
         RETURNING view_count, unique_viewer_count
       `.execute(trx);
 
+      if (actorId) {
+        const prefRow = await sql<{ allow_view_history: boolean }>`
+          SELECT allow_view_history
+          FROM page_viewer_history_pref
+          WHERE workspace_id = ${workspaceId}::uuid
+            AND block_id = ${blockId}::uuid
+            AND user_id = ${actorId}::uuid
+          LIMIT 1
+        `.execute(trx);
+
+        if (prefRow.rows[0]?.allow_view_history === true) {
+          await sql`
+            INSERT INTO page_view_history (
+              workspace_id,
+              block_id,
+              user_id,
+              last_viewed_at,
+              view_count
+            )
+            VALUES (
+              ${workspaceId}::uuid,
+              ${blockId}::uuid,
+              ${actorId}::uuid,
+              ${now},
+              1
+            )
+            ON CONFLICT (workspace_id, block_id, user_id) DO UPDATE
+            SET
+              last_viewed_at = EXCLUDED.last_viewed_at,
+              view_count = page_view_history.view_count + 1
+          `.execute(trx);
+        }
+      }
+
       return daily.rows[0] ?? { view_count: 1, unique_viewer_count: uniqueDelta };
     });
 
@@ -125,6 +162,87 @@ export class AnalyticsService {
       view_date: viewDate,
       view_count: Number(updated.view_count),
       unique_viewer_count: Number(updated.unique_viewer_count),
+    };
+  }
+
+  async setViewerHistoryPreference(
+    workspaceId: string,
+    blockId: string,
+    actorId: string | null,
+    allow: boolean,
+    now: Date = new Date(),
+  ): Promise<UpdateViewerHistoryPrefResponse> {
+    await this.permissionsService.assertCan(workspaceId, blockId, actorId, 'read');
+    if (!actorId) {
+      throw new HttpError(401, 'unauthorized', 'Sign in to change your viewer history preference');
+    }
+
+    const block = await this.db
+      .selectFrom('block')
+      .select(['id', 'deleted_at'])
+      .where('workspace_id', '=', workspaceId)
+      .where('id', '=', blockId)
+      .executeTakeFirst();
+
+    if (!block || block.deleted_at !== null) {
+      throw new HttpError(404, 'not_found', `Page ${blockId} not found`);
+    }
+
+    await this.db.transaction().execute(async (trx) => {
+      await sql`
+        INSERT INTO page_viewer_history_pref (
+          workspace_id,
+          block_id,
+          user_id,
+          allow_view_history,
+          updated_at
+        )
+        VALUES (
+          ${workspaceId}::uuid,
+          ${blockId}::uuid,
+          ${actorId}::uuid,
+          ${allow},
+          ${now}
+        )
+        ON CONFLICT (workspace_id, block_id, user_id) DO UPDATE
+        SET
+          allow_view_history = EXCLUDED.allow_view_history,
+          updated_at = EXCLUDED.updated_at
+      `.execute(trx);
+
+      if (allow) {
+        await sql`
+          INSERT INTO page_view_history (
+            workspace_id,
+            block_id,
+            user_id,
+            last_viewed_at,
+            view_count
+          )
+          VALUES (
+            ${workspaceId}::uuid,
+            ${blockId}::uuid,
+            ${actorId}::uuid,
+            ${now},
+            1
+          )
+          ON CONFLICT (workspace_id, block_id, user_id) DO UPDATE
+          SET last_viewed_at = EXCLUDED.last_viewed_at
+        `.execute(trx);
+      } else {
+        await sql`
+          DELETE FROM page_view_history
+          WHERE workspace_id = ${workspaceId}::uuid
+            AND block_id = ${blockId}::uuid
+            AND user_id = ${actorId}::uuid
+        `.execute(trx);
+      }
+    });
+
+    return {
+      workspace_id: workspaceId,
+      block_id: blockId,
+      allow,
     };
   }
 
@@ -145,7 +263,7 @@ export class AnalyticsService {
 
     const block = await this.db
       .selectFrom('block')
-      .select(['id', 'updated_at', 'deleted_at'])
+      .select(['id', 'created_by', 'updated_by', 'created_at', 'updated_at', 'deleted_at'])
       .where('workspace_id', '=', workspaceId)
       .where('id', '=', blockId)
       .executeTakeFirst();
@@ -154,8 +272,9 @@ export class AnalyticsService {
       throw new HttpError(404, 'not_found', `Page ${blockId} not found`);
     }
 
-    const [viewRows, editRows] = await Promise.all([
-      sql<{ view_date: Date | string; view_count: number; unique_viewer_count: number }>`
+    const [viewRows, editRows, viewerRows, actorPrefRow, latestEditActivityRow] = await Promise.all(
+      [
+        sql<{ view_date: Date | string; view_count: number; unique_viewer_count: number }>`
         SELECT view_date, view_count, unique_viewer_count
         FROM page_view_daily
         WHERE workspace_id = ${workspaceId}::uuid
@@ -164,7 +283,7 @@ export class AnalyticsService {
           AND view_date <= ${endDateStr}::date
         ORDER BY view_date ASC
       `.execute(this.db),
-      sql<{ edit_date: Date | string; edit_count: string }>`
+        sql<{ edit_date: Date | string; edit_count: string }>`
         SELECT (created_at AT TIME ZONE 'UTC')::date AS edit_date, COUNT(*) AS edit_count
         FROM page_activity
         WHERE workspace_id = ${workspaceId}::uuid
@@ -174,7 +293,107 @@ export class AnalyticsService {
         GROUP BY (created_at AT TIME ZONE 'UTC')::date
         ORDER BY edit_date ASC
       `.execute(this.db),
-    ]);
+        sql<{
+          user_id: string;
+          name: string | null;
+          email: string | null;
+          avatar_url: string | null;
+          last_viewed_at: Date | string;
+          view_count: number;
+        }>`
+        SELECT
+          h.user_id,
+          u.name,
+          u.email,
+          u.avatar_url,
+          h.last_viewed_at,
+          h.view_count
+        FROM page_view_history h
+        INNER JOIN "user" u ON u.id = h.user_id
+        WHERE h.workspace_id = ${workspaceId}::uuid
+          AND h.block_id = ${blockId}::uuid
+        ORDER BY h.last_viewed_at DESC
+        LIMIT 50
+      `.execute(this.db),
+        actorId
+          ? sql<{ allow_view_history: boolean }>`
+            SELECT allow_view_history
+            FROM page_viewer_history_pref
+            WHERE workspace_id = ${workspaceId}::uuid
+              AND block_id = ${blockId}::uuid
+              AND user_id = ${actorId}::uuid
+            LIMIT 1
+          `.execute(this.db)
+          : Promise.resolve({ rows: [] as Array<{ allow_view_history: boolean }> }),
+        sql<{ actor_id: string | null; created_at: Date | string }>`
+        SELECT actor_id, created_at
+        FROM page_activity
+        WHERE workspace_id = ${workspaceId}::uuid
+          AND page_id = ${blockId}::uuid
+          AND category = 'edit'
+        ORDER BY created_at DESC
+        LIMIT 1
+      `.execute(this.db),
+      ],
+    );
+
+    const editorUserIds = Array.from(
+      new Set(
+        [block.created_by, latestEditActivityRow.rows[0]?.actor_id ?? block.updated_by].filter(
+          (v): v is string => typeof v === 'string' && v.length > 0,
+        ),
+      ),
+    );
+
+    const editorUsersById = new Map<
+      string,
+      { id: string; name: string; avatar_url: string | null }
+    >();
+    if (editorUserIds.length > 0) {
+      const users = await this.db
+        .selectFrom('user')
+        .select(['id', 'name', 'email', 'avatar_url'])
+        .where('id', 'in', editorUserIds)
+        .execute();
+      for (const u of users) {
+        editorUsersById.set(u.id, {
+          id: u.id,
+          name: u.name || u.email || 'Workspace member',
+          avatar_url: u.avatar_url ?? null,
+        });
+      }
+    }
+
+    const viewers: PageAnalyticsViewer[] = viewerRows.rows.map((r) => ({
+      user_id: r.user_id,
+      name: r.name || r.email || 'Workspace member',
+      avatar_url: r.avatar_url ?? null,
+      last_viewed_at: toIso(r.last_viewed_at),
+      view_count: Math.max(1, Number(r.view_count)),
+    }));
+
+    const createdByUser = block.created_by ? editorUsersById.get(block.created_by) : undefined;
+    const createdBy: PageAnalyticsEditor | null = block.created_at
+      ? {
+          user_id: block.created_by ?? null,
+          name: createdByUser?.name ?? 'Workspace member',
+          avatar_url: createdByUser?.avatar_url ?? null,
+          at: toIso(block.created_at),
+        }
+      : null;
+
+    const lastEditorId =
+      latestEditActivityRow.rows[0]?.actor_id ?? block.updated_by ?? block.created_by;
+    const lastEditorAt = latestEditActivityRow.rows[0]?.created_at ?? block.updated_at;
+    const lastEditorUser = lastEditorId ? editorUsersById.get(lastEditorId) : undefined;
+    const lastEditedBy: PageAnalyticsEditor | null = lastEditorAt
+      ? {
+          user_id: lastEditorId ?? null,
+          name: lastEditorUser?.name ?? 'Workspace member',
+          avatar_url: lastEditorUser?.avatar_url ?? null,
+          at: toIso(lastEditorAt),
+        }
+      : null;
 
     const viewsByDate = new Map<string, { views: number; unique: number }>();
     for (const r of viewRows.rows) {
@@ -218,6 +437,10 @@ export class AnalyticsService {
       total_edits: totalEdits,
       last_edited_at: block.updated_at ? toIso(block.updated_at) : null,
       daily,
+      viewer_history_allowed: actorPrefRow.rows[0]?.allow_view_history ?? false,
+      viewers,
+      created_by: createdBy,
+      last_edited_by: lastEditedBy,
     };
   }
 

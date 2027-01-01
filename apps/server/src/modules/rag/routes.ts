@@ -2,6 +2,10 @@ import {
   ControlRagBackfillRequestSchema,
   RagBackfillJobListResponseSchema,
   RagBackfillJobSchema,
+  RagChunkItemSchema,
+  RagChunkListQuerySchema,
+  RagChunkListResponseSchema,
+  RagChunkUpdateRequestSchema,
   RagProviderConfigSchema,
   RagRetrieveRequestSchema,
   RagRetrieveResponseSchema,
@@ -214,5 +218,48 @@ export function registerRagRoutes(app: FastifyInstance, deps: RegisterRagRoutesD
     }
 
     return reply.status(200).send(RagBackfillJobSchema.parse(job));
+  });
+
+  // 7. List & search indexed workspace RAG chunks (admin inspector) — workspace_admin
+  app.get('/api/workspaces/:workspaceId/rag/chunks', async (request, reply) => {
+    const { workspaceId: rawWs } = request.params as { workspaceId: string };
+    const workspaceId = parseOrThrow(uuidV7Schema, rawWs);
+    const actorId = resolveRequestActorId(request);
+    await securityPolicyService.assertWorkspaceAdmin(workspaceId, actorId);
+
+    const query = parseOrThrow(RagChunkListQuerySchema, request.query ?? {});
+    const list = await ragIndexingService.listChunks(workspaceId, query);
+    return reply.status(200).send(RagChunkListResponseSchema.parse(list));
+  });
+
+  // 8. Manually edit a RAG chunk (+ SHA-256 hash recalc + optional re-embed) — workspace_admin
+  app.patch('/api/workspaces/:workspaceId/rag/chunks/:chunkId', async (request, reply) => {
+    const { workspaceId: rawWs, chunkId: rawChunkId } = request.params as {
+      workspaceId: string;
+      chunkId: string;
+    };
+    const workspaceId = parseOrThrow(uuidV7Schema, rawWs);
+    const chunkId = parseOrThrow(uuidV7Schema, rawChunkId);
+    const actorId = resolveRequestActorId(request);
+    await securityPolicyService.assertWorkspaceAdmin(workspaceId, actorId);
+
+    const body = parseOrThrow(RagChunkUpdateRequestSchema, request.body);
+    const updated = await ragIndexingService.updateChunk(workspaceId, chunkId, body, actorId);
+    return reply.status(200).send(RagChunkItemSchema.parse(updated));
+  });
+
+  // 9. Delete an indexed RAG chunk — workspace_admin
+  app.delete('/api/workspaces/:workspaceId/rag/chunks/:chunkId', async (request, reply) => {
+    const { workspaceId: rawWs, chunkId: rawChunkId } = request.params as {
+      workspaceId: string;
+      chunkId: string;
+    };
+    const workspaceId = parseOrThrow(uuidV7Schema, rawWs);
+    const chunkId = parseOrThrow(uuidV7Schema, rawChunkId);
+    const actorId = resolveRequestActorId(request);
+    await securityPolicyService.assertWorkspaceAdmin(workspaceId, actorId);
+
+    const result = await ragIndexingService.deleteChunk(workspaceId, chunkId, actorId);
+    return reply.status(200).send(result);
   });
 }

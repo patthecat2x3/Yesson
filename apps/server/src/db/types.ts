@@ -590,6 +590,22 @@ export interface PageActivityTable {
   created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
+export interface PageViewerHistoryPrefTable {
+  workspace_id: string;
+  block_id: string;
+  user_id: string;
+  allow_view_history: ColumnType<boolean, boolean | undefined, boolean>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface PageViewHistoryTable {
+  workspace_id: string;
+  block_id: string;
+  user_id: string;
+  last_viewed_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  view_count: ColumnType<number, number | undefined, number>;
+}
+
 export interface Database {
   workspace: WorkspaceTable;
   system_healthcheck: SystemHealthcheckTable;
@@ -646,6 +662,8 @@ export interface Database {
   audit_event: AuditEventTable;
   page_view_daily: PageViewDailyTable;
   page_view_viewer_daily: PageViewViewerDailyTable;
+  page_viewer_history_pref: PageViewerHistoryPrefTable;
+  page_view_history: PageViewHistoryTable;
   workspace_retention_policy: WorkspaceRetentionPolicyTable;
   published_page: PublishedPageTable;
   export_job: ExportJobTable;

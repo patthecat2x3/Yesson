@@ -11,7 +11,7 @@ import {
   type PublishedPage,
   isUuidV7,
 } from '@yesson/contracts';
-import { apiFetch } from './api-fetch';
+import { apiFetch, parseJsonResponse } from './api-fetch';
 import { getApiBaseUrl } from './server-config';
 import type { ClientCollection } from '../features/databases/types';
 
@@ -73,19 +73,7 @@ function actorHeaders(actorId?: string): Record<string, string> {
 }
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    try {
-      const data = (await res.json()) as { message?: string };
-      if (typeof data.message === 'string' && data.message.trim().length > 0) {
-        message = data.message;
-      }
-    } catch {
-      // ignore non-JSON body
-    }
-    throw new Error(message);
-  }
-  return (await res.json()) as T;
+  return parseJsonResponse<T>(res);
 }
 
 export function slugifyForPublicUrl(title: string, pageId: string): string {
@@ -399,19 +387,21 @@ export async function exportSinglePagePdfApi(input: {
   if (!res.ok) {
     let message = `PDF export failed (${res.status})`;
     try {
-      const err = (await res.json()) as {
-        message?: string;
-        details?: { guidance?: string[] };
-      };
-      if (err.message) {
-        message = err.message;
-        const firstTip = err.details?.guidance?.[0];
-        if (firstTip && !message.includes(firstTip)) {
-          message = `${message} ${firstTip}`;
-        }
-      }
-    } catch {
-      // ignore
+      await parseJsonResponse<never>(res, {
+        errorFactory: (msg, _status, body) => {
+          let combined = msg || message;
+          const details = body?.['details'] as { guidance?: unknown } | undefined;
+          const firstTip = Array.isArray(details?.guidance)
+            ? String(details.guidance[0] ?? '')
+            : '';
+          if (firstTip && !combined.includes(firstTip)) {
+            combined = `${combined} ${firstTip}`;
+          }
+          return new Error(combined);
+        },
+      });
+    } catch (err) {
+      message = err instanceof Error ? err.message : message;
     }
     throw new Error(message);
   }

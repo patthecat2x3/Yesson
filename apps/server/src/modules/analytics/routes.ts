@@ -2,6 +2,8 @@ import {
   PageAnalyticsResponseSchema,
   RecordPageViewRequestSchema,
   RecordPageViewResponseSchema,
+  UpdateViewerHistoryPrefRequestSchema,
+  UpdateViewerHistoryPrefResponseSchema,
   WorkspaceAnalyticsResponseSchema,
   uuidV7Schema,
 } from '@yesson/contracts';
@@ -43,6 +45,21 @@ export function registerAnalyticsRoutes(
 
       const res = await analyticsService.getPageAnalytics(workspaceId, blockId, actorId, days);
       return reply.status(200).send(PageAnalyticsResponseSchema.parse(res));
+    });
+
+    app.put(`${prefix}/:id/analytics/viewer-preference`, async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const blockId = parseOrThrow(uuidV7Schema, id);
+      const body = parseOrThrow(UpdateViewerHistoryPrefRequestSchema, request.body);
+      const actorId = resolveRequestActorId(request, body.actor_id);
+
+      const res = await analyticsService.setViewerHistoryPreference(
+        body.workspace_id,
+        blockId,
+        actorId,
+        body.allow,
+      );
+      return reply.status(200).send(UpdateViewerHistoryPrefResponseSchema.parse(res));
     });
   }
 

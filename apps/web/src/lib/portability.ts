@@ -1,19 +1,9 @@
 import type { ImportJob, ParityReport } from '@yesson/contracts';
-import { apiFetch } from './api-fetch';
+import { apiFetch, parseJsonResponse } from './api-fetch';
 import { getApiBaseUrl } from './server-config';
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    let msg = `Request failed (HTTP ${res.status})`;
-    try {
-      const err = (await res.json()) as { message?: string };
-      if (err.message) msg = err.message;
-    } catch {
-      // ignore
-    }
-    throw new Error(msg);
-  }
-  return (await res.json()) as T;
+  return parseJsonResponse<T>(res);
 }
 
 export async function startNotionApiImport(params: {

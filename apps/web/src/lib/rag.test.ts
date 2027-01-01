@@ -3,10 +3,12 @@ import path from 'node:path';
 import { createUuidV7, type RagBackfillJob } from '@yesson/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  buildLocalMcpConfigSnippet,
   computeBackfillProgressPercent,
   createDefaultRagProviderConfig,
   detectCloudPresetFromUrl,
   formatAllowedDomainsInput,
+  isLoopbackServerOrigin,
   isRagDraftDirty,
   parseAllowedDomainsInput,
   RAG_CLOUD_PRESETS,
@@ -208,5 +210,22 @@ describe('P-M19-03: Search & RAG Admin UI Helpers & R1 Zero-Embedded-AI Guard', 
     expect(afterVoyage).toBe('custom.internal.corp, api.voyageai.com');
     const afterOllama = replaceCloudPresetDomain(afterVoyage, null);
     expect(afterOllama).toBe('custom.internal.corp');
+  });
+
+  it('builds valid secret-free MCP stdio config snippet and detects loopback server origins (P-M23D-05)', () => {
+    const snippet = buildLocalMcpConfigSnippet('http://127.0.0.1:3001/');
+    const parsed = JSON.parse(snippet) as {
+      mcpServers: {
+        'yesson-local': { command: string; args: string[]; env: Record<string, string> };
+      };
+    };
+    expect(parsed.mcpServers['yesson-local'].command).toBe('npx');
+    expect(parsed.mcpServers['yesson-local'].env['YESSON_API_URL']).toBe('http://127.0.0.1:3001');
+    expect(parsed.mcpServers['yesson-local'].env['YESSON_API_TOKEN']).toContain('PASTE');
+
+    expect(isLoopbackServerOrigin('http://127.0.0.1:3001')).toBe(true);
+    expect(isLoopbackServerOrigin('http://localhost:3001')).toBe(true);
+    expect(isLoopbackServerOrigin('https://notes.example.com')).toBe(false);
+    expect(isLoopbackServerOrigin(null)).toBe(false);
   });
 });

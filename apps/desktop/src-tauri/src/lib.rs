@@ -6,7 +6,8 @@ mod updater;
 #[cfg(desktop)]
 use host_manager::{
     DataDirPickResult, DataDirValidationResult, HostConfig, HostLogComponent, HostLogEntry,
-    HostManager, HostPortAllocation, HostStatusSnapshot, LanStatusSummary, SwitchBindModeRequest,
+    HostManager, HostPortAllocation, HostStatusSnapshot, LanStatusSummary, LocalDbInfo,
+    SwitchBindModeRequest,
 };
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -559,6 +560,18 @@ fn host_get_lan_status(host: State<'_, Arc<HostManager>>) -> Result<LanStatusSum
     host.get_lan_status()
 }
 
+#[cfg(desktop)]
+#[tauri::command]
+fn host_get_local_db_info(host: State<'_, Arc<HostManager>>) -> Result<LocalDbInfo, String> {
+    host.get_local_db_info()
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn host_open_data_dir(host: State<'_, Arc<HostManager>>) -> Result<String, String> {
+    host.open_data_dir()
+}
+
 fn dispatch_deep_link(app: &AppHandle, raw_url: String) {
     reveal_main_window(app);
     let mut should_emit = true;
@@ -811,6 +824,8 @@ pub fn run() {
             host_get_logs,
             host_clear_logs,
             host_get_lan_status,
+            host_get_local_db_info,
+            host_open_data_dir,
             local_blobs::local_blob_put,
             local_blobs::local_blob_delete,
         ]);

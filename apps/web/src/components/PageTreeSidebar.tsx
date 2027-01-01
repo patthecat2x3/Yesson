@@ -15,6 +15,7 @@ import {
   pushEscapeHandler,
   registerPortalLineage,
   Select,
+  SIDEBAR_WIDTH_DEFAULT,
   Tooltip,
   useFocusTrap,
   useToast,
@@ -39,6 +40,7 @@ import {
   LogOut,
   MoreHorizontal,
   Network,
+  PanelLeft,
   PanelRight,
   Pencil,
   Plus,
@@ -54,6 +56,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { RecentVisitEntry } from '../types/inbox';
 import type { PageSection, WorkspacePageRecord } from '../types/page';
 import type {
   ShellPrimaryView,
@@ -131,6 +134,7 @@ export interface PageTreeSidebarProps {
   teamspaceModalOpen: boolean;
   onTeamspaceModalOpenChange: (open: boolean) => void;
   inboxUnreadCount?: number;
+  recentVisits?: readonly RecentVisitEntry[] | undefined;
   offlineAvailablePageIds?: ReadonlySet<string> | undefined;
   /** True when rendered beneath DesktopTabBar, which owns Collapse, Inbox, and New Page icons. */
   isDesktopShell?: boolean;
@@ -199,6 +203,7 @@ export function PageTreeSidebar({
   teamspaceModalOpen,
   onTeamspaceModalOpenChange,
   inboxUnreadCount = 0,
+  recentVisits = [],
   offlineAvailablePageIds,
   isDesktopShell = false,
   isMobile = false,
@@ -209,6 +214,7 @@ export function PageTreeSidebar({
   const { pushToast } = useToast();
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ 'page-1': true });
+  const [recentsOpen, setRecentsOpen] = useState(true);
   const [favoritesOpen, setFavoritesOpen] = useState(true);
   const [teamspacesOpen, setTeamspacesOpen] = useState(true);
   const [expandedTeamspaces, setExpandedTeamspaces] = useState<Record<string, boolean>>({});
@@ -240,6 +246,7 @@ export function PageTreeSidebar({
   const activeMoreAnchorRef = useRef<HTMLElement | null>(null);
 
   const sidebarId = useId();
+  const recentsListId = `${sidebarId}-recents`;
   const favoritesListId = `${sidebarId}-favorites`;
   const teamspacesListId = `${sidebarId}-teamspaces`;
   const sharedListId = `${sidebarId}-shared`;
@@ -854,546 +861,693 @@ export function PageTreeSidebar({
     setSwitcherOpen(false);
   };
 
-  const sidebarContent = (isFloatingPeek: boolean) => (
-    <div className="flex h-full flex-col select-none">
-      {/* Top Action Row: hidden in Desktop shell (owned by DesktopTabBar) except floating peek / mobile */}
-      {(!isDesktopShell || isMobile || isFloatingPeek) && (
-        <div
-          className="flex shrink-0 items-center justify-between px-2"
-          style={{ height: 'var(--yesson-topbar-height)' }}
-        >
-          {isMobile ? (
-            <IconButton
-              data-testid="mobile-sidebar-close-btn"
-              aria-label="Close navigation menu"
-              onClick={() => onMobileDrawerOpenChange?.(false)}
-            >
-              <X size={16} className="opacity-75" />
-            </IconButton>
-          ) : (
-            <Tooltip
-              content={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
-              shortcut="Ctrl+\"
-              asChild
-            >
-              <IconButton
-                data-testid={isFloatingPeek ? 'sidebar-pin-btn' : 'sidebar-collapse-btn'}
-                aria-label={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
-                onClick={() => {
-                  onToggleCollapse();
-                  if (isFloatingPeek) {
-                    onHoverPeekChange(false);
-                  }
-                }}
-              >
-                <ChevronsLeft
-                  size={16}
-                  className={isFloatingPeek ? 'rotate-180 opacity-65' : 'opacity-65'}
-                />
-              </IconButton>
-            </Tooltip>
-          )}
+  const sidebarContent = (isFloatingPeek: boolean) => {
+    const recentPages = recentVisits
+      .map((r) => activePages.find((p) => p.id === r.pageId))
+      .filter((p): p is WorkspacePageRecord => Boolean(p))
+      .slice(0, 6);
 
-          <div className="flex items-center gap-0.5">
-            <Tooltip content="Inbox" asChild>
-              <IconButton
-                data-testid={isFloatingPeek ? undefined : 'sidebar-nav-inbox'}
-                active={activeView === 'inbox'}
-                aria-label="Inbox"
-                onClick={() => {
-                  onSelectPrimaryView('inbox');
-                  closeMobileDrawerIfOpen();
+    return (
+      <div className="flex h-full flex-col select-none">
+        {/* Top Integrated 38px Desktop Header (Notion 1:1 — zero border-b, reaches y=0) */}
+        {isDesktopShell && !isMobile && !isFloatingPeek ? (
+          <div
+            data-testid="sidebar-desktop-top-row"
+            data-tauri-drag-region
+            className="flex h-[38px] shrink-0 items-center justify-between px-2.5"
+          >
+            <div className="flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                data-tauri-drag-region
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[11px] font-bold tracking-tight"
+                style={{
+                  backgroundColor: 'var(--yesson-bg-active)',
+                  color: 'var(--yesson-text)',
                 }}
               >
-                <span className="relative inline-flex items-center justify-center">
-                  <Inbox size={15} className="opacity-75" />
+                Y
+              </span>
+              <Tooltip content="Close sidebar" shortcut="Ctrl+\" asChild>
+                <button
+                  type="button"
+                  data-testid="desktop-titlebar-sidebar-toggle"
+                  aria-label="Close sidebar"
+                  onClick={onToggleCollapse}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                >
+                  <PanelLeft size={14.5} />
+                </button>
+              </Tooltip>
+            </div>
+
+            <div className="flex items-center gap-0.5">
+              <Tooltip content="Inbox" asChild>
+                <button
+                  type="button"
+                  data-testid="desktop-titlebar-inbox-btn"
+                  aria-label="Open Inbox"
+                  onClick={() => onSelectPrimaryView('inbox')}
+                  className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                >
+                  <Inbox size={14.5} />
                   {inboxUnreadCount > 0 && (
                     <span
-                      data-testid={isFloatingPeek ? undefined : 'sidebar-inbox-badge'}
-                      className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 text-[9px] font-bold"
-                      style={{
-                        backgroundColor: 'var(--yesson-accent-bg)',
-                        color: 'var(--yesson-accent-fg)',
-                      }}
-                    >
-                      {inboxUnreadCount}
-                    </span>
+                      aria-hidden="true"
+                      className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: 'var(--yesson-accent-bg)' }}
+                    />
                   )}
-                </span>
-              </IconButton>
-            </Tooltip>
+                </button>
+              </Tooltip>
 
-            <Tooltip content="New page" asChild>
-              <IconButton
-                data-testid={isFloatingPeek ? undefined : 'sidebar-new-page-btn'}
-                aria-label="New page"
-                onClick={() => {
-                  onCreatePage(null, { section: 'private' });
-                  closeMobileDrawerIfOpen();
-                }}
-              >
-                <SquarePen size={15} className="opacity-75" />
-              </IconButton>
-            </Tooltip>
+              <Tooltip content="New page" shortcut="Ctrl+N" asChild>
+                <button
+                  type="button"
+                  data-testid="desktop-titlebar-new-page-btn"
+                  aria-label="Create new page"
+                  onClick={() => onCreatePage(null, { section: 'private' })}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
+                >
+                  <SquarePen size={14} />
+                </button>
+              </Tooltip>
+            </div>
           </div>
-        </div>
-      )}
+        ) : (
+          <div
+            className="flex shrink-0 items-center justify-between px-2"
+            style={{ height: 'var(--yesson-topbar-height)' }}
+          >
+            {isMobile ? (
+              <IconButton
+                data-testid="mobile-sidebar-close-btn"
+                aria-label="Close navigation menu"
+                onClick={() => onMobileDrawerOpenChange?.(false)}
+              >
+                <X size={16} className="opacity-75" />
+              </IconButton>
+            ) : (
+              <Tooltip
+                content={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
+                shortcut="Ctrl+\"
+                asChild
+              >
+                <IconButton
+                  data-testid={isFloatingPeek ? 'sidebar-pin-btn' : 'sidebar-collapse-btn'}
+                  aria-label={isFloatingPeek ? 'Pin sidebar open' : 'Collapse sidebar'}
+                  onClick={() => {
+                    onToggleCollapse();
+                    if (isFloatingPeek) {
+                      onHoverPeekChange(false);
+                    }
+                  }}
+                >
+                  <ChevronsLeft
+                    size={16}
+                    className={isFloatingPeek ? 'rotate-180 opacity-65' : 'opacity-65'}
+                  />
+                </IconButton>
+              </Tooltip>
+            )}
 
-      {/* Borderless Quick Search + Compact Primary Nav (Home, Graph) */}
-      <div
-        className={`px-2.5 pb-2 space-y-1 ${isDesktopShell && !isMobile && !isFloatingPeek ? 'pt-2.5' : ''}`}
-        data-testid={isFloatingPeek ? undefined : 'sidebar-primary-nav'}
-      >
-        <button
-          type="button"
-          data-testid={isFloatingPeek ? undefined : 'sidebar-nav-search'}
-          className="flex h-[34px] md:h-[30px] w-full items-center justify-between rounded-[6px] px-2 text-left text-[13.5px] transition-colors yesson-hover cursor-pointer"
-          style={{ color: 'var(--yesson-text)' }}
-          onClick={() => {
-            onOpenSearch();
-            closeMobileDrawerIfOpen();
-          }}
+            <div className="flex items-center gap-0.5">
+              <Tooltip content="Inbox" asChild>
+                <IconButton
+                  data-testid={isFloatingPeek ? undefined : 'sidebar-nav-inbox'}
+                  active={activeView === 'inbox'}
+                  aria-label="Inbox"
+                  onClick={() => {
+                    onSelectPrimaryView('inbox');
+                    closeMobileDrawerIfOpen();
+                  }}
+                >
+                  <span className="relative inline-flex items-center justify-center">
+                    <Inbox size={15} className="opacity-75" />
+                    {inboxUnreadCount > 0 && (
+                      <span
+                        data-testid={isFloatingPeek ? undefined : 'sidebar-inbox-badge'}
+                        className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 text-[9px] font-bold"
+                        style={{
+                          backgroundColor: 'var(--yesson-accent-bg)',
+                          color: 'var(--yesson-accent-fg)',
+                        }}
+                      >
+                        {inboxUnreadCount}
+                      </span>
+                    )}
+                  </span>
+                </IconButton>
+              </Tooltip>
+
+              <Tooltip content="New page" asChild>
+                <IconButton
+                  data-testid={isFloatingPeek ? undefined : 'sidebar-new-page-btn'}
+                  aria-label="New page"
+                  onClick={() => {
+                    onCreatePage(null, { section: 'private' });
+                    closeMobileDrawerIfOpen();
+                  }}
+                >
+                  <SquarePen size={15} className="opacity-75" />
+                </IconButton>
+              </Tooltip>
+            </div>
+          </div>
+        )}
+
+        {/* Recessed Bordered Quick Search + Primary Nav (Home, New page, Graph — zero AI per R1) */}
+        <div
+          className="px-2.5 pb-2 pt-1 space-y-1.5"
+          data-testid={isFloatingPeek ? undefined : 'sidebar-primary-nav'}
         >
-          <span className="flex items-center gap-2">
-            <Search size={15} className="shrink-0 opacity-65" />
-            <span>Search</span>
-          </span>
-          {!isMobile && <Kbd>Ctrl+K</Kbd>}
-        </button>
-
-        <div className="space-y-0.5 pt-0.5">
           <button
             type="button"
-            data-testid={isFloatingPeek ? undefined : 'sidebar-nav-home'}
-            className={`flex h-[34px] md:h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13.5px] transition-colors cursor-pointer ${
-              activeView === 'home' ? 'font-medium' : 'yesson-hover'
-            }`}
+            data-testid={isFloatingPeek ? undefined : 'sidebar-nav-search'}
+            className="flex h-[32px] w-full items-center justify-between rounded-[7px] border px-2.5 text-left text-[13px] transition-colors yesson-hover cursor-pointer"
             style={{
-              backgroundColor: activeView === 'home' ? 'var(--yesson-bg-active)' : undefined,
-              color: 'var(--yesson-text)',
+              borderColor: 'var(--yesson-border)',
+              backgroundColor: 'var(--yesson-bg-hover)',
+              color: 'var(--yesson-text-muted)',
             }}
             onClick={() => {
-              onSelectPrimaryView('home');
+              onOpenSearch();
               closeMobileDrawerIfOpen();
             }}
           >
-            <Home size={15} className="shrink-0 opacity-65" />
-            <span className="truncate">Home</span>
+            <span className="flex items-center gap-2">
+              <Search size={14} className="shrink-0 opacity-70" />
+              <span>Search</span>
+            </span>
+            {!isMobile && <Kbd>Ctrl+K</Kbd>}
           </button>
 
-          <button
-            type="button"
-            data-testid={isFloatingPeek ? undefined : 'sidebar-nav-graph'}
-            className={`flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13.5px] transition-colors cursor-pointer ${
-              activeView === 'graph' ? 'font-medium' : 'yesson-hover'
-            }`}
-            style={{
-              backgroundColor: activeView === 'graph' ? 'var(--yesson-bg-active)' : undefined,
-              color: 'var(--yesson-text)',
-            }}
-            onClick={() => onSelectPrimaryView('graph')}
-          >
-            <Network size={15} className="shrink-0 opacity-65" />
-            <span className="truncate">Graph</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Scrollable Sentence-Case Collapsible Sections: Favorites, Teamspaces, Shared, Private */}
-      <nav
-        ref={isFloatingPeek ? undefined : sidebarNavRef}
-        aria-label="Workspace pages"
-        className="flex-1 overflow-y-auto px-2 py-1 space-y-3"
-      >
-        {/* Favorites */}
-        {favoritePages.length > 0 && (
-          <section data-testid={isFloatingPeek ? undefined : 'favorites-section'}>
-            <div className="group/section mb-0.5 flex h-6 items-center justify-between px-1.5">
-              <button
-                type="button"
-                data-testid={isFloatingPeek ? undefined : 'section-toggle-favorites'}
-                aria-expanded={favoritesOpen}
-                aria-controls={favoritesOpen ? favoritesListId : undefined}
-                className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
-                style={{ color: 'var(--yesson-text-muted)' }}
-                onClick={() => setFavoritesOpen((v) => !v)}
-              >
-                <span>Favorites</span>
-              </button>
-            </div>
-            {favoritesOpen && (
-              <div id={favoritesListId} className="space-y-0.5">
-                {favoritePages.map((fav) => {
-                  const isActive = activeView === 'page' && fav.id === activePageId;
-                  return (
-                    <button
-                      key={`fav-${fav.id}`}
-                      type="button"
-                      data-testid={isFloatingPeek ? undefined : `favorite-item-${fav.id}`}
-                      className={`flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13.5px] transition-colors cursor-pointer ${
-                        isActive ? 'font-medium' : 'yesson-hover'
-                      }`}
-                      style={{
-                        backgroundColor: isActive ? 'var(--yesson-bg-active)' : undefined,
-                      }}
-                      onMouseDown={(e) => {
-                        if (e.button === 1 && onOpenPageInBackgroundTab) {
-                          e.preventDefault();
-                        }
-                      }}
-                      onAuxClick={(e) => {
-                        if (e.button === 1 && onOpenPageInBackgroundTab) {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          onOpenPageInBackgroundTab(fav.id);
-                        }
-                      }}
-                      onClick={(e) => {
-                        if (e.altKey) onOpenPageInPeek(fav.id, 'side');
-                        else onSelectPage(fav.id);
-                      }}
-                    >
-                      <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                        <PageIconDisplay icon={fav.icon} size="sm" />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">{fav.title || 'New page'}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* Teamspaces */}
-        <section
-          className="group/section"
-          data-testid={isFloatingPeek ? undefined : 'teamspaces-section'}
-        >
-          <div className="mb-0.5 flex h-6 items-center justify-between px-1.5">
+          <div className="space-y-0.5 pt-0.5">
             <button
               type="button"
-              data-testid={isFloatingPeek ? undefined : 'section-toggle-teamspaces'}
-              aria-expanded={teamspacesOpen}
-              aria-controls={teamspacesOpen ? teamspacesListId : undefined}
-              className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-              onClick={() => setTeamspacesOpen((v) => !v)}
+              data-testid={isFloatingPeek ? undefined : 'sidebar-nav-home'}
+              className={`flex h-[34px] md:h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13.5px] transition-colors cursor-pointer ${
+                activeView === 'home' ? 'font-medium' : 'yesson-hover'
+              }`}
+              style={{
+                backgroundColor: activeView === 'home' ? 'var(--yesson-bg-active)' : undefined,
+                color: 'var(--yesson-text)',
+              }}
+              onClick={() => {
+                onSelectPrimaryView('home');
+                closeMobileDrawerIfOpen();
+              }}
             >
-              <span>Teamspaces</span>
+              <Home size={15} className="shrink-0 opacity-65" />
+              <span className="truncate">Home</span>
             </button>
-            <Tooltip content="New teamspace" side="top">
-              <button
-                type="button"
-                data-testid={isFloatingPeek ? undefined : 'create-teamspace-btn'}
-                aria-label="New teamspace"
-                className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
-                style={{ color: 'var(--yesson-text-muted)' }}
-                onClick={openCreateTeamspaceModal}
-              >
-                <Plus size={13} />
-              </button>
-            </Tooltip>
+
+            <button
+              type="button"
+              data-testid={isFloatingPeek ? undefined : 'sidebar-nav-new-page'}
+              className="flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13.5px] transition-colors yesson-hover cursor-pointer"
+              style={{ color: 'var(--yesson-text)' }}
+              onClick={() => {
+                onCreatePage(null, { section: 'private' });
+                closeMobileDrawerIfOpen();
+              }}
+            >
+              <SquarePen size={14.5} className="shrink-0 opacity-65" />
+              <span className="truncate">New page</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid={isFloatingPeek ? undefined : 'sidebar-nav-graph'}
+              className={`flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13.5px] transition-colors cursor-pointer ${
+                activeView === 'graph' ? 'font-medium' : 'yesson-hover'
+              }`}
+              style={{
+                backgroundColor: activeView === 'graph' ? 'var(--yesson-bg-active)' : undefined,
+                color: 'var(--yesson-text)',
+              }}
+              onClick={() => onSelectPrimaryView('graph')}
+            >
+              <Network size={15} className="shrink-0 opacity-65" />
+              <span className="truncate">Graph</span>
+            </button>
           </div>
-          {teamspacesOpen && (
-            <div id={teamspacesListId} className="space-y-0.5">
-              {workspaceTeamspaces.map((ts) => {
-                const tsPages = teamspacePagesMap.get(ts.id) ?? [];
-                const tsOpen = expandedTeamspaces[ts.id] ?? true;
-                const tsChildrenMap = buildChildrenMap(tsPages);
-                const isDropHere = dropSectionZone === `ts:${ts.id}`;
-                const VisibilityIcon =
-                  ts.visibility === 'private' ? Shield : ts.visibility === 'closed' ? Lock : Globe;
-                return (
-                  <div
-                    key={ts.id}
-                    data-testid={isFloatingPeek ? undefined : `teamspace-${ts.id}`}
-                    data-visibility={ts.visibility}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDropSectionZone(`ts:${ts.id}`);
-                    }}
-                    onDragLeave={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                        setDropSectionZone((cur) => (cur === `ts:${ts.id}` ? null : cur));
-                      }
-                    }}
-                    onDrop={(e) => handleDropOnTeamspace(e, ts.id)}
-                    className={`relative rounded-[6px] transition-colors ${
-                      isDropHere ? 'ring-2 ring-[#2383e2] bg-[#2383e2]/10' : ''
-                    }`}
-                  >
-                    <div
-                      data-testid={isFloatingPeek ? undefined : `teamspace-dropzone-${ts.id}`}
-                      className="group flex h-[30px] items-center gap-1 rounded-[6px] px-1.5 text-[13.5px] yesson-hover cursor-pointer"
-                      onClick={() =>
-                        setExpandedTeamspaces((prev) => ({ ...prev, [ts.id]: !tsOpen }))
-                      }
-                    >
-                      <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-55">
-                        {tsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                      </span>
-                      <span className="text-xs leading-none shrink-0">{ts.icon}</span>
-                      <span className="min-w-0 flex-1 truncate font-medium">{ts.name}</span>
-                      {ts.visibility !== 'open' && (
-                        <span
-                          title={`Visibility: ${ts.visibility}`}
-                          className="shrink-0 opacity-45"
-                          data-testid={
-                            isFloatingPeek ? undefined : `teamspace-visibility-badge-${ts.id}`
-                          }
-                        >
-                          <VisibilityIcon size={11} />
-                        </span>
-                      )}
-                      <div
-                        className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
-                        onClick={(e) => e.stopPropagation()}
+        </div>
+
+        {/* Scrollable Sentence-Case Collapsible Sections: Recents, Favorites, Teamspaces, Shared, Private */}
+        <nav
+          ref={isFloatingPeek ? undefined : sidebarNavRef}
+          aria-label="Workspace pages"
+          className="flex-1 overflow-y-auto px-2 py-1 space-y-3"
+        >
+          {/* Recents */}
+          {recentPages.length > 0 && (
+            <section data-testid={isFloatingPeek ? undefined : 'recents-section'}>
+              <div className="group/section mb-0.5 flex h-6 items-center justify-between px-1.5">
+                <button
+                  type="button"
+                  data-testid={isFloatingPeek ? undefined : 'section-toggle-recents'}
+                  aria-expanded={recentsOpen}
+                  aria-controls={recentsOpen ? recentsListId : undefined}
+                  className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                  onClick={() => setRecentsOpen((v) => !v)}
+                >
+                  <span>Recents</span>
+                </button>
+              </div>
+              {recentsOpen && (
+                <div id={recentsListId} className="space-y-0.5">
+                  {recentPages.map((rec) => {
+                    const isActive = activeView === 'page' && rec.id === activePageId;
+                    return (
+                      <button
+                        key={`rec-${rec.id}`}
+                        type="button"
+                        data-testid={isFloatingPeek ? undefined : `recent-item-${rec.id}`}
+                        className={`flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13.5px] transition-colors cursor-pointer ${
+                          isActive ? 'font-medium' : 'yesson-hover'
+                        }`}
+                        style={{
+                          backgroundColor: isActive ? 'var(--yesson-bg-active)' : undefined,
+                        }}
+                        onClick={(e) => {
+                          if (e.altKey) onOpenPageInPeek(rec.id, 'side');
+                          else onSelectPage(rec.id);
+                          closeMobileDrawerIfOpen();
+                        }}
                       >
-                        <Tooltip content={`Manage ${ts.name}`} side="top">
-                          <button
-                            type="button"
-                            data-testid={isFloatingPeek ? undefined : `teamspace-menu-btn-${ts.id}`}
-                            aria-label={`Manage ${ts.name}`}
-                            aria-haspopup="menu"
-                            aria-expanded={teamspaceMenuId === ts.id}
-                            aria-controls={
-                              teamspaceMenuId === ts.id ? teamspaceMenuDomId : undefined
-                            }
-                            className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
-                            onClick={(e) => {
-                              teamspaceMenuAnchorRef.current = e.currentTarget;
-                              setTeamspaceMenuId((cur) => (cur === ts.id ? null : ts.id));
-                            }}
-                          >
-                            <MoreHorizontal size={13} />
-                          </button>
-                        </Tooltip>
-                        <Tooltip content={`Add page to ${ts.name}`} side="top">
-                          <button
-                            type="button"
-                            data-testid={isFloatingPeek ? undefined : `teamspace-add-page-${ts.id}`}
-                            aria-label={`Add page to ${ts.name}`}
-                            className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
-                            onClick={() =>
-                              onCreatePage(null, { section: 'teamspace', teamspaceId: ts.id })
-                            }
-                          >
-                            <Plus size={13} />
-                          </button>
-                        </Tooltip>
-                      </div>
-                    </div>
-
-                    {tsOpen && tsPages.length > 0 && (
-                      <div className="pl-2">{renderTreeNodes(tsChildrenMap, null, 0)}</div>
-                    )}
-                  </div>
-                );
-              })}
-
-              {archivedTeamspaces.length > 0 && !isFloatingPeek && (
-                <div className="pt-0.5">
-                  <button
-                    type="button"
-                    data-testid="toggle-archived-teamspaces"
-                    aria-expanded={showArchivedTeamspaces}
-                    className="flex w-full items-center gap-1 rounded px-2 py-1 text-[11.5px] yesson-hover cursor-pointer"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                    onClick={() => setShowArchivedTeamspaces((v) => !v)}
-                  >
-                    {showArchivedTeamspaces ? (
-                      <ChevronDown size={11} />
-                    ) : (
-                      <ChevronRight size={11} />
-                    )}
-                    Archived ({archivedTeamspaces.length})
-                  </button>
-                  {showArchivedTeamspaces && (
-                    <div className="mt-0.5 space-y-0.5 pl-2">
-                      {archivedTeamspaces.map((ts) => (
-                        <div
-                          key={ts.id}
-                          data-testid={`archived-teamspace-${ts.id}`}
-                          className="flex h-[28px] items-center justify-between gap-1 rounded px-2 text-[12px] opacity-70"
-                        >
-                          <span className="truncate">
-                            {ts.icon} {ts.name}
-                          </span>
-                          <button
-                            type="button"
-                            data-testid={`teamspace-restore-${ts.id}`}
-                            className="rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
-                            style={{ borderColor: 'var(--yesson-border)' }}
-                            onClick={() => onRestoreTeamspace(ts.id)}
-                          >
-                            Restore
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                          <PageIconDisplay icon={rec.icon} size="sm" />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{rec.title || 'New page'}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
-            </div>
+            </section>
           )}
-        </section>
+          {/* Favorites */}
+          {favoritePages.length > 0 && (
+            <section data-testid={isFloatingPeek ? undefined : 'favorites-section'}>
+              <div className="group/section mb-0.5 flex h-6 items-center justify-between px-1.5">
+                <button
+                  type="button"
+                  data-testid={isFloatingPeek ? undefined : 'section-toggle-favorites'}
+                  aria-expanded={favoritesOpen}
+                  aria-controls={favoritesOpen ? favoritesListId : undefined}
+                  className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                  onClick={() => setFavoritesOpen((v) => !v)}
+                >
+                  <span>Favorites</span>
+                </button>
+              </div>
+              {favoritesOpen && (
+                <div id={favoritesListId} className="space-y-0.5">
+                  {favoritePages.map((fav) => {
+                    const isActive = activeView === 'page' && fav.id === activePageId;
+                    return (
+                      <button
+                        key={`fav-${fav.id}`}
+                        type="button"
+                        data-testid={isFloatingPeek ? undefined : `favorite-item-${fav.id}`}
+                        className={`flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13.5px] transition-colors cursor-pointer ${
+                          isActive ? 'font-medium' : 'yesson-hover'
+                        }`}
+                        style={{
+                          backgroundColor: isActive ? 'var(--yesson-bg-active)' : undefined,
+                        }}
+                        onMouseDown={(e) => {
+                          if (e.button === 1 && onOpenPageInBackgroundTab) {
+                            e.preventDefault();
+                          }
+                        }}
+                        onAuxClick={(e) => {
+                          if (e.button === 1 && onOpenPageInBackgroundTab) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onOpenPageInBackgroundTab(fav.id);
+                          }
+                        }}
+                        onClick={(e) => {
+                          if (e.altKey) onOpenPageInPeek(fav.id, 'side');
+                          else onSelectPage(fav.id);
+                        }}
+                      >
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                          <PageIconDisplay icon={fav.icon} size="sm" />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{fav.title || 'New page'}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
 
-        {/* Shared (hidden when empty for calm Notion sidebar) */}
-        {sharedPages.length > 0 && (
+          {/* Teamspaces */}
           <section
             className="group/section"
-            data-testid={isFloatingPeek ? undefined : 'shared-section'}
+            data-testid={isFloatingPeek ? undefined : 'teamspaces-section'}
           >
             <div className="mb-0.5 flex h-6 items-center justify-between px-1.5">
               <button
                 type="button"
-                data-testid={isFloatingPeek ? undefined : 'section-toggle-shared'}
-                aria-expanded={sharedOpen}
-                aria-controls={sharedOpen ? sharedListId : undefined}
+                data-testid={isFloatingPeek ? undefined : 'section-toggle-teamspaces'}
+                aria-expanded={teamspacesOpen}
+                aria-controls={teamspacesOpen ? teamspacesListId : undefined}
                 className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
-                onClick={() => setSharedOpen((v) => !v)}
+                onClick={() => setTeamspacesOpen((v) => !v)}
               >
-                <span>Shared</span>
+                <span>Teamspaces</span>
               </button>
+              <Tooltip content="New teamspace" side="top">
+                <button
+                  type="button"
+                  data-testid={isFloatingPeek ? undefined : 'create-teamspace-btn'}
+                  aria-label="New teamspace"
+                  className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                  onClick={openCreateTeamspaceModal}
+                >
+                  <Plus size={13} />
+                </button>
+              </Tooltip>
             </div>
-            {sharedOpen && (
-              <div id={sharedListId} className="space-y-0.5">
-                {renderTreeNodes(sharedChildrenByParent, null, 0)}
+            {teamspacesOpen && (
+              <div id={teamspacesListId} className="space-y-0.5">
+                {workspaceTeamspaces.map((ts) => {
+                  const tsPages = teamspacePagesMap.get(ts.id) ?? [];
+                  const tsOpen = expandedTeamspaces[ts.id] ?? true;
+                  const tsChildrenMap = buildChildrenMap(tsPages);
+                  const isDropHere = dropSectionZone === `ts:${ts.id}`;
+                  const VisibilityIcon =
+                    ts.visibility === 'private'
+                      ? Shield
+                      : ts.visibility === 'closed'
+                        ? Lock
+                        : Globe;
+                  return (
+                    <div
+                      key={ts.id}
+                      data-testid={isFloatingPeek ? undefined : `teamspace-${ts.id}`}
+                      data-visibility={ts.visibility}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDropSectionZone(`ts:${ts.id}`);
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                          setDropSectionZone((cur) => (cur === `ts:${ts.id}` ? null : cur));
+                        }
+                      }}
+                      onDrop={(e) => handleDropOnTeamspace(e, ts.id)}
+                      className={`relative rounded-[6px] transition-colors ${
+                        isDropHere ? 'ring-2 ring-[#2383e2] bg-[#2383e2]/10' : ''
+                      }`}
+                    >
+                      <div
+                        data-testid={isFloatingPeek ? undefined : `teamspace-dropzone-${ts.id}`}
+                        className="group flex h-[30px] items-center gap-1 rounded-[6px] px-1.5 text-[13.5px] yesson-hover cursor-pointer"
+                        onClick={() =>
+                          setExpandedTeamspaces((prev) => ({ ...prev, [ts.id]: !tsOpen }))
+                        }
+                      >
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-55">
+                          {tsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                        </span>
+                        <span className="text-xs leading-none shrink-0">{ts.icon}</span>
+                        <span className="min-w-0 flex-1 truncate font-medium">{ts.name}</span>
+                        {ts.visibility !== 'open' && (
+                          <span
+                            title={`Visibility: ${ts.visibility}`}
+                            className="shrink-0 opacity-45"
+                            data-testid={
+                              isFloatingPeek ? undefined : `teamspace-visibility-badge-${ts.id}`
+                            }
+                          >
+                            <VisibilityIcon size={11} />
+                          </span>
+                        )}
+                        <div
+                          className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Tooltip content={`Manage ${ts.name}`} side="top">
+                            <button
+                              type="button"
+                              data-testid={
+                                isFloatingPeek ? undefined : `teamspace-menu-btn-${ts.id}`
+                              }
+                              aria-label={`Manage ${ts.name}`}
+                              aria-haspopup="menu"
+                              aria-expanded={teamspaceMenuId === ts.id}
+                              aria-controls={
+                                teamspaceMenuId === ts.id ? teamspaceMenuDomId : undefined
+                              }
+                              className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
+                              onClick={(e) => {
+                                teamspaceMenuAnchorRef.current = e.currentTarget;
+                                setTeamspaceMenuId((cur) => (cur === ts.id ? null : ts.id));
+                              }}
+                            >
+                              <MoreHorizontal size={13} />
+                            </button>
+                          </Tooltip>
+                          <Tooltip content={`Add page to ${ts.name}`} side="top">
+                            <button
+                              type="button"
+                              data-testid={
+                                isFloatingPeek ? undefined : `teamspace-add-page-${ts.id}`
+                              }
+                              aria-label={`Add page to ${ts.name}`}
+                              className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
+                              onClick={() =>
+                                onCreatePage(null, { section: 'teamspace', teamspaceId: ts.id })
+                              }
+                            >
+                              <Plus size={13} />
+                            </button>
+                          </Tooltip>
+                        </div>
+                      </div>
+
+                      {tsOpen && tsPages.length > 0 && (
+                        <div className="pl-2">{renderTreeNodes(tsChildrenMap, null, 0)}</div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {archivedTeamspaces.length > 0 && !isFloatingPeek && (
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      data-testid="toggle-archived-teamspaces"
+                      aria-expanded={showArchivedTeamspaces}
+                      className="flex w-full items-center gap-1 rounded px-2 py-1 text-[11.5px] yesson-hover cursor-pointer"
+                      style={{ color: 'var(--yesson-text-muted)' }}
+                      onClick={() => setShowArchivedTeamspaces((v) => !v)}
+                    >
+                      {showArchivedTeamspaces ? (
+                        <ChevronDown size={11} />
+                      ) : (
+                        <ChevronRight size={11} />
+                      )}
+                      Archived ({archivedTeamspaces.length})
+                    </button>
+                    {showArchivedTeamspaces && (
+                      <div className="mt-0.5 space-y-0.5 pl-2">
+                        {archivedTeamspaces.map((ts) => (
+                          <div
+                            key={ts.id}
+                            data-testid={`archived-teamspace-${ts.id}`}
+                            className="flex h-[28px] items-center justify-between gap-1 rounded px-2 text-[12px] opacity-70"
+                          >
+                            <span className="truncate">
+                              {ts.icon} {ts.name}
+                            </span>
+                            <button
+                              type="button"
+                              data-testid={`teamspace-restore-${ts.id}`}
+                              className="rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
+                              style={{ borderColor: 'var(--yesson-border)' }}
+                              onClick={() => onRestoreTeamspace(ts.id)}
+                            >
+                              Restore
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </section>
-        )}
 
-        {/* Private */}
-        <section
-          className={`group/section rounded-[6px] transition-colors ${
-            dropSectionZone === 'private' ? 'ring-2 ring-[#1868b7] bg-[#1868b7]/10' : ''
-          }`}
-          data-testid={isFloatingPeek ? undefined : 'pages-tree-section'}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDropSectionZone('private');
-          }}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-              setDropSectionZone((cur) => (cur === 'private' ? null : cur));
-            }
-          }}
-          onDrop={handleDropOnPrivate}
-        >
-          <div
-            data-testid={isFloatingPeek ? undefined : 'private-dropzone'}
-            className="mb-0.5 flex h-6 items-center justify-between px-1.5"
-          >
-            <button
-              type="button"
-              data-testid={isFloatingPeek ? undefined : 'section-toggle-private'}
-              aria-expanded={privateOpen}
-              aria-controls={privateOpen ? privateListId : undefined}
-              className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
-              style={{ color: 'var(--yesson-text-muted)' }}
-              onClick={() => setPrivateOpen((v) => !v)}
+          {/* Shared (hidden when empty for calm Notion sidebar) */}
+          {sharedPages.length > 0 && (
+            <section
+              className="group/section"
+              data-testid={isFloatingPeek ? undefined : 'shared-section'}
             >
-              <span>Private</span>
-            </button>
-            <Tooltip content="Add a private page" side="top">
+              <div className="mb-0.5 flex h-6 items-center justify-between px-1.5">
+                <button
+                  type="button"
+                  data-testid={isFloatingPeek ? undefined : 'section-toggle-shared'}
+                  aria-expanded={sharedOpen}
+                  aria-controls={sharedOpen ? sharedListId : undefined}
+                  className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                  onClick={() => setSharedOpen((v) => !v)}
+                >
+                  <span>Shared</span>
+                </button>
+              </div>
+              {sharedOpen && (
+                <div id={sharedListId} className="space-y-0.5">
+                  {renderTreeNodes(sharedChildrenByParent, null, 0)}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Private */}
+          <section
+            className={`group/section rounded-[6px] transition-colors ${
+              dropSectionZone === 'private' ? 'ring-2 ring-[#1868b7] bg-[#1868b7]/10' : ''
+            }`}
+            data-testid={isFloatingPeek ? undefined : 'pages-tree-section'}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDropSectionZone('private');
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setDropSectionZone((cur) => (cur === 'private' ? null : cur));
+              }
+            }}
+            onDrop={handleDropOnPrivate}
+          >
+            <div
+              data-testid={isFloatingPeek ? undefined : 'private-dropzone'}
+              className="mb-0.5 flex h-6 items-center justify-between px-1.5"
+            >
               <button
                 type="button"
-                data-testid={isFloatingPeek ? undefined : 'tree-new-root-page'}
-                aria-label="Add a private page"
-                className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+                data-testid={isFloatingPeek ? undefined : 'section-toggle-private'}
+                aria-expanded={privateOpen}
+                aria-controls={privateOpen ? privateListId : undefined}
+                className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
-                onClick={() => onCreatePage(null, { section: 'private' })}
+                onClick={() => setPrivateOpen((v) => !v)}
               >
-                <Plus size={13} />
+                <span>Private</span>
               </button>
-            </Tooltip>
-          </div>
-          {privateOpen && (
-            <div id={privateListId} className="space-y-0.5">
-              {renderTreeNodes(privateChildrenByParent, null, 0)}
+              <Tooltip content="Add a private page" side="top">
+                <button
+                  type="button"
+                  data-testid={isFloatingPeek ? undefined : 'tree-new-root-page'}
+                  aria-label="Add a private page"
+                  className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                  onClick={() => onCreatePage(null, { section: 'private' })}
+                >
+                  <Plus size={13} />
+                </button>
+              </Tooltip>
             </div>
-          )}
-        </section>
-      </nav>
+            {privateOpen && (
+              <div id={privateListId} className="space-y-0.5">
+                {renderTreeNodes(privateChildrenByParent, null, 0)}
+              </div>
+            )}
+          </section>
+        </nav>
 
-      {/* 2026 Bottom Footer: Workspace Switcher on left; circular ? Help + 4-dot More menu on right */}
-      <div
-        className="flex shrink-0 items-center justify-between gap-1 border-t px-2 py-1.5"
-        style={{ borderColor: 'var(--yesson-border)' }}
-        data-testid={isFloatingPeek ? undefined : 'sidebar-bottom-nav'}
-      >
-        <button
-          ref={isFloatingPeek ? peekSwitcherBtnRef : switcherBtnRef}
-          type="button"
-          data-testid={isFloatingPeek ? 'hover-peek-workspace-switcher' : 'workspace-switcher-btn'}
-          aria-haspopup="dialog"
-          aria-expanded={switcherOpen}
-          aria-controls={switcherOpen ? switcherPopoverId : undefined}
-          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6px] px-1.5 text-left text-[13px] font-medium yesson-hover cursor-pointer"
-          onClick={(e) => {
-            activeSwitcherAnchorRef.current = e.currentTarget;
-            setSwitcherOpen((v) => !v);
-          }}
+        {/* 2026 Bottom Footer: Workspace Switcher on left; circular ? Help + 4-dot More menu on right */}
+        <div
+          className="flex shrink-0 items-center justify-between gap-1 border-t px-2 py-1.5"
+          style={{ borderColor: 'var(--yesson-border)' }}
+          data-testid={isFloatingPeek ? undefined : 'sidebar-bottom-nav'}
         >
-          <span
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border text-[11px] font-semibold leading-none"
-            style={{
-              backgroundColor: 'var(--yesson-bg-active)',
-              borderColor: 'var(--yesson-border)',
-              color: 'var(--yesson-text)',
+          <button
+            ref={isFloatingPeek ? peekSwitcherBtnRef : switcherBtnRef}
+            type="button"
+            data-testid={
+              isFloatingPeek ? 'hover-peek-workspace-switcher' : 'workspace-switcher-btn'
+            }
+            aria-haspopup="dialog"
+            aria-expanded={switcherOpen}
+            aria-controls={switcherOpen ? switcherPopoverId : undefined}
+            className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[6px] px-1.5 text-left text-[13px] font-medium yesson-hover cursor-pointer"
+            onClick={(e) => {
+              activeSwitcherAnchorRef.current = e.currentTarget;
+              setSwitcherOpen((v) => !v);
             }}
           >
-            {activeWorkspace.icon && activeWorkspace.icon !== '✦'
-              ? activeWorkspace.icon
-              : activeWorkspace.name.trim().charAt(0).toUpperCase() || 'Y'}
-          </span>
-          <span className="min-w-0 flex-1 truncate leading-none">{activeWorkspace.name}</span>
-          <ChevronsUpDown size={12} className="shrink-0 opacity-55" />
-        </button>
-
-        <div className="flex shrink-0 items-center gap-0.5">
-          <Tooltip content="Help & shortcuts (?)" side="top">
-            <IconButton
-              data-testid={isFloatingPeek ? undefined : 'open-shortcuts-btn'}
-              aria-label="Help and keyboard shortcuts"
-              onClick={onOpenShortcuts}
-            >
-              <HelpCircle size={15} className="opacity-70" />
-            </IconButton>
-          </Tooltip>
-
-          <Tooltip content="Settings, Templates & Trash" side="top">
-            <IconButton
-              ref={isFloatingPeek ? peekMoreBtnRef : moreBtnRef}
-              data-testid={isFloatingPeek ? 'hover-peek-more-btn' : 'sidebar-more-btn'}
-              aria-label="Settings, Templates and Trash"
-              aria-haspopup="menu"
-              aria-expanded={moreMenuOpen}
-              aria-controls={moreMenuOpen ? moreMenuId : undefined}
-              active={moreMenuOpen}
-              onClick={(e) => {
-                activeMoreAnchorRef.current = e.currentTarget;
-                setMoreMenuOpen((v) => !v);
+            <span
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border text-[11px] font-semibold leading-none"
+              style={{
+                backgroundColor: 'var(--yesson-bg-active)',
+                borderColor: 'var(--yesson-border)',
+                color: 'var(--yesson-text)',
               }}
             >
-              <span className="relative inline-flex items-center justify-center">
-                <LayoutGrid size={15} className="opacity-70" />
-                {trashedPages.length > 0 && (
-                  <span
-                    className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: 'var(--yesson-text-muted)' }}
-                  />
-                )}
-              </span>
-            </IconButton>
-          </Tooltip>
+              {activeWorkspace.icon && activeWorkspace.icon !== '✦'
+                ? activeWorkspace.icon
+                : activeWorkspace.name.trim().charAt(0).toUpperCase() || 'Y'}
+            </span>
+            <span className="min-w-0 flex-1 truncate leading-none">{activeWorkspace.name}</span>
+            <ChevronsUpDown size={12} className="shrink-0 opacity-55" />
+          </button>
+
+          <div className="flex shrink-0 items-center gap-0.5">
+            <Tooltip content="Help & shortcuts (?)" side="top">
+              <IconButton
+                data-testid={isFloatingPeek ? undefined : 'open-shortcuts-btn'}
+                aria-label="Help and keyboard shortcuts"
+                onClick={onOpenShortcuts}
+              >
+                <HelpCircle size={15} className="opacity-70" />
+              </IconButton>
+            </Tooltip>
+
+            <Tooltip content="Settings, Templates & Trash" side="top">
+              <IconButton
+                ref={isFloatingPeek ? peekMoreBtnRef : moreBtnRef}
+                data-testid={isFloatingPeek ? 'hover-peek-more-btn' : 'sidebar-more-btn'}
+                aria-label="Settings, Templates and Trash"
+                aria-haspopup="menu"
+                aria-expanded={moreMenuOpen}
+                aria-controls={moreMenuOpen ? moreMenuId : undefined}
+                active={moreMenuOpen}
+                onClick={(e) => {
+                  activeMoreAnchorRef.current = e.currentTarget;
+                  setMoreMenuOpen((v) => !v);
+                }}
+              >
+                <span className="relative inline-flex items-center justify-center">
+                  <LayoutGrid size={15} className="opacity-70" />
+                  {trashedPages.length > 0 && (
+                    <span
+                      className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: 'var(--yesson-text-muted)' }}
+                    />
+                  )}
+                </span>
+              </IconButton>
+            </Tooltip>
+          </div>
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <>
@@ -1456,7 +1610,7 @@ export function PageTreeSidebar({
           aria-label="Workspace sidebar"
           data-testid="page-tree-sidebar"
           data-collapsed={sidebarCollapsed ? 'true' : 'false'}
-          className="relative shrink-0 overflow-hidden"
+          className={`relative shrink-0 ${sidebarCollapsed ? 'overflow-hidden' : ''}`}
           style={{
             width: sidebarCollapsed ? 0 : sidebarWidth,
             borderRight: sidebarCollapsed ? 'none' : '1px solid var(--yesson-border)',
@@ -1465,12 +1619,12 @@ export function PageTreeSidebar({
           aria-hidden={sidebarCollapsed}
         >
           {!sidebarCollapsed && (
-            <div style={{ width: sidebarWidth }} className="h-full">
+            <div style={{ width: sidebarWidth }} className="h-full overflow-hidden">
               {sidebarContent(false)}
             </div>
           )}
 
-          {/* Right-edge Resize Handle */}
+          {/* Right-edge Resize Handle (straddles 1px border; double-click resets to 240px) */}
           {!sidebarCollapsed && (
             <div
               data-testid="sidebar-resize-handle"
@@ -1482,6 +1636,7 @@ export function PageTreeSidebar({
               aria-valuemax={420}
               aria-valuenow={Math.round(sidebarWidth)}
               onPointerDown={startResize}
+              onDoubleClick={() => onResizeSidebar(SIDEBAR_WIDTH_DEFAULT)}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowRight') {
                   e.preventDefault();
@@ -1491,9 +1646,10 @@ export function PageTreeSidebar({
                   onResizeSidebar(sidebarWidth - 16);
                 }
               }}
-              className={`absolute right-0 top-0 bottom-0 z-20 w-1.5 cursor-col-resize transition-colors ${
-                resizing ? 'bg-[#1868b7]/60' : 'hover:bg-[#1868b7]/35'
-              }`}
+              className="absolute -right-1.5 top-0 bottom-0 z-30 w-3 cursor-col-resize transition-colors"
+              style={{
+                backgroundColor: resizing ? 'var(--yesson-accent-subtle)' : 'transparent',
+              }}
             />
           )}
         </aside>

@@ -310,6 +310,26 @@ pub struct HostStatusSnapshot {
     pub latest_log_seq: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalDbInfo {
+    pub running: bool,
+    pub state: HostLifecycleState,
+    pub bind_mode: BindMode,
+    pub postgres_host: String,
+    pub postgres_port: u16,
+    pub database_name: String,
+    pub postgres_user: String,
+    pub server_url: String,
+    pub data_dir: String,
+    pub postgres_data_dir: String,
+    pub postgres_binary_found: bool,
+    pub server_binary_found: bool,
+    pub pgvector_bundled: bool,
+    pub runtime_staged: bool,
+    pub mcp_stdio_config_json: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SwitchBindModeRequest {
@@ -507,11 +527,29 @@ pub fn validate_trusted_binary_path(
     Ok(canonical)
 }
 
+fn build_local_host_resource_roots(
+    exe_dir: Option<&Path>,
+    resource_dir: Option<&Path>,
+) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    for base in [resource_dir, exe_dir].into_iter().flatten() {
+        roots.push(base.join("resources").join("local-host"));
+        roots.push(base.join("local-host"));
+    }
+    roots
+}
+
 fn build_trusted_binary_search_dirs(
     exe_dir: Option<&Path>,
     resource_dir: Option<&Path>,
 ) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
+    // Highest priority: bundled/staged offline local-host runtime inside app resources
+    for local_host_root in build_local_host_resource_roots(exe_dir, resource_dir) {
+        dirs.push(local_host_root.join("postgres").join("bin"));
+        dirs.push(local_host_root.join("server"));
+        dirs.push(local_host_root.join("node"));
+    }
     for base in [exe_dir, resource_dir].into_iter().flatten() {
         dirs.push(base.to_path_buf());
         dirs.push(base.join("binaries"));
@@ -567,16 +605,34 @@ fn find_allowlisted_binary(
     None
 }
 
+/// Checks whether the resolved PostgreSQL installation ships the `pgvector` extension
+/// (`../share/extension/vector.control` relative to `postgres`'s `bin/` directory).
+pub fn is_pgvector_bundled_for_postgres(postgres_bin: Option<&Path>) -> bool {
+    let Some(bin) = postgres_bin else {
+        return false;
+    };
+    let Some(pg_root) = bin.parent().and_then(|p| p.parent()) else {
+        return false;
+    };
+    pg_root
+        .join("share")
+        .join("extension")
+        .join("vector.control")
+        .is_file()
+}
+
 /// Resolves managed PostgreSQL and `yesson-server` binaries exclusively from the
-/// signed/installed app bundle and allowlisted OS install directories.
+/// signed/installed app bundle (`resources/local-host/` first) and allowlisted OS install directories.
 pub fn resolve_trusted_binaries(
     exe_dir: Option<&Path>,
     resource_dir: Option<&Path>,
 ) -> TrustedRuntimeBinaries {
     let search_dirs = build_trusted_binary_search_dirs(exe_dir, resource_dir);
+    let local_host_roots = build_local_host_resource_roots(exe_dir, resource_dir);
 
     #[cfg(target_os = "windows")]
-    let (pg_names, pg_ctl_names, initdb_names, server_names): (
+    let (pg_names, pg_ctl_names, initdb_names, server_names, node_names): (
+        &[&str],
         &[&str],
         &[&str],
         &[&str],
@@ -586,9 +642,11 @@ pub fn resolve_trusted_binaries(
         &["pg_ctl.exe"],
         &["initdb.exe"],
         &["yesson-server.exe"],
+        &["node.exe"],
     );
     #[cfg(not(target_os = "windows"))]
-    let (pg_names, pg_ctl_names, initdb_names, server_names): (
+    let (pg_names, pg_ctl_names, initdb_names, server_names, node_names): (
+        &[&str],
         &[&str],
         &[&str],
         &[&str],
@@ -598,23 +656,53 @@ pub fn resolve_trusted_binaries(
         &["pg_ctl"],
         &["initdb"],
         &["yesson-server"],
+        &["node"],
     );
 
     let postgres_bin = find_allowlisted_binary(&search_dirs, pg_names);
     let pg_ctl_bin = find_allowlisted_binary(&search_dirs, pg_ctl_names);
     let initdb_bin = find_allowlisted_binary(&search_dirs, initdb_names);
-    let server_bin = find_allowlisted_binary(&search_dirs, server_names);
-
-    let web_dist_dir = [resource_dir, exe_dir]
-        .into_iter()
-        .flatten()
-        .map(|d| d.join("web-dist"))
-        .find(|d| d.is_dir())
-        .and_then(|d| fs::canonicalize(d).ok());
-
-    let working_dir = server_bin
+    let mut server_bin = find_allowlisted_binary(&search_dirs, server_names);
+    let mut server_args: Vec<String> = Vec::new();
+    let mut working_dir = server_bin
         .as_ref()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+
+    // Fallback: staged portable `local-host/node/node(.exe)` + `local-host/server/dist/index.js`
+    // strictly inside the trusted app bundle's `local-host` directories.
+    if server_bin.is_none() {
+        let local_node_dirs: Vec<PathBuf> = local_host_roots
+            .iter()
+            .map(|r| r.join("node"))
+            .collect();
+        let local_server_dist_dirs: Vec<PathBuf> = local_host_roots
+            .iter()
+            .map(|r| r.join("server").join("dist"))
+            .collect();
+        if let (Some(node_bin), Some(entry_js)) = (
+            find_allowlisted_binary(&local_node_dirs, node_names),
+            find_allowlisted_binary(&local_server_dist_dirs, &["index.js"]),
+        ) {
+            working_dir = entry_js
+                .parent()
+                .and_then(|p| p.parent())
+                .map(|p| p.to_path_buf());
+            server_args.push(entry_js.to_string_lossy().to_string());
+            server_bin = Some(node_bin);
+        }
+    }
+
+    let mut web_dist_candidates: Vec<PathBuf> = local_host_roots
+        .iter()
+        .map(|r| r.join("web-dist"))
+        .collect();
+    for base in [resource_dir, exe_dir].into_iter().flatten() {
+        web_dist_candidates.push(base.join("web-dist"));
+    }
+    let web_dist_dir = web_dist_candidates
+        .into_iter()
+        .find(|d| d.is_dir())
+        .and_then(|d| fs::canonicalize(d).ok());
 
     TrustedRuntimeBinaries {
         postgres_bin,
@@ -622,7 +710,7 @@ pub fn resolve_trusted_binaries(
         pg_ctl_bin,
         initdb_bin,
         server_bin,
-        server_args: Vec::new(),
+        server_args,
         web_dist_dir,
         working_dir,
     }
@@ -1662,6 +1750,119 @@ impl HostManager {
             guard.ports.server_port,
             detect_lan_ipv4_addresses(),
         ))
+    }
+
+    /// Returns safe, secret-free loopback PostgreSQL & MCP connection details for
+    /// `Settings -> Search & RAG` (DBeaver/pgAdmin + MCP stdio copy snippet).
+    /// NEVER includes passwords, tokens, or secret material.
+    pub fn get_local_db_info(&self) -> Result<LocalDbInfo, String> {
+        let guard = self
+            .inner
+            .lock()
+            .map_err(|_| "HostManager mutex poisoned".to_string())?;
+        let postgres_port = guard.ports.postgres_port;
+        let server_port = guard.ports.server_port;
+        let server_url = format!("http://127.0.0.1:{server_port}");
+        let data_dir = guard.config.data_dir.clone();
+        let postgres_data_dir = PathBuf::from(&data_dir)
+            .join("postgres")
+            .to_string_lossy()
+            .to_string();
+        let postgres_binary_found = guard.trusted_binaries.postgres_bin.is_some();
+        let server_binary_found = guard.trusted_binaries.server_bin.is_some();
+        let pgvector_bundled =
+            is_pgvector_bundled_for_postgres(guard.trusted_binaries.postgres_bin.as_deref());
+        let runtime_staged = postgres_binary_found && server_binary_found;
+        let running = guard.state == HostLifecycleState::Running
+            && guard.server.child.is_some();
+
+        let mcp_config = serde_json::json!({
+            "mcpServers": {
+                "yesson-local": {
+                    "command": "npx",
+                    "args": ["-y", "@yesson/mcp", "--stdio"],
+                    "env": {
+                        "YESSON_API_URL": server_url,
+                        "YESSON_API_TOKEN": "<PASTE_YOUR_YESSON_INTEGRATION_TOKEN>"
+                    }
+                }
+            }
+        });
+        let mcp_stdio_config_json =
+            serde_json::to_string_pretty(&mcp_config).unwrap_or_else(|_| "{}".to_string());
+
+        Ok(LocalDbInfo {
+            running,
+            state: guard.state,
+            bind_mode: guard.config.bind_mode,
+            postgres_host: "127.0.0.1".to_string(),
+            postgres_port,
+            database_name: "yesson".to_string(),
+            postgres_user: "postgres".to_string(),
+            server_url,
+            data_dir,
+            postgres_data_dir,
+            postgres_binary_found,
+            server_binary_found,
+            pgvector_bundled,
+            runtime_staged,
+            mcp_stdio_config_json,
+        })
+    }
+
+    /// Validates and opens the configured local-host data directory in the OS file manager
+    /// using direct argv invocation (zero shell interpolation).
+    pub fn open_data_dir(&self) -> Result<String, String> {
+        let raw_dir = {
+            let guard = self
+                .inner
+                .lock()
+                .map_err(|_| "HostManager mutex poisoned".to_string())?;
+            guard.config.data_dir.clone()
+        };
+        let validation = validate_data_dir(&raw_dir);
+        if !validation.valid {
+            return Err(validation
+                .error
+                .unwrap_or_else(|| "Invalid local-host data directory".to_string()));
+        }
+        let target = PathBuf::from(&validation.normalized_path);
+        fs::create_dir_all(&target)
+            .map_err(|e| format!("Failed to ensure data directory exists: {e}"))?;
+        let canonical = fs::canonicalize(&target).unwrap_or(target);
+
+        #[cfg(target_os = "windows")]
+        {
+            Command::new("explorer")
+                .arg(&canonical)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|e| format!("Failed to open data directory in Explorer: {e}"))?;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Command::new("open")
+                .arg(&canonical)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|e| format!("Failed to open data directory in Finder: {e}"))?;
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            Command::new("xdg-open")
+                .arg(&canonical)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|e| format!("Failed to open data directory in file manager: {e}"))?;
+        }
+
+        Ok(canonical.to_string_lossy().to_string())
     }
 
     pub fn get_logs(
@@ -3459,6 +3660,82 @@ mod tests {
         );
         assert!(!was_graceful, "expected fallback kill after grace timeout");
         assert!(hung_slot.child.is_none());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn resolve_trusted_binaries_prioritizes_resources_local_host_and_detects_pgvector() {
+        let tmp = make_temp_dir("staged-local-host");
+        let res_dir = tmp.join("app-resources");
+        let local_host = res_dir.join("resources").join("local-host");
+        let pg_bin_dir = local_host.join("postgres").join("bin");
+        let pg_ext_dir = local_host.join("postgres").join("share").join("extension");
+        let node_dir = local_host.join("node");
+        let server_dist_dir = local_host.join("server").join("dist");
+        let web_dist_dir = local_host.join("web-dist");
+
+        fs::create_dir_all(&pg_bin_dir).unwrap();
+        fs::create_dir_all(&pg_ext_dir).unwrap();
+        fs::create_dir_all(&node_dir).unwrap();
+        fs::create_dir_all(&server_dist_dir).unwrap();
+        fs::create_dir_all(&web_dist_dir).unwrap();
+
+        #[cfg(target_os = "windows")]
+        let (pg_name, pg_ctl_name, initdb_name, node_name) =
+            ("postgres.exe", "pg_ctl.exe", "initdb.exe", "node.exe");
+        #[cfg(not(target_os = "windows"))]
+        let (pg_name, pg_ctl_name, initdb_name, node_name) =
+            ("postgres", "pg_ctl", "initdb", "node");
+
+        fs::write(pg_bin_dir.join(pg_name), b"stub-pg").unwrap();
+        fs::write(pg_bin_dir.join(pg_ctl_name), b"stub-pgctl").unwrap();
+        fs::write(pg_bin_dir.join(initdb_name), b"stub-initdb").unwrap();
+        fs::write(pg_ext_dir.join("vector.control"), b"default_version = '0.8.0'").unwrap();
+        fs::write(node_dir.join(node_name), b"stub-node").unwrap();
+        fs::write(server_dist_dir.join("index.js"), b"console.log('ok');").unwrap();
+
+        let resolved = resolve_trusted_binaries(None, Some(&res_dir));
+        assert!(resolved.postgres_bin.is_some());
+        assert!(resolved.pg_ctl_bin.is_some());
+        assert!(resolved.initdb_bin.is_some());
+        assert!(resolved.server_bin.is_some());
+        assert_eq!(resolved.server_args.len(), 1);
+        assert!(resolved.server_args[0].ends_with("index.js"));
+        assert!(resolved.web_dist_dir.is_some());
+        assert!(is_pgvector_bundled_for_postgres(resolved.postgres_bin.as_deref()));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn get_local_db_info_reports_loopback_details_and_never_leaks_secrets() {
+        let tmp = make_temp_dir("local-db-info");
+        let secrets = ensure_data_dir_layout(&tmp).expect("seed secrets");
+        let cfg = HostConfig::default_for_data_dir(tmp.to_string_lossy().to_string());
+        let mgr = HostManager::new(cfg, Some(tmp.join("host-config.json")));
+
+        let info = mgr.get_local_db_info().expect("local db info");
+        assert!(!info.running);
+        assert_eq!(info.postgres_host, "127.0.0.1");
+        assert_eq!(info.postgres_port, DEFAULT_POSTGRES_PORT);
+        assert_eq!(info.database_name, "yesson");
+        assert_eq!(info.postgres_user, "postgres");
+        assert_eq!(info.server_url, format!("http://127.0.0.1:{DEFAULT_SERVER_PORT}"));
+        assert!(!info.runtime_staged);
+
+        // Verify MCP JSON parses cleanly and contains zero leaked secret values
+        let mcp_val: serde_json::Value =
+            serde_json::from_str(&info.mcp_stdio_config_json).expect("valid MCP JSON");
+        assert_eq!(
+            mcp_val["mcpServers"]["yesson-local"]["env"]["YESSON_API_URL"],
+            serde_json::json!(format!("http://127.0.0.1:{DEFAULT_SERVER_PORT}"))
+        );
+
+        let serialized = serde_json::to_string(&info).expect("serialize LocalDbInfo");
+        assert!(!serialized.contains(&secrets.auth_secret));
+        assert!(!serialized.contains(&secrets.host_admin_token));
+        assert!(!serialized.contains(&secrets.postgres_password));
 
         let _ = fs::remove_dir_all(&tmp);
     }

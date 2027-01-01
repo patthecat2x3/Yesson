@@ -294,7 +294,18 @@ export function useCollaborationController({
   );
 
   const recordPageActivity = useCallback(
-    (pageId: string, category: ClientPageActivityCategory, eventType: string, summary: string) => {
+    (
+      pageId: string,
+      category: ClientPageActivityCategory,
+      eventType: string,
+      summary: string,
+      extras?: Partial<
+        Pick<
+          ClientPageActivityItem,
+          'pageTitle' | 'pageIcon' | 'breadcrumbPath' | 'titleDiff' | 'propertyDiff' | 'snapshotId'
+        >
+      >,
+    ) => {
       const item: ClientPageActivityItem = {
         id: createUuidV7(),
         pageId,
@@ -305,6 +316,7 @@ export function useCollaborationController({
         actorAvatar: currentUser.avatar,
         summary,
         createdAt: new Date().toISOString(),
+        ...extras,
       };
       setActivitiesByPage((prev) => ({
         ...prev,

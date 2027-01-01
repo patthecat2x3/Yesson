@@ -123,6 +123,7 @@ function materializeRouteUrl(
     .replace(':deliveryId', ids.deliveryId)
     .replace(':grantId', ids.grantId)
     .replace(':jobId', ids.jobId)
+    .replace(':chunkId', ids.jobId)
     .replace(':remoteId', ids.jobId)
     .replace(':slug', ids.slug)
     .replace(':identifier', ids.slug)
@@ -369,6 +370,9 @@ function buildStrictProbeRequest(
   }
   if (tpl.includes('/rag/backfill/:jobId')) {
     return { url: finalUrl, payload: { action: 'cancel' } };
+  }
+  if (tpl.includes('/rag/chunks/:chunkId')) {
+    return { url: finalUrl, payload: { content: 'Updated probe chunk content', reembed: false } };
   }
   if (tpl.endsWith('/guest-invites/accept')) {
     return { url: finalUrl, payload: { token: 'nonexistent-probe-token-0000' } };
@@ -674,6 +678,12 @@ function buildStrictProbeRequest(
     return {
       url: finalUrl,
       payload: { workspace_id: ids.workspaceId, is_published: true },
+    };
+  }
+  if (tpl.endsWith('/analytics/viewer-preference')) {
+    return {
+      url: finalUrl,
+      payload: { workspace_id: ids.workspaceId, allow: true },
     };
   }
   if (tpl.endsWith('/verify') || tpl.endsWith('/verification')) {

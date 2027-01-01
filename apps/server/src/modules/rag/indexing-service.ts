@@ -1,5 +1,10 @@
+import { createHash } from 'node:crypto';
 import {
   DEFAULT_RAG_EGRESS_POLICY,
+  type RagChunkItem,
+  type RagChunkListQuery,
+  type RagChunkListResponse,
+  type RagChunkUpdateRequest,
   type RagEgressPolicy,
   RagEgressPolicySchema,
   type RagProviderConfig,
@@ -7,7 +12,7 @@ import {
   UpdateRagProviderConfigRequestSchema,
   createUuidV7,
 } from '@yesson/contracts';
-import type { Kysely } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import type { Database, RagProviderConfigRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { FetchLike } from '../media/ssrf.js';
@@ -115,6 +120,18 @@ function extractSafeHost(rawUrl: string | null | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+function computeChunkContentHash(content: string): string {
+  return createHash('sha256').update(content, 'utf8').digest('hex');
+}
+
+function estimateChunkTokens(content: string): number {
+  return Math.max(1, Math.ceil(content.length / 4));
 }
 
 /**
@@ -895,6 +912,324 @@ export class RagIndexingService implements RagChunkIndexer {
       chunksEmbedded,
       tokenUsage,
     };
+  }
+
+  /**
+   * Lists indexed RAG chunks for workspace-admin inspection with pagination and
+   * optional `page_id` / substring `q` filters. Strictly scoped to `workspaceId`.
+   */
+  async listChunks(
+    workspaceId: string,
+    query: Partial<RagChunkListQuery> = {},
+  ): Promise<RagChunkListResponse> {
+    const limit = Math.max(1, Math.min(100, Math.trunc(query.limit ?? 25)));
+    const offset = Math.max(0, Math.min(100_000, Math.trunc(query.offset ?? 0)));
+    const pageId = query.page_id;
+    const searchQ = query.q?.trim() ?? '';
+
+    const conditions = [sql`rc.workspace_id = ${workspaceId}::uuid`];
+    if (pageId) {
+      conditions.push(sql`rc.page_id = ${pageId}::uuid`);
+    }
+    if (searchQ.length > 0) {
+      const pattern = `%${escapeLikePattern(searchQ)}%`;
+      conditions.push(
+        sql`(rc.content ILIKE ${pattern} ESCAPE '\\' OR COALESCE(b.title, '') ILIKE ${pattern} ESCAPE '\\')`,
+      );
+    }
+
+    const whereSql = sql.join(conditions, sql` AND `);
+
+    const [countRes, rowsRes] = await Promise.all([
+      sql<{ total: string }>`
+        SELECT COUNT(*)::text AS total
+        FROM rag_chunk rc
+        LEFT JOIN block b
+          ON b.id = rc.page_id
+         AND b.workspace_id = rc.workspace_id
+        WHERE ${whereSql}
+      `.execute(this.db),
+      sql<{
+        id: string;
+        workspace_id: string;
+        page_id: string;
+        page_title: string | null;
+        start_block_uuid: string;
+        end_block_uuid: string;
+        heading_path: string[] | string;
+        chunk_index: number;
+        content: string;
+        content_hash: string;
+        token_estimate: number;
+        has_embedding: boolean;
+        embedding_model: string | null;
+        embedding_dimensions: number | null;
+        embedded_at: Date | string | null;
+        created_at: Date | string;
+        updated_at: Date | string;
+      }>`
+        SELECT
+          rc.id,
+          rc.workspace_id,
+          rc.page_id,
+          b.title AS page_title,
+          rc.start_block_uuid,
+          rc.end_block_uuid,
+          rc.heading_path,
+          rc.chunk_index,
+          rc.content,
+          rc.content_hash,
+          rc.token_estimate,
+          (rc.embedding IS NOT NULL) AS has_embedding,
+          rc.embedding_model,
+          rc.embedding_dimensions,
+          rc.embedded_at,
+          rc.created_at,
+          rc.updated_at
+        FROM rag_chunk rc
+        LEFT JOIN block b
+          ON b.id = rc.page_id
+         AND b.workspace_id = rc.workspace_id
+        WHERE ${whereSql}
+        ORDER BY rc.updated_at DESC, rc.page_id ASC, rc.chunk_index ASC
+        LIMIT ${limit}
+        OFFSET ${offset}
+      `.execute(this.db),
+    ]);
+
+    const total = Number(countRes.rows[0]?.total ?? 0);
+    const results: RagChunkItem[] = rowsRes.rows.map((row) => ({
+      id: row.id,
+      workspace_id: row.workspace_id,
+      page_id: row.page_id,
+      page_title: row.page_title ?? 'Untitled',
+      start_block_uuid: row.start_block_uuid,
+      end_block_uuid: row.end_block_uuid,
+      heading_path: parseHeadingPath(row.heading_path),
+      chunk_index: Number(row.chunk_index),
+      content: row.content,
+      content_hash: row.content_hash,
+      token_estimate: Number(row.token_estimate),
+      has_embedding: Boolean(row.has_embedding),
+      embedding_model: row.embedding_model,
+      embedding_dimensions:
+        row.embedding_dimensions !== null ? Number(row.embedding_dimensions) : null,
+      embedded_at: row.embedded_at ? toIso(row.embedded_at) : null,
+      created_at: toIso(row.created_at),
+      updated_at: toIso(row.updated_at),
+    }));
+
+    return {
+      object: 'list',
+      total,
+      limit,
+      offset,
+      has_more: offset + results.length < total,
+      results,
+    };
+  }
+
+  /**
+   * Manually edits a workspace RAG chunk's text/headings, recalculates its SHA-256
+   * `content_hash` and `token_estimate`, and optionally re-embeds it when an embedding
+   * provider is enabled (respecting workspace & teamspace egress opt-outs).
+   */
+  async updateChunk(
+    workspaceId: string,
+    chunkId: string,
+    input: RagChunkUpdateRequest,
+    actorId: string | null = null,
+  ): Promise<RagChunkItem> {
+    const existing = await this.db
+      .selectFrom('rag_chunk')
+      .selectAll()
+      .where('workspace_id', '=', workspaceId)
+      .where('id', '=', chunkId)
+      .executeTakeFirst();
+
+    if (!existing) {
+      throw new HttpError(404, 'not_found', 'RAG chunk not found');
+    }
+
+    const page = await this.db
+      .selectFrom('block')
+      .select(['id', 'title', 'teamspace_id'])
+      .where('workspace_id', '=', workspaceId)
+      .where('id', '=', existing.page_id)
+      .executeTakeFirst();
+
+    const nextHeadingPath = input.heading_path ?? parseHeadingPath(existing.heading_path);
+    const nextContent = input.content;
+    const nextContentHash = computeChunkContentHash(nextContent);
+    const nextTokenEstimate = estimateChunkTokens(nextContent);
+    const now = new Date();
+
+    let nextEmbedding: readonly number[] | null = null;
+    let nextEmbeddingModel: string | null = null;
+    let nextEmbeddingDimensions: number | null = null;
+    let nextEmbeddedAt: Date | null = null;
+
+    const { config, egressPolicy, embeddingProvider, externalVectorStore } =
+      await this.resolveWorkspaceProviders(workspaceId);
+
+    const canReembed =
+      input.reembed !== false &&
+      Boolean(config?.enabled) &&
+      !(embeddingProvider instanceof DisabledEmbeddingProvider) &&
+      embeddingProvider.mode !== 'disabled';
+
+    if (canReembed) {
+      const optedOut =
+        embeddingProvider.isExternalEgress &&
+        isExternalEmbeddingOptedOutForPage(egressPolicy, page?.teamspace_id ?? null).optedOut;
+      if (!optedOut) {
+        const embedRes = await embeddingProvider.embed({
+          texts: [formatChunkTextForEmbedding(nextHeadingPath, nextContent)],
+          inputType: 'document',
+        });
+        nextEmbedding = embedRes.vectors[0] ?? null;
+        nextEmbeddingModel = embedRes.model;
+        nextEmbeddingDimensions = embedRes.dimensions;
+        nextEmbeddedAt = now;
+      }
+    }
+
+    const upsertPayload: UpsertRagChunkInput = {
+      id: existing.id,
+      workspaceId: existing.workspace_id,
+      pageId: existing.page_id,
+      startBlockUuid: existing.start_block_uuid,
+      endBlockUuid: existing.end_block_uuid,
+      headingPath: nextHeadingPath,
+      chunkIndex: existing.chunk_index,
+      content: nextContent,
+      contentHash: nextContentHash,
+      tokenEstimate: nextTokenEstimate,
+      embeddingModel: nextEmbeddingModel,
+      embeddingDimensions: nextEmbeddingDimensions,
+      embedding: nextEmbedding,
+      embeddedAt: nextEmbeddedAt,
+    };
+
+    await this.pgVectorStore.upsertChunks(workspaceId, [upsertPayload]);
+
+    if (externalVectorStore && nextEmbedding !== null) {
+      await externalVectorStore.upsertChunks(workspaceId, [upsertPayload]);
+    }
+
+    await this.db
+      .insertInto('event_outbox')
+      .values({
+        workspace_id: workspaceId,
+        event_type: 'rag.chunk_updated',
+        actor_id: actorId,
+        payload: {
+          workspace_id: workspaceId,
+          chunk_id: existing.id,
+          page_id: existing.page_id,
+          reembedded: nextEmbedding !== null,
+          content_hash: nextContentHash,
+        },
+      })
+      .execute()
+      .catch(() => {});
+
+    return {
+      id: existing.id,
+      workspace_id: existing.workspace_id,
+      page_id: existing.page_id,
+      page_title: page?.title ?? 'Untitled',
+      start_block_uuid: existing.start_block_uuid,
+      end_block_uuid: existing.end_block_uuid,
+      heading_path: nextHeadingPath,
+      chunk_index: existing.chunk_index,
+      content: nextContent,
+      content_hash: nextContentHash,
+      token_estimate: nextTokenEstimate,
+      has_embedding: nextEmbedding !== null,
+      embedding_model: nextEmbeddingModel,
+      embedding_dimensions: nextEmbeddingDimensions,
+      embedded_at: nextEmbeddedAt ? nextEmbeddedAt.toISOString() : null,
+      created_at: toIso(existing.created_at),
+      updated_at: now.toISOString(),
+    };
+  }
+
+  /**
+   * Deletes a single RAG chunk by ID within `workspaceId` and synchronizes any
+   * configured external vector store for its parent page.
+   */
+  async deleteChunk(
+    workspaceId: string,
+    chunkId: string,
+    actorId: string | null = null,
+  ): Promise<{ deleted: true; id: string }> {
+    const deleted = await this.db
+      .deleteFrom('rag_chunk')
+      .where('workspace_id', '=', workspaceId)
+      .where('id', '=', chunkId)
+      .returning(['id', 'page_id'])
+      .executeTakeFirst();
+
+    if (!deleted) {
+      throw new HttpError(404, 'not_found', 'RAG chunk not found');
+    }
+
+    const config = await this.getProviderConfigRow(workspaceId);
+    const externalStore = this.buildExternalVectorStore(config);
+    if (externalStore) {
+      // Rebuild external store points for the affected page from remaining PostgreSQL chunks
+      await externalStore.deletePageChunks(workspaceId, deleted.page_id);
+      const remaining = await this.db
+        .selectFrom('rag_chunk')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('page_id', '=', deleted.page_id)
+        .orderBy('chunk_index', 'asc')
+        .execute();
+      const upsertInputs: UpsertRagChunkInput[] = [];
+      for (const row of remaining) {
+        const parsedVec = parseStoredVector(row.embedding);
+        if (parsedVec) {
+          upsertInputs.push({
+            id: row.id,
+            workspaceId: row.workspace_id,
+            pageId: row.page_id,
+            startBlockUuid: row.start_block_uuid,
+            endBlockUuid: row.end_block_uuid,
+            headingPath: parseHeadingPath(row.heading_path),
+            chunkIndex: row.chunk_index,
+            content: row.content,
+            contentHash: row.content_hash,
+            tokenEstimate: row.token_estimate,
+            embeddingModel: row.embedding_model,
+            embeddingDimensions: row.embedding_dimensions,
+            embedding: parsedVec,
+            embeddedAt: row.embedded_at,
+          });
+        }
+      }
+      if (upsertInputs.length > 0) {
+        await externalStore.upsertChunks(workspaceId, upsertInputs);
+      }
+    }
+
+    await this.db
+      .insertInto('event_outbox')
+      .values({
+        workspace_id: workspaceId,
+        event_type: 'rag.chunk_deleted',
+        actor_id: actorId,
+        payload: {
+          workspace_id: workspaceId,
+          chunk_id: deleted.id,
+          page_id: deleted.page_id,
+        },
+      })
+      .execute()
+      .catch(() => {});
+
+    return { deleted: true, id: deleted.id };
   }
 }
 

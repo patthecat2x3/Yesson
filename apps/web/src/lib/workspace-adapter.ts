@@ -54,7 +54,7 @@ import {
   type WorkspacePageRecord,
 } from '../types/page';
 import type { TeamspaceRecord, WorkspaceRecord } from '../types/workspace';
-import { apiFetch } from './api-fetch';
+import { apiFetch, parseJsonResponse } from './api-fetch';
 import { saveDatabaseSliceCache, saveNavTreeCache } from './offline-cache';
 import type { LocalPublishedPageRecord } from './publish';
 import { getApiBaseUrl, getServerRootUrl } from './server-config';
@@ -81,6 +81,8 @@ export const LOCAL_INITIAL_TEAMSPACES: TeamspaceRecord[] = [
   },
 ];
 
+const INITIAL_LOCAL_NOW = new Date().toISOString();
+
 export const LOCAL_INITIAL_PAGES: WorkspacePageRecord[] = [
   {
     id: 'page-1',
@@ -95,9 +97,9 @@ export const LOCAL_INITIAL_PAGES: WorkspacePageRecord[] = [
     settings: { ...DEFAULT_PAGE_SETTINGS },
     isLocked: false,
     deletedAt: null,
-    createdBy: 'person-alex',
-    createdAt: '2026-12-16T09:00:00.000Z',
-    updatedAt: '2026-12-17T10:00:00.000Z',
+    createdBy: 'local-user',
+    createdAt: INITIAL_LOCAL_NOW,
+    updatedAt: INITIAL_LOCAL_NOW,
   },
   {
     id: 'page-2',
@@ -112,9 +114,9 @@ export const LOCAL_INITIAL_PAGES: WorkspacePageRecord[] = [
     settings: { ...DEFAULT_PAGE_SETTINGS },
     isLocked: false,
     deletedAt: null,
-    createdBy: 'person-linh',
-    createdAt: '2026-12-16T10:00:00.000Z',
-    updatedAt: '2026-12-17T09:30:00.000Z',
+    createdBy: 'local-user',
+    createdAt: INITIAL_LOCAL_NOW,
+    updatedAt: INITIAL_LOCAL_NOW,
   },
 ];
 
@@ -219,7 +221,7 @@ export async function probeServerHealthDetailed(
       ...(controller ? { signal: controller.signal } : {}),
     });
     if (!res.ok) return { online: false, isViteDevOfflineFallback: false };
-    const data = (await res.json()) as { status?: string; mode?: string };
+    const data = await parseJsonResponse<{ status?: string; mode?: string }>(res);
     if (data?.status === 'ok') {
       return { online: true, isViteDevOfflineFallback: false };
     }
@@ -244,10 +246,10 @@ export async function resolveServerActorId(): Promise<string | null> {
       credentials: 'include',
     });
     if (res.ok) {
-      const data = (await res.json()) as {
+      const data = await parseJsonResponse<{
         user?: { id?: string } | null;
         session?: { userId?: string } | null;
-      };
+      }>(res);
       const sessionUserId = data.user?.id ?? data.session?.userId;
       if (sessionUserId && isUuidV7(sessionUserId)) {
         return sessionUserId;
@@ -688,19 +690,9 @@ export class WorkspaceDataAdapter {
       );
     }
 
-    if (!res.ok) {
-      let message = `Request failed (${res.status})`;
-      try {
-        const body = (await res.json()) as { message?: string };
-        if (typeof body.message === 'string' && body.message.trim().length > 0) {
-          message = body.message;
-        }
-      } catch {
-        // ignore non-JSON body
-      }
-      throw new WorkspaceAdapterError(message, res.status, false);
-    }
-    return (await res.json()) as T;
+    return parseJsonResponse<T>(res, {
+      errorFactory: (message, status) => new WorkspaceAdapterError(message, status, false),
+    });
   }
 
   // ---- Bootstrap & Hydration ---------------------------------------------
@@ -752,7 +744,7 @@ export class WorkspaceDataAdapter {
               settings: { ...DEFAULT_PAGE_SETTINGS },
               isLocked: false,
               deletedAt: null,
-              createdBy: 'person-alex',
+              createdBy: 'local-user',
               createdAt: now,
               updatedAt: now,
             },

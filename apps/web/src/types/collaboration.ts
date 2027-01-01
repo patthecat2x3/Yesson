@@ -63,6 +63,20 @@ export interface ClientCommentThread {
 
 export type ClientPageActivityCategory = 'edit' | 'comment' | 'suggestion' | 'permission';
 
+export interface ClientPageActivityTitleDiff {
+  before: string;
+  after: string;
+}
+
+export interface ClientPageActivityPropertyDiff {
+  propertyName: string;
+  propertyIcon?: string | undefined;
+  before: string;
+  after: string;
+  beforeColor?: string | undefined;
+  afterColor?: string | undefined;
+}
+
 export interface ClientPageActivityItem {
   id: string;
   pageId: string;
@@ -73,6 +87,12 @@ export interface ClientPageActivityItem {
   actorAvatar: string;
   summary: string;
   createdAt: string;
+  pageTitle?: string | undefined;
+  pageIcon?: string | undefined;
+  breadcrumbPath?: string | undefined;
+  titleDiff?: ClientPageActivityTitleDiff | undefined;
+  propertyDiff?: ClientPageActivityPropertyDiff | undefined;
+  snapshotId?: string | undefined;
 }
 
 export interface PendingCommentDraft {

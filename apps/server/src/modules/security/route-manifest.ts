@@ -643,6 +643,24 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
   ),
   secured(
     'GET',
+    '/api/workspaces/:workspaceId/rag/chunks',
+    'workspace_admin',
+    'List and search indexed workspace RAG chunks for admin inspection',
+  ),
+  secured(
+    'PATCH',
+    '/api/workspaces/:workspaceId/rag/chunks/:chunkId',
+    'workspace_admin',
+    'Manually edit a workspace RAG chunk, recalculate content hash, and optionally re-embed',
+  ),
+  secured(
+    'DELETE',
+    '/api/workspaces/:workspaceId/rag/chunks/:chunkId',
+    'workspace_admin',
+    'Delete an indexed workspace RAG chunk',
+  ),
+  secured(
+    'GET',
     '/api/security/instance-config',
     'host_admin',
     'Inspect host/instance security preset, locks, and live exposure warnings',
@@ -851,6 +869,12 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     ['DELETE', '/:id/verification', 'workspace_acl', 'Remove page wiki verification'],
     ['POST', '/:id/views', 'workspace_acl', 'Record page analytics view'],
     ['GET', '/:id/analytics', 'workspace_acl', 'Read page analytics'],
+    [
+      'PUT',
+      '/:id/analytics/viewer-preference',
+      'workspace_acl',
+      'Update opt-in page viewer history preference',
+    ],
   ]),
   ...prefixedSecured(PAGE_API_DIRECT_PREFIXES, [
     ['GET', '/:id/publish', 'workspace_acl', 'Get page publish settings'],

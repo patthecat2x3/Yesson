@@ -1,3 +1,4 @@
+import { parseJsonResponse } from './api-fetch';
 import {
   CreateHostBackupResponseSchema,
   DeleteRcloneRemoteResponseSchema,
@@ -136,26 +137,16 @@ async function hostAdminRequest<T>(
     ...(hasBody ? { body: JSON.stringify(options.body) } : {}),
   });
 
-  if (!res.ok) {
-    let code = 'request_failed';
-    let message = `Host admin request failed (HTTP ${res.status})`;
-    let details: Record<string, unknown> | undefined;
-    try {
-      const errBody = (await res.json()) as {
-        code?: string;
-        message?: string;
-        details?: Record<string, unknown>;
-      };
-      if (typeof errBody.code === 'string') code = errBody.code;
-      if (typeof errBody.message === 'string') message = errBody.message;
-      if (errBody.details && typeof errBody.details === 'object') details = errBody.details;
-    } catch {
-      // Ignore non-JSON error bodies
-    }
-    throw new HostingApiError(res.status, code, message, details);
-  }
-
-  const raw = (await res.json()) as unknown;
+  const raw = await parseJsonResponse<unknown>(res, {
+    errorFactory: (message, status, body) => {
+      const code = typeof body?.['code'] === 'string' ? body['code'] : 'request_failed';
+      const details =
+        body?.['details'] && typeof body['details'] === 'object'
+          ? (body['details'] as Record<string, unknown>)
+          : undefined;
+      return new HostingApiError(status, code, message, details);
+    },
+  });
   return options.parse(raw);
 }
 

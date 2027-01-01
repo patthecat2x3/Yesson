@@ -203,6 +203,8 @@ export interface PageEditorProps {
   historyOpenControlled?: boolean | undefined;
   onHistoryOpenChange?: ((open: boolean) => void) | undefined;
   historyLayoutMode?: 'docked' | 'overlay' | undefined;
+  /** When true, host shell renders full-viewport VersionHistoryView instead of built-in drawer. */
+  disableBuiltInHistoryDrawer?: boolean | undefined;
   verificationSlot?: React.ReactNode;
   isOffline?: boolean | undefined;
   deferEmptyContentSeed?: boolean | undefined;
@@ -432,6 +434,7 @@ export function PageEditor({
   historyOpenControlled,
   onHistoryOpenChange,
   historyLayoutMode = 'overlay',
+  disableBuiltInHistoryDrawer = false,
   verificationSlot,
   isOffline = false,
   deferEmptyContentSeed = false,
@@ -2839,6 +2842,15 @@ export function PageEditor({
       openFindReplace: () => {
         setFindOpen(true);
       },
+      getCurrentMarkdown: () => {
+        if (!editor || editor.isDestroyed) return '';
+        return docToMarkdown(editor.getJSON());
+      },
+      stopUndoCapturing: () => {
+        if (editor && !editor.isDestroyed) {
+          stopYjsUndoCapturing(editor.state);
+        }
+      },
       openInlineLinkPrompt: () => {
         if (!editor || editor.isDestroyed || editor.state.selection.empty) return false;
         setOpenLinkTrigger((n) => n + 1);
@@ -3696,8 +3708,8 @@ export function PageEditor({
         <FindReplaceBar editor={editor} findState={findState} onClose={() => setFindOpen(false)} />
       )}
 
-      {/* Page History Drawer with Snapshot Preview, Diff & 1-Click Restore */}
-      {historyOpen && (
+      {/* Page History Drawer with Snapshot Preview, Diff & 1-Click Restore (non-primary panes) */}
+      {historyOpen && !disableBuiltInHistoryDrawer && (
         <PageHistoryDrawer
           snapshots={snapshots}
           currentMarkdown={editor ? docToMarkdown(editor.getJSON()) : ''}

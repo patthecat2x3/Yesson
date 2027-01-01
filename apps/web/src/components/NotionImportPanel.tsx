@@ -27,6 +27,9 @@ import {
 
 export interface NotionImportPanelProps {
   workspaceId: string;
+  isLocalOnlyMode?: boolean | undefined;
+  isConnectedToServer?: boolean | undefined;
+  onConnectServer?: (() => void) | undefined;
 }
 
 type ImportMode = 'api' | 'zip' | 'obsidian' | 'html';
@@ -133,7 +136,13 @@ function ImportDropzone({
   );
 }
 
-export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
+export function NotionImportPanel({
+  workspaceId,
+  isLocalOnlyMode = false,
+  isConnectedToServer,
+  onConnectServer,
+}: NotionImportPanelProps) {
+  const isOfflineLocal = isConnectedToServer === false || isLocalOnlyMode;
   const [mode, setMode] = useState<ImportMode>('api');
   const [notionToken, setNotionToken] = useState('');
   const [rootPageId, setRootPageId] = useState('');
@@ -149,6 +158,11 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
 
   // Load recent import jobs when panel mounts
   useEffect(() => {
+    if (isOfflineLocal) {
+      setRecentJobs([]);
+      setActiveJob(null);
+      return;
+    }
     let cancelled = false;
     listImportJobs(workspaceId)
       .then((items) => {
@@ -163,7 +177,7 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [workspaceId]);
+  }, [workspaceId, isOfflineLocal]);
 
   // Poll active running/pending job for live progress bar updates
   useEffect(() => {
@@ -186,6 +200,10 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
   }, [activeJob, workspaceId]);
 
   const handleStartApiImport = async () => {
+    if (isOfflineLocal) {
+      setError('Connect a Yesson server to run Notion API imports.');
+      return;
+    }
     if (!notionToken.trim()) {
       setError('Please enter your Notion Integration Token.');
       return;
@@ -208,6 +226,10 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
   };
 
   const handleStartZipImport = async () => {
+    if (isOfflineLocal) {
+      setError('Connect a Yesson server to run Notion ZIP archive imports.');
+      return;
+    }
     if (!selectedZipFile) {
       setError('Please choose a Notion Markdown & CSV .zip export file.');
       return;
@@ -232,6 +254,10 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
   };
 
   const handleStartVaultImport = async () => {
+    if (isOfflineLocal) {
+      setError('Connect a Yesson server to run Markdown vault imports.');
+      return;
+    }
     if (!selectedVaultZipFile) {
       setError('Please choose an Obsidian / Markdown vault .zip file.');
       return;
@@ -256,6 +282,10 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
   };
 
   const handleStartHtmlImport = async () => {
+    if (isOfflineLocal) {
+      setError('Connect a Yesson server to run HTML imports.');
+      return;
+    }
     if (!selectedHtmlFile) {
       setError('Please choose a standalone .html file.');
       return;
@@ -318,6 +348,27 @@ export function NotionImportPanel({ workspaceId }: NotionImportPanelProps) {
           Bring in Notion exports, Obsidian Markdown vaults, or standalone HTML files.
         </p>
       </div>
+
+      {isOfflineLocal && (
+        <div
+          data-testid="import-local-only-notice"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs"
+          style={{
+            borderColor: 'var(--yesson-border)',
+            backgroundColor: 'var(--yesson-bg-subtle)',
+            color: 'var(--yesson-text-muted)',
+          }}
+        >
+          <span>
+            Connect a Yesson server to import Notion workspaces, Obsidian vaults, or HTML archives.
+          </span>
+          {onConnectServer && (
+            <Button size="sm" variant="secondary" onClick={onConnectServer}>
+              Connect server
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Mode Switcher */}
       <div className="grid grid-cols-2 gap-2">
