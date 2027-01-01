@@ -168,8 +168,42 @@ jobs:
       - name: Run Multi-Browser Smoke Suite (Chromium, Firefox, WebKit)
         run: pnpm test:cross-browser
 
-      - name: Run Remaining Functional Playwright E2E Suite
-        run: pnpm exec playwright test --project=chromium --grep-invert "P-M11-01|P-M11-02|P-M11-03|BUG-004|P-M07-06|P-M12-03"
+      - name: Run Remaining Functional Playwright E2E Suite (client & offline specs)
+        shell: bash
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const { execFileSync } = require('node:child_process');
+            const dbSpecs = new Set([
+              'bug-026-027-automations-buttons.spec.ts',
+              'ms12-fullstack-sync.spec.ts',
+              'ms13-auth-mfa.spec.ts',
+              'ms14-security-profiles.spec.ts',
+              'ms16-hosting-portal.spec.ts',
+              'ms17-gdrive-hosting-wizard.spec.ts',
+              'ms17-storage-migration-and-dr.spec.ts',
+              'ms18-quick-search-facets-cursor.spec.ts',
+              'ms19-search-rag-admin.spec.ts',
+              'ms20b-daily-driver-sync-and-startup.spec.ts',
+              'p-m10-02-offline-editing.spec.ts',
+              'p-m20a-05-integrity-and-editor.spec.ts',
+              'p-m20a-07-perf-and-auth-governance.spec.ts',
+              'security-redteam.spec.ts',
+            ]);
+            const skipAlreadyRun = new Set([
+              'p-m11-01-responsive-dpi.spec.ts',
+              'ms11-responsive-dpi-a11y.spec.ts',
+              'ms12-cross-browser-smoke.spec.ts',
+              'editor-5k-perf.spec.ts',
+              'ms07-visual-and-perf-parity.spec.ts',
+            ]);
+            const files = fs.readdirSync('e2e')
+              .filter((f) => f.endsWith('.spec.ts') && !dbSpecs.has(f) && !skipAlreadyRun.has(f))
+              .sort()
+              .map((f) => 'e2e/' + f);
+            console.log('Running ' + files.length + ' client E2E specs:', files.join(', '));
+            execFileSync(process.execPath, ['./node_modules/@playwright/test/cli.js', 'test', '--project=chromium', ...files], { stdio: 'inherit' });
+          "
 
       - name: Run Serialized Performance-Sensitive E2E Gates
         run: pnpm exec playwright test e2e/editor-5k-perf.spec.ts e2e/ms07-visual-and-perf-parity.spec.ts --project=chromium --workers=1
@@ -179,6 +213,88 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-visual-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  e2e-fullstack:
+    name: Fullstack Live-Postgres Playwright E2E Suite
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: yesson
+          POSTGRES_PASSWORD: yesson_dev_password_change_me
+          POSTGRES_DB: yesson_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U yesson -d yesson_dev"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="valkey-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgres://yesson:yesson_dev_password_change_me@localhost:5432/yesson_dev
+      VALKEY_URL: redis://localhost:6379
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: pnpm turbo run build --filter=!@yesson/desktop
+
+      - name: Install pinned Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run database migrations
+        run: pnpm db:migrate
+
+      - name: Run Fullstack Live-Postgres E2E Specs
+        run: >-
+          pnpm exec playwright test --project=chromium --workers=2
+          e2e/bug-026-027-automations-buttons.spec.ts
+          e2e/ms12-fullstack-sync.spec.ts
+          e2e/ms13-auth-mfa.spec.ts
+          e2e/ms14-security-profiles.spec.ts
+          e2e/ms16-hosting-portal.spec.ts
+          e2e/ms17-gdrive-hosting-wizard.spec.ts
+          e2e/ms17-storage-migration-and-dr.spec.ts
+          e2e/ms18-quick-search-facets-cursor.spec.ts
+          e2e/ms19-search-rag-admin.spec.ts
+          e2e/ms20b-daily-driver-sync-and-startup.spec.ts
+          e2e/p-m10-02-offline-editing.spec.ts
+          e2e/p-m20a-05-integrity-and-editor.spec.ts
+          e2e/p-m20a-07-perf-and-auth-governance.spec.ts
+          e2e/security-redteam.spec.ts
+
+      - name: Upload Playwright fullstack report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-fullstack-report
           path: |
             playwright-report/
             test-results/

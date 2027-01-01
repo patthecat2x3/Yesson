@@ -45,6 +45,9 @@ jobs:
   dependency-audit:
     name: Dependency Audit (pnpm audit + cargo audit + OSI licenses)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
