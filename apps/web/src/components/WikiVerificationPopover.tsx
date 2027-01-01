@@ -2,6 +2,8 @@ import type { PageVerification, VerificationPreset } from '@yesson/contracts';
 import { Button, Popover, Select } from '@yesson/ui';
 import { BadgeCheck, CalendarClock, ShieldAlert, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { formatMediumDate } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import type { WorkspacePerson } from '../types/inbox';
 
 export interface WikiVerificationPopoverProps {
@@ -21,13 +23,6 @@ export interface WikiVerificationPopoverProps {
   onUnverify: () => void;
 }
 
-function formatDateShort(iso: string | null): string {
-  if (!iso) return 'Indefinite';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
 function defaultCustomDateInput(): string {
   const d = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   return d.toISOString().slice(0, 10);
@@ -43,6 +38,9 @@ export function WikiVerificationPopover({
   onVerify,
   onUnverify,
 }: WikiVerificationPopoverProps) {
+  const { formatPrefs } = useI18n();
+  const formatDateOrIndefinite = (iso: string | null): string =>
+    iso ? formatMediumDate(iso, formatPrefs) : 'Indefinite';
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const setOpen = (next: boolean) => {
@@ -133,7 +131,9 @@ export function WikiVerificationPopover({
         {verification && (
           <span className="opacity-75 font-normal">
             · {ownerDisplay}
-            {verification.expires_at ? ` · until ${formatDateShort(verification.expires_at)}` : ''}
+            {verification.expires_at
+              ? ` · until ${formatDateOrIndefinite(verification.expires_at)}`
+              : ''}
           </span>
         )}
       </button>
@@ -175,11 +175,13 @@ export function WikiVerificationPopover({
           >
             <div className="flex items-center justify-between">
               <span style={{ color: 'var(--yesson-text-muted)' }}>Verified on</span>
-              <span className="font-medium">{formatDateShort(verification.verified_at)}</span>
+              <span className="font-medium">
+                {formatDateOrIndefinite(verification.verified_at)}
+              </span>
             </div>
             <div className="flex items-center justify-between">
               <span style={{ color: 'var(--yesson-text-muted)' }}>Expires</span>
-              <span className="font-medium">{formatDateShort(verification.expires_at)}</span>
+              <span className="font-medium">{formatDateOrIndefinite(verification.expires_at)}</span>
             </div>
           </div>
         )}

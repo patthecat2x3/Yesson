@@ -1,20 +1,12 @@
 import { pushEscapeHandler, Tooltip } from '@yesson/ui';
 import { Bell, BellOff, ChevronRight, Clock, FileText, Type, X } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
+import { formatMediumDate } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { computeInlineTokenDiff } from '../lib/inline-diff';
 import type { ClientPageActivityItem } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import { PageAnalyticsTab } from './PageAnalyticsTab';
-
-function formatNotionDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
 
 function ActivityAvatar({ name, avatar }: { name: string; avatar?: string | null | undefined }) {
   const trimmed = avatar?.trim() ?? '';
@@ -205,6 +197,7 @@ export function UpdatesDrawer({
   lastEditedByName,
   lastEditedByAvatar,
 }: UpdatesDrawerProps) {
+  const { formatPrefs } = useI18n();
   const escapeId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -403,7 +396,7 @@ export function UpdatesDrawer({
                         className="mt-1 truncate text-[11.5px]"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        {formatNotionDate(item.createdAt)}
+                        {formatMediumDate(item.createdAt, formatPrefs)}
                         {resolvedPath ? ` · ${resolvedPath}` : ''}
                       </div>
 

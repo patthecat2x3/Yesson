@@ -13,6 +13,8 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { formatTime } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { uploadWorkspaceMedia, useResolvedMediaUrl } from '../lib/local-blob-store';
 import {
   type ClientCommentAttachment,
@@ -21,12 +23,6 @@ import {
   QUICK_REACTION_EMOJIS,
 } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
-
-function formatShortTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-}
 
 function extractMentionedPersonIds(body: string, people: readonly WorkspacePerson[]): string[] {
   const ids: string[] = [];
@@ -378,6 +374,7 @@ function ThreadCard({
   onToggleReaction,
   onSetStatus,
 }: ThreadCardProps) {
+  const { formatPrefs } = useI18n();
   const [replyText, setReplyText] = useState('');
   const [replyAttachments, setReplyAttachments] = useState<ClientCommentAttachment[]>([]);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -533,7 +530,7 @@ function ThreadCard({
                   <span className="text-sm leading-none">{msg.authorAvatar}</span>
                   <span className="font-semibold truncate">{msg.authorName}</span>
                   <span className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    {formatShortTime(msg.createdAt)}
+                    {formatTime(msg.createdAt, formatPrefs)}
                     {msg.editedAt ? ' (edited)' : ''}
                   </span>
                 </div>

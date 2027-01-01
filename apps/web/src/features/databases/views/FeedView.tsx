@@ -4,6 +4,8 @@ import type { JSONContent } from '@yesson/editor';
 import { DropdownMenu, DropdownMenuItem } from '@yesson/ui';
 import { Clock, Copy, FileText, MoreHorizontal, Plus, Send, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { formatRelativeTime } from '../../../lib/i18n/formatters';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { PropertyEditor } from '../PropertyEditor';
 import {
@@ -46,18 +48,6 @@ export interface FeedViewProps {
   onOpenRow: (rowId: string) => void;
   onOpenRelatedRow?: ((collectionId: string, rowId: string, title: string) => void) | undefined;
   onEditFormula: (property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void;
-}
-
-function formatRelativeOrDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const diffMs = Date.now() - date.getTime();
-  const diffMin = Math.floor(diffMs / 60_000);
-  if (diffMin < 1) return 'Just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 function getRowSnippet(row: ClientDatabaseRow): string {
@@ -152,6 +142,7 @@ export function FeedView({
   onOpenRelatedRow,
   onEditFormula,
 }: FeedViewProps) {
+  const { formatPrefs } = useI18n();
   const [draftTitle, setDraftTitle] = useState('');
   const [draftBody, setDraftBody] = useState('');
   const [menuRowId, setMenuRowId] = useState<string | null>(null);
@@ -253,7 +244,9 @@ export function FeedView({
                 title={`Created ${er.row.createdAt} · Updated ${er.row.updatedAt}`}
               >
                 <Clock className="h-3 w-3" />
-                <span>{formatRelativeOrDate(er.row.createdAt)}</span>
+                <span>
+                  {formatRelativeTime(er.row.createdAt, formatPrefs, { dateStyle: 'medium' })}
+                </span>
               </span>
             )}
           </div>

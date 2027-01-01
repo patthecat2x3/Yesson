@@ -39,6 +39,9 @@ import {
   revokeSession,
   verifyTotp,
 } from '../../lib/auth';
+import { formatDateTime } from '../../lib/i18n/formatters';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { FormatPreferences } from '../../lib/i18n/types';
 import { renderQrSvg } from '../../lib/qr-svg';
 
 export interface AccountSecuritySectionProps {
@@ -48,16 +51,11 @@ export interface AccountSecuritySectionProps {
   onRequestSignIn?: (() => void) | undefined;
 }
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return 'Never';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function formatDateTimeOrNever(
+  iso: string | null | undefined,
+  formatPrefs: FormatPreferences,
+): string {
+  return iso ? formatDateTime(iso, formatPrefs) : 'Never';
 }
 
 export function AccountSecuritySection({
@@ -66,6 +64,7 @@ export function AccountSecuritySection({
   onSessionRevoked,
   onRequestSignIn,
 }: AccountSecuritySectionProps) {
+  const { formatPrefs } = useI18n();
   const idPrefix = useId();
   const [mfaStatus, setMfaStatus] = useState<MfaStatusResponse | null>(null);
   const [passkeys, setPasskeys] = useState<PasskeySummary[]>([]);
@@ -833,8 +832,10 @@ export function AccountSecuritySection({
                   <div className="font-medium truncate">{pk.label}</div>
                   <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                     {pk.device_type} {pk.backed_up ? '· Synced' : '· Device-bound'} · Added{' '}
-                    {formatDateTime(pk.created_at)}
-                    {pk.last_used_at ? ` · Last used ${formatDateTime(pk.last_used_at)}` : ''}
+                    {formatDateTimeOrNever(pk.created_at, formatPrefs)}
+                    {pk.last_used_at
+                      ? ` · Last used ${formatDateTimeOrNever(pk.last_used_at, formatPrefs)}`
+                      : ''}
                   </div>
                 </div>
                 <Button
@@ -950,8 +951,8 @@ export function AccountSecuritySection({
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                   {sess.ip_address ? `IP ${sess.ip_address} · ` : ''}
-                  Last active {formatDateTime(sess.last_activity_at)} · Expires{' '}
-                  {formatDateTime(sess.expires_at)}
+                  Last active {formatDateTimeOrNever(sess.last_activity_at, formatPrefs)} · Expires{' '}
+                  {formatDateTimeOrNever(sess.expires_at, formatPrefs)}
                 </div>
               </div>
 

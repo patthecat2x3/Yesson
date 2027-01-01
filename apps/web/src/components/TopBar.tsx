@@ -20,22 +20,13 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
+import { formatRelativeTime } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import type { OfflineSyncBadgeState } from '../lib/realtime';
 import { DEFAULT_WORKSPACE_GROUPS } from '../lib/sharing';
 import type { ShellPrimaryView } from '../types/workspace';
 import { PageHeaderActions, type PageHeaderActionsProps } from './PageHeaderActions';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
-
-function formatRelativeEdited(iso?: string): string {
-  if (!iso) return 'Edited just now';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Edited just now';
-  const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
-  if (diffSec < 60) return 'Edited just now';
-  if (diffSec < 3600) return `Edited ${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `Edited ${Math.floor(diffSec / 3600)}h ago`;
-  return `Edited ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
-}
 
 export interface TopBarProps extends Omit<PageHeaderActionsProps, 'inRightPanel'> {
   isDesktopShell?: boolean | undefined;
@@ -150,6 +141,7 @@ export function TopBar({
   isLocalOnlyMode = false,
   onConnectServer,
 }: TopBarProps) {
+  const { formatPrefs, t } = useI18n();
   const topBarId = useId();
   const overflowMenuId = `${topBarId}-breadcrumb-overflow`;
   const offlinePopoverId = `${topBarId}-offline-popover`;
@@ -572,7 +564,11 @@ export function TopBar({
                 className="mr-1.5 hidden xl:inline-block whitespace-nowrap text-[12.5px]"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                {formatRelativeEdited(activePageUpdatedAt)}
+                {t('topbar.edited', {
+                  time: activePageUpdatedAt
+                    ? formatRelativeTime(activePageUpdatedAt, formatPrefs, { inline: true })
+                    : t('time.justNowInline'),
+                })}
               </span>
 
               <PageHeaderActions

@@ -2,6 +2,8 @@ import type { WorkspaceSecurityPolicy } from '@yesson/contracts';
 import { Button } from '@yesson/ui';
 import { Copy, ExternalLink, Globe, ShieldAlert, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { formatMediumDate } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import type { LocalPublishedPageRecord } from '../lib/publish';
 
 export interface PublicPagesSettingsPanelProps {
@@ -19,6 +21,7 @@ export function PublicPagesSettingsPanel({
   onOpenPublicSlug,
   onUnpublishPage,
 }: PublicPagesSettingsPanelProps) {
+  const { formatPrefs } = useI18n();
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const wsPublished = publishedPages.filter(
     (p) => p.workspace_id === workspaceId && p.is_published,
@@ -100,7 +103,7 @@ export function PublicPagesSettingsPanel({
                   {item.expires_at && (
                     <>
                       <span>·</span>
-                      <span>Expires {new Date(item.expires_at).toLocaleDateString()}</span>
+                      <span>Expires {formatMediumDate(item.expires_at, formatPrefs)}</span>
                     </>
                   )}
                 </div>

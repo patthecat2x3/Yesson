@@ -12,6 +12,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  formatMonthYear,
+  formatShortDate,
+  formatWeekday,
+  getTodayIso,
+} from '../../../lib/i18n/formatters';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { buildSubItemTree } from '../hierarchy';
 import { PropertyEditor } from '../PropertyEditor';
@@ -154,6 +161,7 @@ export function TimelineView({
   onOpenRow,
   onEditFormula,
 }: TimelineViewProps) {
+  const { formatPrefs, timezone } = useI18n();
   const [collapsedParentIds, setCollapsedParentIds] = useState<Set<string>>(() => new Set());
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [windowOffsetDays, setWindowOffsetDays] = useState(0);
@@ -284,11 +292,11 @@ export function TimelineView({
   const showTable = view.settings.timelineShowTable ?? true;
   const cfg = SCALE_CONFIG[scale];
 
+  const todayIso = getTodayIso(timezone);
   const today = useMemo(() => {
-    const n = new Date();
-    return new Date(n.getFullYear(), n.getMonth(), n.getDate());
-  }, []);
-  const todayIso = toIsoDate(today);
+    const [y, m, d] = todayIso.split('-').map(Number) as [number, number, number];
+    return new Date(y, m - 1, d);
+  }, [todayIso]);
 
   const baseOrigin = useMemo(() => {
     let minMs = today.getTime();
@@ -440,23 +448,22 @@ export function TimelineView({
     const ticks: Array<{ key: string; left: number; width: number; label: string }> = [];
     for (let dayIdx = 0; dayIdx < cfg.windowDays; dayIdx += cfg.stepDays) {
       const d = addDays(timelineOrigin, dayIdx);
+      const iso = toIsoDate(d);
       const label =
-        scale === 'hours'
-          ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-          : scale === 'day'
-            ? `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}`
-            : scale === 'year'
-              ? d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-              : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        scale === 'day'
+          ? `${formatWeekday(iso, formatPrefs, 'short')} ${d.getDate()}`
+          : scale === 'year'
+            ? formatMonthYear(iso, formatPrefs, 'short')
+            : formatShortDate(iso, formatPrefs);
       ticks.push({
-        key: toIsoDate(d),
+        key: iso,
         left: dayIdx * cfg.pxPerDay,
         width: cfg.stepDays * cfg.pxPerDay,
         label,
       });
     }
     return ticks;
-  }, [cfg.pxPerDay, cfg.stepDays, cfg.windowDays, scale, timelineOrigin]);
+  }, [cfg.pxPerDay, cfg.stepDays, cfg.windowDays, formatPrefs, scale, timelineOrigin]);
 
   const todayLeftPx =
     ((today.getTime() - timelineOrigin.getTime()) / MS_PER_DAY) * cfg.pxPerDay + cfg.pxPerDay * 0.5;

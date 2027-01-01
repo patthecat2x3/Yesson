@@ -1,14 +1,28 @@
-import {
-  type Editor,
-  formatReminderLabel,
-  getDateMentionPresets,
-  type MentionKind,
-  type MentionSuggestionState,
-} from '@yesson/editor';
+import { type Editor, type MentionKind, type MentionSuggestionState } from '@yesson/editor';
 import { computeAnchoredPosition, pushEscapeHandler } from '@yesson/ui';
 import { Bell, Calendar, ChevronLeft, ChevronRight, FilePlus2, FileText, User } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  addDaysToIsoDate,
+  formatDateTime,
+  formatMediumDate,
+  formatMonthYear,
+  formatTime,
+  getLeadingBlankDays,
+  getTodayIso,
+  getWeekdayHeaders,
+  getZonedDateParts,
+  parseZonedInputValue,
+  toZonedInputValue,
+} from '../lib/i18n/formatters';
+import { type I18nContextValue, useI18n } from '../lib/i18n/I18nProvider';
+import { translate } from '../lib/i18n/translate';
+import {
+  DEFAULT_FORMAT_PREFERENCES,
+  type FormatPreferences,
+  type MessageKey,
+} from '../lib/i18n/types';
 import type { WorkspacePerson } from '../types/inbox';
 import type { WorkspacePageSummary } from './BlockActionMenu';
 import { normalizeForSearch } from './QuickSearchModal';
@@ -47,69 +61,80 @@ function getActiveBlockUuid(editor: Editor): string | null {
   return null;
 }
 
-function toDateTimeLocalString(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function defaultRemindDateTime(timezone: string): string {
+  return toZonedInputValue(new Date(Date.now() + 60 * 60 * 1000), timezone);
 }
 
-function defaultRemindDateTimeLocal(): string {
-  return toDateTimeLocalString(new Date(Date.now() + 60 * 60 * 1000));
+/** Converts the picker's wall-clock value to an instant, falling back to one minute from now. */
+function resolveRemindAtIso(remindDateTime: string, timezone: string): string {
+  const parsed = parseZonedInputValue(remindDateTime, timezone);
+  return (parsed ?? new Date(Date.now() + 60_000)).toISOString();
 }
 
-function formatDateIsoDisplay(isoDate: string): string {
-  const parts = isoDate.split('-').map(Number);
-  const d =
-    parts.length === 3 && parts[0] && parts[1] && parts[2]
-      ? new Date(parts[0], parts[1] - 1, parts[2])
-      : new Date(isoDate);
-  if (Number.isNaN(d.getTime())) return isoDate;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function buildReminderPresets(): ReadonlyArray<{ id: string; label: string; isoLocal: string }> {
-  const now = new Date();
-  const inOneHour = new Date(now.getTime() + 60 * 60 * 1000);
-  const tomorrowMorning = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0);
-  const nextWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 9, 0);
+function buildReminderPresets({
+  formatPrefs,
+  timezone,
+  t,
+}: I18nContextValue): ReadonlyArray<{ id: string; label: string; isoLocal: string }> {
+  const todayIso = getTodayIso(timezone);
+  const tomorrowMorning = `${addDaysToIsoDate(todayIso, 1)}T09:00`;
+  const nextWeek = `${addDaysToIsoDate(todayIso, 7)}T09:00`;
+  const nineAm = formatTime(resolveRemindAtIso(tomorrowMorning, timezone), formatPrefs, 'compact');
   return [
-    { id: 'in-1h', label: 'In 1 hour', isoLocal: toDateTimeLocalString(inOneHour) },
+    { id: 'in-1h', label: t('reminders.inOneHour'), isoLocal: defaultRemindDateTime(timezone) },
     {
       id: 'tomorrow-9am',
-      label: 'Tomorrow 9:00 AM',
-      isoLocal: toDateTimeLocalString(tomorrowMorning),
+      label: t('reminders.tomorrowAt', { time: nineAm }),
+      isoLocal: tomorrowMorning,
     },
-    { id: 'next-week-9am', label: 'In 1 week 9:00 AM', isoLocal: toDateTimeLocalString(nextWeek) },
+    {
+      id: 'next-week-9am',
+      label: t('reminders.inOneWeekAt', { time: nineAm }),
+      isoLocal: nextWeek,
+    },
   ];
 }
 
-function MiniCalendarGrid({
+const DATE_MENTION_PRESETS: ReadonlyArray<{
+  id: string;
+  englishLabel: string;
+  labelKey: MessageKey;
+  offsetDays: number;
+}> = [
+  { id: 'today', englishLabel: 'Today', labelKey: 'common.today', offsetDays: 0 },
+  { id: 'tomorrow', englishLabel: 'Tomorrow', labelKey: 'common.tomorrow', offsetDays: 1 },
+  { id: 'next-week', englishLabel: 'Next week', labelKey: 'common.nextWeek', offsetDays: 7 },
+  { id: 'yesterday', englishLabel: 'Yesterday', labelKey: 'common.yesterday', offsetDays: -1 },
+];
+
+export function MiniCalendarGrid({
   selectedIso,
   onSelectDateIso,
 }: {
   selectedIso: string;
   onSelectDateIso: (isoDate: string) => void;
 }) {
+  const { formatPrefs, locale, startOfWeek, timezone } = useI18n();
   const initialDate = useMemo(() => {
     const parts = selectedIso.slice(0, 10).split('-').map(Number);
     if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
       return new Date(parts[0], parts[1] - 1, 1);
     }
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  }, [selectedIso]);
+    const [y, m] = getTodayIso(timezone).split('-').map(Number) as [number, number];
+    return new Date(y, m - 1, 1);
+  }, [selectedIso, timezone]);
 
   const [viewMonth, setViewMonth] = useState(initialDate);
 
   const year = viewMonth.getFullYear();
   const month = viewMonth.getMonth();
-  const firstDayOfWeek = new Date(year, month, 1).getDay();
+  const leadingBlanks = getLeadingBlankDays(new Date(year, month, 1).getDay(), startOfWeek);
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const nowLocal = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
-  const todayIso = `${nowLocal.getFullYear()}-${pad(nowLocal.getMonth() + 1)}-${pad(nowLocal.getDate())}`;
+  const todayIso = getTodayIso(timezone);
 
   const cells: Array<{ day: number | null; iso: string }> = [];
-  for (let i = 0; i < firstDayOfWeek; i += 1) {
+  for (let i = 0; i < leadingBlanks; i += 1) {
     cells.push({ day: null, iso: `pad-${i}` });
   }
   for (let d = 1; d <= daysInMonth; d += 1) {
@@ -120,7 +145,7 @@ function MiniCalendarGrid({
     <div data-testid="mention-visual-calendar" className="select-none space-y-1.5">
       <div className="flex items-center justify-between px-1">
         <span className="text-[11px] font-semibold">
-          {viewMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+          {formatMonthYear(`${year}-${pad(month + 1)}-01`, formatPrefs)}
         </span>
         <div className="flex items-center gap-0.5">
           <button
@@ -146,8 +171,8 @@ function MiniCalendarGrid({
         className="grid grid-cols-7 gap-0.5 text-center text-[10px]"
         style={{ color: 'var(--yesson-text-muted)' }}
       >
-        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((wd) => (
-          <div key={wd} className="py-0.5 font-medium">
+        {getWeekdayHeaders(locale, startOfWeek, 'compact').map((wd) => (
+          <div key={wd} data-testid="mention-calendar-weekday" className="py-0.5 font-medium">
             {wd}
           </div>
         ))}
@@ -192,6 +217,7 @@ export function buildMentionOptions(
   mentionState: MentionSuggestionState,
   pages: readonly WorkspacePageSummary[],
   people: readonly WorkspacePerson[],
+  formatPrefs: FormatPreferences = DEFAULT_FORMAT_PREFERENCES,
 ): MentionOption[] {
   if (!mentionState.active) return [];
   const rawQuery = mentionState.query.trim();
@@ -224,11 +250,20 @@ export function buildMentionOptions(
   const opts: MentionOption[] = [];
 
   // 1. Date (date presets + @remind)
-  const datePresets = getDateMentionPresets();
-  const matchingDates = datePresets.filter(
+  const todayIso = getTodayIso(formatPrefs.timezone);
+  const matchingDates = DATE_MENTION_PRESETS.map((preset) => {
+    const dateIso = addDaysToIsoDate(todayIso, preset.offsetDays);
+    return {
+      ...preset,
+      label: translate(formatPrefs.locale, preset.labelKey),
+      dateIso,
+      display: formatMediumDate(dateIso, formatPrefs),
+    };
+  }).filter(
     (d) =>
       !normQ ||
       normalizeForSearch(d.label).includes(normQ) ||
+      normalizeForSearch(d.englishLabel).includes(normQ) ||
       d.dateIso.includes(normQ) ||
       normalizeForSearch(d.display).includes(normQ),
   );
@@ -282,10 +317,12 @@ export function MentionPopover({
   onScheduleReminder,
   onMentionPerson,
 }: MentionPopoverProps) {
+  const i18n = useI18n();
+  const { formatPrefs, timezone } = i18n;
   const portalId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [remindPickerOpen, setRemindPickerOpen] = useState(false);
-  const [remindDateTime, setRemindDateTime] = useState(defaultRemindDateTimeLocal);
+  const [remindDateTime, setRemindDateTime] = useState(() => defaultRemindDateTime(timezone));
   const [remindNote, setRemindNote] = useState('');
 
   useEffect(() => {
@@ -336,11 +373,11 @@ export function MentionPopover({
   }, [mentionState.active, remindPickerOpen, selectedIndex]);
 
   const options = useMemo(
-    () => buildMentionOptions(mentionState, pages, people),
-    [mentionState, pages, people],
+    () => buildMentionOptions(mentionState, pages, people, formatPrefs),
+    [mentionState, pages, people, formatPrefs],
   );
 
-  const reminderPresets = useMemo(() => buildReminderPresets(), []);
+  const reminderPresets = useMemo(() => buildReminderPresets(i18n), [i18n]);
 
   if (!mentionState.active || typeof document === 'undefined') {
     return null;
@@ -416,18 +453,13 @@ export function MentionPopover({
   };
 
   const confirmReminder = (overrideLocalIso?: string) => {
-    const dtVal = overrideLocalIso ?? remindDateTime;
-    const parsed = new Date(dtVal);
-    const iso = Number.isNaN(parsed.getTime())
-      ? new Date(Date.now() + 60_000).toISOString()
-      : parsed.toISOString();
+    const iso = resolveRemindAtIso(overrideLocalIso ?? remindDateTime, timezone);
     const blockUuid = getActiveBlockUuid(editor);
-    const label = remindNote.trim()
-      ? `${remindNote.trim()} · ${formatReminderLabel(iso)}`
-      : formatReminderLabel(iso);
+    const when = formatDateTime(iso, formatPrefs);
+    const label = remindNote.trim() ? `${remindNote.trim()} · ${when}` : when;
 
     const created = onScheduleReminder({
-      title: remindNote.trim() || `Reminder (${formatReminderLabel(iso)})`,
+      title: remindNote.trim() || `Reminder (${when})`,
       remindAtIso: iso,
       blockUuid,
     });
@@ -749,20 +781,24 @@ export function MentionDateEditPopover({
   }) => { id: string };
   onClose: () => void;
 }) {
+  const i18n = useI18n();
+  const { formatPrefs, timezone } = i18n;
   const portalId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [mode, setMode] = useState<'date' | 'reminder'>(kind === 'reminder' ? 'reminder' : 'date');
   const [selectedDateIso, setSelectedDateIso] = useState(
     () =>
       initialDateIso ||
-      (initialRemindAt ? initialRemindAt.slice(0, 10) : new Date().toISOString().slice(0, 10)),
+      (initialRemindAt
+        ? getZonedDateParts(new Date(initialRemindAt), timezone).date
+        : getTodayIso(timezone)),
   );
   const [remindDateTime, setRemindDateTime] = useState(() =>
     initialRemindAt
-      ? toDateTimeLocalString(new Date(initialRemindAt))
-      : defaultRemindDateTimeLocal(),
+      ? toZonedInputValue(new Date(initialRemindAt), timezone)
+      : defaultRemindDateTime(timezone),
   );
-  const presets = useMemo(() => buildReminderPresets(), []);
+  const presets = useMemo(() => buildReminderPresets(i18n), [i18n]);
 
   useEffect(() => {
     const unregisterEscape = pushEscapeHandler(`mention-edit-${portalId}`, onClose);
@@ -799,19 +835,15 @@ export function MentionDateEditPopover({
 
   const handleSave = () => {
     if (mode === 'date') {
-      const display = formatDateIsoDisplay(selectedDateIso);
       editor.commands.updateMentionAt(targetPos, {
         kind: 'date',
-        label: display,
+        label: formatMediumDate(selectedDateIso, formatPrefs),
         targetId: selectedDateIso,
         remindAt: null,
       });
     } else {
-      const parsed = new Date(remindDateTime);
-      const iso = Number.isNaN(parsed.getTime())
-        ? new Date(Date.now() + 60_000).toISOString()
-        : parsed.toISOString();
-      const label = formatReminderLabel(iso);
+      const iso = resolveRemindAtIso(remindDateTime, timezone);
+      const label = formatDateTime(iso, formatPrefs);
       const created = onScheduleReminder?.({
         title: `Reminder (${label})`,
         remindAtIso: iso,

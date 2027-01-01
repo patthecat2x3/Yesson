@@ -28,6 +28,9 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { formatNumber, formatPercent } from '../../../lib/i18n/formatters';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
+import { DEFAULT_FORMAT_PREFERENCES, type FormatPreferences } from '../../../lib/i18n/types';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { evaluateCollectionRows, evaluateFilterTree } from '../query-client';
 import {
@@ -167,6 +170,7 @@ export function computeKpiMetric(
   rows: readonly EvaluatedRow[],
   properties: readonly ClientPropertyDef[],
   kpi: DashboardKpiConfig,
+  formatPrefs: FormatPreferences = DEFAULT_FORMAT_PREFERENCES,
 ): KpiMetricResult {
   const filtered = kpi.filter
     ? rows.filter((er) => evaluateFilterTree(er, kpi.filter ?? null, properties))
@@ -185,7 +189,7 @@ export function computeKpiMetric(
 
   if (kpi.aggregation === 'count') {
     rawValue = filtered.length;
-    coreText = rawValue.toLocaleString();
+    coreText = formatNumber(rawValue, formatPrefs);
   } else if (kpi.aggregation === 'percent_checked') {
     if (filtered.length === 0) {
       rawValue = 0;
@@ -200,7 +204,7 @@ export function computeKpiMetric(
       }).length;
       rawValue = Math.round((checkedCount / filtered.length) * 1000) / 10;
     }
-    coreText = `${rawValue}%`;
+    coreText = formatPercent(rawValue, formatPrefs);
   } else {
     const nums = filtered
       .map((er) => extractNumericValue(er, targetProp))
@@ -216,7 +220,7 @@ export function computeKpiMetric(
     } else {
       rawValue = Number(Math.max(...nums).toFixed(2));
     }
-    coreText = rawValue.toLocaleString();
+    coreText = formatNumber(rawValue, formatPrefs);
   }
 
   const prefix = kpi.prefix ?? '';
@@ -1269,7 +1273,11 @@ function KpiWidgetBody({
   rows: readonly EvaluatedRow[];
   properties: readonly ClientPropertyDef[];
 }) {
-  const result = useMemo(() => computeKpiMetric(rows, properties, kpi), [rows, properties, kpi]);
+  const { formatPrefs } = useI18n();
+  const result = useMemo(
+    () => computeKpiMetric(rows, properties, kpi, formatPrefs),
+    [rows, properties, kpi, formatPrefs],
+  );
   const accent =
     OPTION_COLOR_CLASSES[kpi.accent_color ?? 'default'] ?? OPTION_COLOR_CLASSES.default;
   const targetProp = kpi.property_id ? properties.find((p) => p.id === kpi.property_id) : null;

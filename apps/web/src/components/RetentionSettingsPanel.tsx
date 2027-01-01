@@ -8,6 +8,8 @@ import {
   runRetentionPurgeNow,
   updateRetentionPolicy,
 } from '../lib/governance';
+import { formatDateTime } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface RetentionSettingsPanelProps {
   workspaceId: string;
@@ -22,6 +24,7 @@ export function RetentionSettingsPanel({
   actorId,
   isConnectedToServer,
 }: RetentionSettingsPanelProps) {
+  const { formatPrefs } = useI18n();
   const isRemoteWorkspace =
     isConnectedToServer !== undefined
       ? isConnectedToServer && isUuidV7(workspaceId)
@@ -212,7 +215,7 @@ export function RetentionSettingsPanel({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
             {policy.last_purge_at
-              ? `Last purge: ${new Date(policy.last_purge_at).toLocaleString()} (${policy.last_purge_count} removed)`
+              ? `Last purge: ${formatDateTime(policy.last_purge_at, formatPrefs, 'full')} (${policy.last_purge_count} removed)`
               : 'No automated purges executed yet.'}
           </div>
 

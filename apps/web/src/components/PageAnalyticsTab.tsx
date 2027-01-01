@@ -11,6 +11,8 @@ import {
   YAxis,
 } from 'recharts';
 import { getPageAnalytics, setPageViewerHistoryPreference } from '../lib/governance';
+import { formatRelativeTime, formatShortDate } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { readLocalPageAnalytics, setLocalViewerHistoryPreference } from '../lib/local-analytics';
 import type { WorkspacePerson } from '../types/inbox';
 
@@ -22,34 +24,6 @@ const RANGE_OPTIONS: ReadonlyArray<{ value: AnalyticsRangeKey; label: string; da
   { value: '90', label: 'Last 90 Days', days: 90 },
   { value: '365', label: 'All time', days: 365 },
 ];
-
-function formatRelativeTime(iso?: string | null): string {
-  if (!iso) return 'just now';
-  const ts = new Date(iso).getTime();
-  if (Number.isNaN(ts)) return 'just now';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 5) return 'just now';
-  if (diffSec < 60) return `${diffSec} seconds ago`;
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin} ${diffMin === 1 ? 'minute' : 'minutes'} ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr} ${diffHr === 1 ? 'hour' : 'hours'} ago`;
-  const diffDays = Math.floor(diffHr / 24);
-  if (diffDays < 30) return `${diffDays} ${diffDays === 1 ? 'day' : 'days'} ago`;
-  return new Date(ts).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-function formatChartAxisDate(isoDate: string): string {
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
-  if (Number.isNaN(d.getTime())) return isoDate;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-}
 
 function UserCircleAvatar({ name, avatar }: { name: string; avatar?: string | null | undefined }) {
   const trimmed = avatar?.trim() ?? '';
@@ -153,6 +127,11 @@ export function PageAnalyticsTab({
   lastEditedByName,
   lastEditedByAvatar,
 }: PageAnalyticsTabProps) {
+  const { formatPrefs, t } = useI18n();
+  const formatActivityTime = (iso?: string | null): string =>
+    iso
+      ? formatRelativeTime(iso, formatPrefs, { style: 'long', inline: true })
+      : t('time.justNowInline');
   const gradId = useId().replace(/:/g, '');
   const [rangeKey, setRangeKey] = useState<AnalyticsRangeKey>('28');
   const days = RANGE_OPTIONS.find((o) => o.value === rangeKey)?.days ?? 28;
@@ -225,11 +204,11 @@ export function PageAnalyticsTab({
   const chartData = useMemo(
     () =>
       effective.daily.map((pt) => ({
-        dateLabel: formatChartAxisDate(pt.date),
+        dateLabel: formatShortDate(pt.date, formatPrefs),
         views: pt.views,
         unique: pt.unique_viewers,
       })),
-    [effective.daily],
+    [effective.daily, formatPrefs],
   );
 
   const handleViewerPrefChange = async (value: string) => {
@@ -437,7 +416,7 @@ export function PageAnalyticsTab({
                   className="shrink-0 text-[12px]"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  {formatRelativeTime(viewer.last_viewed_at)}
+                  {formatActivityTime(viewer.last_viewed_at)}
                 </span>
               </li>
             ))}
@@ -472,7 +451,7 @@ export function PageAnalyticsTab({
               </span>
             </div>
             <span className="shrink-0 text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              {formatRelativeTime(effective.created_by?.at ?? createdAt)}
+              {formatActivityTime(effective.created_by?.at ?? createdAt)}
             </span>
           </div>
         </div>
@@ -494,7 +473,7 @@ export function PageAnalyticsTab({
               </span>
             </div>
             <span className="shrink-0 text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              {formatRelativeTime(effective.last_edited_by?.at ?? lastEditedAt)}
+              {formatActivityTime(effective.last_edited_by?.at ?? lastEditedAt)}
             </span>
           </div>
         </div>

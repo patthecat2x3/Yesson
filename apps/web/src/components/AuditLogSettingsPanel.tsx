@@ -3,6 +3,8 @@ import { AdvancedDisclosure, Button, HelpTip, Select } from '@yesson/ui';
 import { Download, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { buildAuditLogExportUrl, queryAuditLog } from '../lib/governance';
+import { formatDateTime } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface AuditLogSettingsPanelProps {
   workspaceId: string;
@@ -30,6 +32,7 @@ export function AuditLogSettingsPanel({
   actorId,
   isConnectedToServer,
 }: AuditLogSettingsPanelProps) {
+  const { formatPrefs } = useI18n();
   const isRemoteWorkspace =
     isConnectedToServer !== undefined
       ? isConnectedToServer && isUuidV7(workspaceId)
@@ -326,7 +329,7 @@ export function AuditLogSettingsPanel({
               events.map((ev) => (
                 <tr key={ev.id} data-testid={`audit-row-${ev.id}`} className="yesson-hover">
                   <td className="px-3 py-2 whitespace-nowrap font-mono text-[10.5px]">
-                    {new Date(ev.occurred_at).toLocaleString()}
+                    {formatDateTime(ev.occurred_at, formatPrefs, 'full')}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <span

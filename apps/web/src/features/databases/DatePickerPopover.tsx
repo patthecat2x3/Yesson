@@ -1,6 +1,13 @@
 import { Popover, Select, Switch } from '@yesson/ui';
 import { Calendar, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { type RefObject, useEffect, useMemo, useState } from 'react';
+import {
+  formatMonthYear,
+  getLeadingBlankDays,
+  getTodayIso,
+  getWeekdayHeaders,
+} from '../../lib/i18n/formatters';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 import type { DatePropertyValue } from './types';
 
 export interface DatePickerPopoverProps {
@@ -8,7 +15,8 @@ export interface DatePickerPopoverProps {
   onOpenChange: (open: boolean) => void;
   anchorRef: RefObject<HTMLElement | null>;
   value: DatePropertyValue | null;
-  startOfWeek?: 'monday' | 'sunday';
+  /** Defaults to the user's "Start week on Monday" preference. */
+  startOfWeek?: 'monday' | 'sunday' | undefined;
   onChange: (next: DatePropertyValue | null) => void;
   'data-testid'?: string;
 }
@@ -38,12 +46,18 @@ export function DatePickerPopover({
   onOpenChange,
   anchorRef,
   value,
-  startOfWeek = 'monday',
+  startOfWeek: startOfWeekProp,
   onChange,
   'data-testid': testId = 'date-picker-popover',
 }: DatePickerPopoverProps) {
-  const nowLocal = new Date();
-  const todayIso = toIsoDate(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
+  const {
+    formatPrefs,
+    locale,
+    startOfWeek: preferredStartOfWeek,
+    timezone: userTimezone,
+  } = useI18n();
+  const startOfWeek = startOfWeekProp ?? preferredStartOfWeek;
+  const todayIso = getTodayIso(userTimezone);
   const parsedStart = splitIso(value?.start);
   const parsedEnd = splitIso(value?.end);
 
@@ -124,16 +138,13 @@ export function DatePickerPopover({
     });
   };
 
-  const weekdayLabels =
-    startOfWeek === 'sunday'
-      ? ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-      : ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+  const weekdayLabels = getWeekdayHeaders(locale, startOfWeek, 'compact');
 
   const calendarCells = useMemo(() => {
     const firstDay = new Date(viewYear, viewMonth, 1);
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     const rawDow = firstDay.getDay(); // 0=Sun..6=Sat
-    const leadingBlanks = startOfWeek === 'sunday' ? rawDow : (rawDow + 6) % 7;
+    const leadingBlanks = getLeadingBlankDays(rawDow, startOfWeek);
 
     const cells: Array<{ iso: string; day: number; inMonth: boolean }> = [];
     const prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
@@ -156,10 +167,7 @@ export function DatePickerPopover({
     return cells;
   }, [viewYear, viewMonth, startOfWeek]);
 
-  const monthTitle = new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  });
+  const monthTitle = formatMonthYear(toIsoDate(viewYear, viewMonth, 1), formatPrefs);
 
   const handleDayClick = (iso: string) => {
     if (!hasEndDate) {
@@ -273,9 +281,8 @@ export function DatePickerPopover({
             <button
               type="button"
               onClick={() => {
-                const now = new Date();
-                setViewYear(now.getFullYear());
-                setViewMonth(now.getMonth());
+                setViewYear(Number(todayIso.slice(0, 4)));
+                setViewMonth(Number(todayIso.slice(5, 7)) - 1);
               }}
               className="rounded px-1.5 py-0.5 text-[11px] yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}

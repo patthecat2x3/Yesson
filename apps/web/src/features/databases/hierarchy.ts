@@ -1,5 +1,6 @@
 import type { SubItemsConfig } from '@yesson/contracts';
 import type { JSONContent } from '@yesson/editor';
+import { getZonedDateParts } from '../../lib/i18n/formatters';
 import type { ClientPropertyDef, EvaluatedRow } from './types';
 
 export interface FlattenedHierarchyRow {
@@ -150,30 +151,8 @@ export function stampClientDynamicMentions(params: {
   const now = params.now ?? new Date();
   const tz = params.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-  const formatParts = (d: Date) => {
-    try {
-      const f = new Intl.DateTimeFormat('en-US', {
-        timeZone: tz,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-      });
-      const m = new Map(f.formatToParts(d).map((p) => [p.type, p.value]));
-      const h = m.get('hour') === '24' ? '00' : (m.get('hour') ?? '00');
-      return {
-        today: `${m.get('year')}-${m.get('month')}-${m.get('day')}`,
-        nowStr: `${m.get('year')}-${m.get('month')}-${m.get('day')} ${h}:${m.get('minute')}`,
-      };
-    } catch {
-      const iso = d.toISOString();
-      return { today: iso.slice(0, 10), nowStr: `${iso.slice(0, 10)} ${iso.slice(11, 16)}` };
-    }
-  };
-
-  const { today, nowStr } = formatParts(now);
+  const { date: today, time } = getZonedDateParts(now, tz);
+  const nowStr = `${today} ${time}`;
   const stampText = (s: string) => s.replace(/@Today\b/gi, today).replace(/@Now\b/gi, nowStr);
 
   const typeById = new Map(params.propertyDefs.map((p) => [p.id, p.type]));

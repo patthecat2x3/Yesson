@@ -36,6 +36,8 @@ import {
 } from 'react';
 import { useDatabaseStore } from '../features/databases/store';
 import type { DatabasePeekPreference } from '../features/databases/types';
+import { formatNumber } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import type { RecentVisitEntry, WorkspacePerson } from '../types/inbox';
 import type { PageIcon, WorkspacePageRecord } from '../types/page';
 import type { TeamspaceRecord } from '../types/workspace';
@@ -247,6 +249,7 @@ export function QuickSearchModal({
   onOpenSettings,
   onOpenTrash,
 }: QuickSearchModalProps) {
+  const { formatPrefs, t } = useI18n();
   const dbStore = useDatabaseStore();
   const escapeId = useId();
   const titleId = `quick-search-title-${escapeId}`;
@@ -1615,8 +1618,11 @@ export function QuickSearchModal({
           <span>↑↓ Navigate · ↵ Open · ⇧↵ Side Peek · Esc Close</span>
           <span data-testid="quick-search-count">
             {hasMoreResults || totalContentCount > shownContentCount
-              ? `Showing ${shownContentCount} of ${totalContentCount.toLocaleString()}${totalIsEstimate ? '+' : ''}`
-              : `${shownContentCount} result${shownContentCount === 1 ? '' : 's'}`}
+              ? t('search.showingCount', {
+                  shown: shownContentCount,
+                  total: `${formatNumber(totalContentCount, formatPrefs)}${totalIsEstimate ? '+' : ''}`,
+                })
+              : t('search.resultCount', { count: shownContentCount })}
           </span>
         </footer>
       </div>

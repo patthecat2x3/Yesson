@@ -6,6 +6,7 @@ import { App } from './App.js';
 import { DatabaseStoreProvider } from './features/databases/store';
 import { installCsrfFetchInterceptor } from './lib/csrf';
 import { isNativeTauriApp } from './lib/desktop-bridge';
+import { I18nProvider } from './lib/i18n/I18nProvider';
 import './index.css';
 
 installCsrfFetchInterceptor();
@@ -17,11 +18,13 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <ToastProvider>
-      <DatabaseStoreProvider>
-        <App />
-      </DatabaseStoreProvider>
-    </ToastProvider>
+    <I18nProvider>
+      <ToastProvider>
+        <DatabaseStoreProvider>
+          <App />
+        </DatabaseStoreProvider>
+      </ToastProvider>
+    </I18nProvider>
   </StrictMode>,
 );
 

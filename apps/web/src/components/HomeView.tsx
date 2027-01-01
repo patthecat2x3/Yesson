@@ -18,6 +18,15 @@ import {
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDatabaseStore } from '../features/databases/store';
 import { type DatabasePeekPreference, OPTION_COLOR_CLASSES } from '../features/databases/types';
+import {
+  formatDateTime,
+  formatRelativeTime,
+  formatShortDate,
+  getTodayIso,
+  getZonedDateParts,
+} from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { Translate } from '../lib/i18n/types';
 import type { LocalReminder, RecentVisitEntry } from '../types/inbox';
 import type { PageCover, WorkspacePageRecord } from '../types/page';
 import type { HomeWidgetsPreferences } from '../types/workspace';
@@ -29,7 +38,6 @@ export interface HomeViewProps {
   reminders: readonly LocalReminder[];
   currentUserId: string;
   currentUserName: string;
-  timezone?: string;
   homeWidgets?: HomeWidgetsPreferences;
   onUpdateHomeWidgets?: (patch: Partial<HomeWidgetsPreferences>) => void;
   onSelectPage: (pageId: string, blockUuid?: string | null) => void;
@@ -52,61 +60,13 @@ const DEFAULT_HOME_WIDGETS: HomeWidgetsPreferences = {
   myTasks: true,
 };
 
-function getTimeOfDayGreeting(userName: string): string {
-  const hour = new Date().getHours();
-  const base = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+function getTimeOfDayGreeting(userName: string, timezone: string, t: Translate): string {
+  const { hour } = getZonedDateParts(new Date(), timezone);
+  const base = t(
+    hour < 12 ? 'home.goodMorning' : hour < 18 ? 'home.goodAfternoon' : 'home.goodEvening',
+  );
   const trimmed = userName.trim();
   return trimmed ? `${base}, ${trimmed}` : base;
-}
-
-function formatLocalIsoDate(date: Date, timeZone?: string): string {
-  if (timeZone && timeZone !== 'local') {
-    try {
-      const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).formatToParts(date);
-      const y = parts.find((p) => p.type === 'year')?.value;
-      const m = parts.find((p) => p.type === 'month')?.value;
-      const d = parts.find((p) => p.type === 'day')?.value;
-      if (y && m && d) return `${y}-${m}-${d}`;
-    } catch {
-      // Fallback to local clock
-    }
-  }
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function formatRelativeTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const diffMin = Math.round((Date.now() - date.getTime()) / 60_000);
-  if (Math.abs(diffMin) < 1) return 'Just now';
-  if (diffMin > 0 && diffMin < 60) return `${diffMin}m ago`;
-  if (diffMin >= 60 && diffMin < 1440) return `${Math.floor(diffMin / 60)}h ago`;
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
-function formatDueDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatShortDate(isoDate: string): string {
-  const d = new Date(isoDate.length === 10 ? `${isoDate}T00:00:00Z` : isoDate);
-  if (Number.isNaN(d.getTime())) return isoDate;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 function getCoverStripStyle(cover: PageCover | null): CSSProperties {
@@ -135,7 +95,6 @@ export function HomeView({
   reminders,
   currentUserId,
   currentUserName,
-  timezone,
   homeWidgets,
   onUpdateHomeWidgets,
   onSelectPage,
@@ -146,6 +105,7 @@ export function HomeView({
   onOpenDatabaseRow,
   onDismissReminder,
 }: HomeViewProps) {
+  const { formatPrefs, timezone, t } = useI18n();
   const dbStore = useDatabaseStore();
   const [taskScope, setTaskScope] = useState<MyTasksScope>('assigned');
   const [statusFilter, setStatusFilter] = useState<MyTasksStatusFilter>('active');
@@ -232,7 +192,7 @@ export function HomeView({
   // Wire Home's My Tasks widget to every database marked with tasksConfig.enabled === true
   const { connectedTaskDbs, rolledUpTasks } = useMemo(() => {
     const connected = dbStore.collectionList.filter((col) => col.tasksConfig?.enabled === true);
-    const todayIso = formatLocalIsoDate(new Date(), timezone);
+    const todayIso = getTodayIso(timezone);
     const matchesCurrentUser = (assignee: string): boolean => {
       const lower = assignee.trim().toLowerCase();
       return (
@@ -400,7 +360,7 @@ export function HomeView({
     setQuickTaskTitle('');
   };
 
-  const greeting = getTimeOfDayGreeting(currentUserName);
+  const greeting = getTimeOfDayGreeting(currentUserName, timezone, t);
   const showBottomGrid = effectiveWidgets.reminders || effectiveWidgets.myTasks;
 
   return (
@@ -576,7 +536,7 @@ export function HomeView({
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
                       <span className="truncate">
-                        {visitedAt ? formatRelativeTime(visitedAt) : 'Workspace'}
+                        {visitedAt ? formatRelativeTime(visitedAt, formatPrefs) : 'Workspace'}
                       </span>
                       <Tooltip content="Open in Side Peek" side="bottom">
                         <button
@@ -683,7 +643,7 @@ export function HomeView({
                               className={isDue ? 'font-medium' : ''}
                               style={isDue ? { color: 'var(--yesson-status-warn-fg)' } : undefined}
                             >
-                              {formatDueDateTime(rem.remindAt)}
+                              {formatDateTime(rem.remindAt, formatPrefs)}
                             </span>
                             <span>·</span>
                             <span className="truncate">{rem.pageTitle}</span>
@@ -929,7 +889,7 @@ export function HomeView({
                                       }
                                     >
                                       <Calendar size={10} />
-                                      {formatShortDate(task.dueDate)}
+                                      {formatShortDate(task.dueDate.slice(0, 10), formatPrefs)}
                                       {task.isOverdue ? ' (Overdue)' : ''}
                                     </span>
                                   </>

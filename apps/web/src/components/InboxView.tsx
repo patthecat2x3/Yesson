@@ -16,6 +16,8 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { formatDateTime } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import type { LocalInboxFilter, LocalInboxNotification } from '../types/inbox';
 import type { WorkspacePageRecord } from '../types/page';
 import { PageIconDisplay } from './PageIconDisplay';
@@ -30,17 +32,6 @@ export interface InboxViewProps {
   onArchiveAll?: () => void;
   onJumpToBlock: (pageId: string, blockUuid: string | null) => void;
   onOpenPeek?: (pageId: string, mode: Exclude<PeekMode, 'full'>) => void;
-}
-
-function formatTimestamp(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 const INBOX_TABS: ReadonlyArray<{ id: LocalInboxFilter; label: string }> = [
@@ -62,6 +53,7 @@ export function InboxView({
   onJumpToBlock,
   onOpenPeek,
 }: InboxViewProps) {
+  const { formatPrefs } = useI18n();
   const [filter, setFilter] = useState<LocalInboxFilter>('unread');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -324,7 +316,7 @@ export function InboxView({
                           className="flex items-center gap-1.5 text-[10px]"
                           style={{ color: 'var(--yesson-text-muted)' }}
                         >
-                          <span>{formatTimestamp(notif.createdAt)}</span>
+                          <span>{formatDateTime(notif.createdAt, formatPrefs)}</span>
                           {notif.pageTitle && (
                             <>
                               <span>·</span>
@@ -507,7 +499,7 @@ export function InboxView({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold">{selectedNotification.title}</span>
                     <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                      {formatTimestamp(selectedNotification.createdAt)}
+                      {formatDateTime(selectedNotification.createdAt, formatPrefs)}
                     </span>
                   </div>
                   {selectedNotification.body && (

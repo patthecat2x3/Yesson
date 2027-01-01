@@ -2,6 +2,14 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Popover, Select, Tooltip } from '@yesson/ui';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Inbox, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import {
+  formatMonthYear,
+  formatShortDate,
+  getTodayIso,
+  getWeekStartIndex,
+  getWeekdayHeaders,
+} from '../../../lib/i18n/formatters';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { formatPropertyValueForSearch } from '../blob-upload';
 import {
@@ -154,6 +162,7 @@ export function CalendarView({
   onUpdateView,
   onOpenRow,
 }: CalendarViewProps) {
+  const { formatPrefs, locale, timezone } = useI18n();
   const dateProps = useMemo(
     () => collection.properties.filter((p) => p.type === 'date'),
     [collection.properties],
@@ -187,13 +196,10 @@ export function CalendarView({
   const noDateBtnRef = useRef<HTMLButtonElement | null>(null);
   const overflowBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  const todayIso = toIsoDate(new Date());
-  const weekStartsOn = startOfWeek === 'sunday' ? 0 : 1;
+  const todayIso = getTodayIso(timezone);
+  const weekStartsOn = getWeekStartIndex(startOfWeek);
 
-  const fullWeekdayLabels =
-    startOfWeek === 'sunday'
-      ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-      : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const fullWeekdayLabels = getWeekdayHeaders(locale, startOfWeek, 'short');
 
   const gridDays = useMemo(() => {
     if (calendarMode === 'week') {
@@ -375,7 +381,14 @@ export function CalendarView({
               </span>
             );
           }
-          const txt = formatPropertyValueForSearch(prop, er, collection, allCollections, people);
+          const txt = formatPropertyValueForSearch(
+            prop,
+            er,
+            collection,
+            allCollections,
+            people,
+            formatPrefs,
+          );
           if (!txt) return null;
           return (
             <span
@@ -391,14 +404,11 @@ export function CalendarView({
     );
   };
 
-  const headerTitle = anchorDate.toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  });
+  const headerTitle = formatMonthYear(toIsoDate(anchorDate), formatPrefs);
 
   const visibleWeekdayIndices = fullWeekdayLabels
     .map((label, i) => ({ label, i }))
-    .filter(({ label }) => showWeekends || (label !== 'Sat' && label !== 'Sun'));
+    .filter(({ i }) => showWeekends || ![0, 6].includes((i + weekStartsOn) % 7));
 
   const overflowRows = useMemo(() => {
     if (!overflowDayIso) return [];
@@ -710,7 +720,7 @@ export function CalendarView({
                           }
                         >
                           {day.getDate() === 1
-                            ? day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                            ? formatShortDate(toIsoDate(day), formatPrefs)
                             : day.getDate()}
                         </span>
                       </div>

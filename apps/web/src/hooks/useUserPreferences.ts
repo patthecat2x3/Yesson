@@ -7,7 +7,7 @@ import {
   SIDEBAR_WIDTH_DEFAULT,
   type ThemePreference,
 } from '@yesson/ui';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { UserPreferences } from '../types/workspace';
 
 const STORAGE_KEY = 'yesson:prefs:v1';
@@ -134,6 +134,26 @@ function loadStoredPreferences(): UserPreferences {
   }
 }
 
+// Preferences live in one shared store so every `useUserPreferences()` caller (App, I18nProvider)
+// sees the same value and updates together.
+let sharedPrefs: UserPreferences | null = null;
+const prefsListeners = new Set<() => void>();
+
+function getSharedPrefs(): UserPreferences {
+  sharedPrefs ??= loadStoredPreferences();
+  return sharedPrefs;
+}
+
+function subscribeSharedPrefs(listener: () => void): () => void {
+  prefsListeners.add(listener);
+  return () => prefsListeners.delete(listener);
+}
+
+function setPrefs(updater: (prev: UserPreferences) => UserPreferences): void {
+  sharedPrefs = updater(getSharedPrefs());
+  for (const listener of [...prefsListeners]) listener();
+}
+
 function readSystemPrefersDark(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return false;
@@ -142,7 +162,7 @@ function readSystemPrefersDark(): boolean {
 }
 
 export function useUserPreferences() {
-  const [prefs, setPrefs] = useState<UserPreferences>(loadStoredPreferences);
+  const prefs = useSyncExternalStore(subscribeSharedPrefs, getSharedPrefs);
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(readSystemPrefersDark);
 
   useEffect(() => {

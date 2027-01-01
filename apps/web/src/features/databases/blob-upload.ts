@@ -1,3 +1,6 @@
+import { formatLongDate, getTodayIso } from '../../lib/i18n/formatters';
+import { translate } from '../../lib/i18n/translate';
+import { DEFAULT_FORMAT_PREFERENCES, type FormatPreferences } from '../../lib/i18n/types';
 import { uploadWorkspaceMedia } from '../../lib/local-blob-store';
 import type { WorkspacePerson } from '../../types/inbox';
 import { formatFormulaDisplayValue, getEffectivePropertyValue } from './query-client';
@@ -40,7 +43,10 @@ export function isImageFile(name?: string, url?: string, mimeType?: string): boo
   );
 }
 
-export function formatDateValueForDisplay(raw: unknown): string {
+export function formatDateValueForDisplay(
+  raw: unknown,
+  formatPrefs: FormatPreferences = DEFAULT_FORMAT_PREFERENCES,
+): string {
   if (!raw) return '';
   const dateObj: DatePropertyValue | null =
     typeof raw === 'object' && raw !== null && 'start' in raw
@@ -57,30 +63,21 @@ export function formatDateValueForDisplay(raw: unknown): string {
     if (!y || !m || !d) return iso;
     let formatted = datePart;
     switch (dateObj.format) {
-      case 'full': {
-        const dt = new Date(`${datePart}T00:00:00`);
-        if (!Number.isNaN(dt.getTime())) {
-          formatted = dt.toLocaleDateString('en-US', {
-            month: 'long',
-            day: 'numeric',
-            year: 'numeric',
-          });
-        }
+      case 'full':
+        formatted = formatLongDate(datePart, formatPrefs);
         break;
-      }
       case 'mdy':
         formatted = `${m}/${d}/${y}`;
         break;
       case 'dmy':
         formatted = `${d}/${m}/${y}`;
         break;
-      case 'relative': {
-        const now = new Date();
-        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        if (datePart === today) formatted = 'Today';
-        else formatted = `${m}/${d}/${y}`;
+      case 'relative':
+        formatted =
+          datePart === getTodayIso(formatPrefs.timezone)
+            ? translate(formatPrefs.locale, 'common.today')
+            : `${m}/${d}/${y}`;
         break;
-      }
       default:
         formatted = datePart;
     }
@@ -104,6 +101,7 @@ export function formatPropertyValueForSearch(
   collection: ClientCollection,
   allCollections: Readonly<Record<string, ClientCollection>>,
   people: readonly WorkspacePerson[],
+  formatPrefs: FormatPreferences = DEFAULT_FORMAT_PREFERENCES,
 ): string {
   if (prop.isPrimary || prop.type === 'title') {
     return evalRow.row.title || '';
@@ -139,7 +137,7 @@ export function formatPropertyValueForSearch(
     case 'date': {
       if (typeof value === 'object' && value !== null && 'start' in value) {
         const d = value as DatePropertyValue;
-        return `${d.start ?? ''} ${d.end ?? ''} ${formatDateValueForDisplay(d)}`.trim();
+        return `${d.start ?? ''} ${d.end ?? ''} ${formatDateValueForDisplay(d, formatPrefs)}`.trim();
       }
       return String(value);
     }
@@ -177,6 +175,7 @@ export function rowMatchesSearchQuery(
   collection: ClientCollection,
   allCollections: Readonly<Record<string, ClientCollection>>,
   people: readonly WorkspacePerson[],
+  formatPrefs: FormatPreferences = DEFAULT_FORMAT_PREFERENCES,
 ): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -189,6 +188,7 @@ export function rowMatchesSearchQuery(
       collection,
       allCollections,
       people,
+      formatPrefs,
     );
     if (formatted.toLowerCase().includes(q)) return true;
   }

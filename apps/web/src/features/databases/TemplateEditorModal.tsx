@@ -13,6 +13,8 @@ import {
 import { Checkbox, Dialog, Popover, Select, Switch } from '@yesson/ui';
 import { FileText, Repeat, X } from 'lucide-react';
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { getWeekStartIndex, getWeekdayHeaders } from '../../lib/i18n/formatters';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 import type { WorkspacePerson } from '../../types/inbox';
 import { PropertyEditor } from './PropertyEditor';
 import type {
@@ -71,6 +73,7 @@ export function TemplateEditorModal({
   onSave,
   onClose,
 }: TemplateEditorModalProps) {
+  const { locale, startOfWeek } = useI18n();
   const [name, setName] = useState(template?.name ?? '');
   const [icon, setIcon] = useState<string>(template?.icon ?? '📋');
   const [defaultProperties, setDefaultProperties] = useState<Record<string, unknown>>(() => ({
@@ -174,7 +177,10 @@ export function TemplateEditorModal({
     onClose();
   };
 
-  const weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const weekdayOptions = getWeekdayHeaders(locale, startOfWeek, 'short').map((label, i) => ({
+    label,
+    dayIndex: (i + getWeekStartIndex(startOfWeek)) % 7,
+  }));
 
   return (
     <Dialog
@@ -280,19 +286,19 @@ export function TemplateEditorModal({
 
                 {repeatFreq === 'weekly' && (
                   <div className="flex flex-wrap gap-1">
-                    {weekdayLabels.map((lbl, idx) => {
-                      const active = repeatDaysOfWeek.includes(idx);
+                    {weekdayOptions.map(({ label, dayIndex }) => {
+                      const active = repeatDaysOfWeek.includes(dayIndex);
                       return (
                         <button
-                          key={lbl}
+                          key={dayIndex}
                           type="button"
                           onClick={() =>
                             setRepeatDaysOfWeek((prev) =>
                               active
                                 ? prev.length > 1
-                                  ? prev.filter((d) => d !== idx)
+                                  ? prev.filter((d) => d !== dayIndex)
                                   : prev
-                                : [...prev, idx].sort(),
+                                : [...prev, dayIndex].sort(),
                             )
                           }
                           className="rounded px-1.5 py-0.5 text-[11px] font-medium cursor-pointer"
@@ -303,7 +309,7 @@ export function TemplateEditorModal({
                             color: active ? 'var(--yesson-accent-fg)' : 'var(--yesson-text)',
                           }}
                         >
-                          {lbl}
+                          {label}
                         </button>
                       );
                     })}

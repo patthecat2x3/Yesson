@@ -1,13 +1,8 @@
 import type { SuggestionCardData } from '@yesson/editor';
 import { Check, FileDiff, X } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-
-function formatShortTime(iso: string): string {
-  if (!iso) return 'Just now';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Just now';
-  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-}
+import { formatTime } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface SuggestionsMarginProps {
   suggestions: readonly SuggestionCardData[];
@@ -29,6 +24,7 @@ export function SuggestionsMargin({
   onAccept,
   onReject,
 }: SuggestionsMarginProps) {
+  const { formatPrefs, t } = useI18n();
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [positions, setPositions] = useState<Record<string, number>>({});
   const [minHeight, setMinHeight] = useState<number>(0);
@@ -147,7 +143,7 @@ export function SuggestionsMargin({
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold truncate">{s.authorName}</span>
                 <span className="shrink-0 text-[10px] opacity-55">
-                  {formatShortTime(s.createdAt)}
+                  {s.createdAt ? formatTime(s.createdAt, formatPrefs) : t('time.justNow')}
                 </span>
               </div>
 

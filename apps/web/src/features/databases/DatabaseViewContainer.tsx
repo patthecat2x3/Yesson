@@ -2,6 +2,8 @@ import type { CollectionViewType, EffectiveSecurityPolicy, PropertyType } from '
 import { useToast } from '@yesson/ui';
 import { Database, Link2, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatTime } from '../../lib/i18n/formatters';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 import { useDatabaseRealtime } from '../../lib/realtime';
 import { areTestHooksEnabled } from '../../lib/test-hooks';
 import type { ClientPermissionLevel } from '../../types/collaboration';
@@ -76,6 +78,7 @@ export function DatabaseViewContainer({
   onOpenImportedDatabase,
   securityPolicy,
 }: DatabaseViewContainerProps) {
+  const { formatPrefs } = useI18n();
   const store = useDatabaseStore();
   const { isServerConnected, loadCollectionAutomations } = store;
   const isDbOfflineLocked = isDatabaseOfflineReadOnly(isOffline, isServerConnected);
@@ -290,6 +293,7 @@ export function DatabaseViewContainer({
               col,
               collectionsRef.current,
               people,
+              formatPrefs,
             )
           ) {
             return false;
@@ -308,6 +312,7 @@ export function DatabaseViewContainer({
     activeSorts,
     collectionProperties,
     evaluatedRows,
+    formatPrefs,
     people,
     trimmedSearchQuery,
     visibleProperties,
@@ -482,8 +487,7 @@ export function DatabaseViewContainer({
           </span>
           {cachedAtIso && (
             <span className="shrink-0 text-[11px] opacity-75">
-              Cached{' '}
-              {new Date(cachedAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              Cached {formatTime(cachedAtIso, formatPrefs)}
             </span>
           )}
         </div>

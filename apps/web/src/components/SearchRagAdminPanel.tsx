@@ -47,6 +47,8 @@ import {
   hostStart,
   isDesktopTauri,
 } from '../lib/desktop-bridge';
+import { formatNumber } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import {
   buildLocalMcpConfigSnippet,
   computeBackfillProgressPercent,
@@ -100,6 +102,7 @@ export function SearchRagAdminPanel({
   isConnectedToServer,
   onConnectServer,
 }: SearchRagAdminPanelProps) {
+  const { formatPrefs } = useI18n();
   const isRemoteWorkspace =
     isConnectedToServer !== undefined
       ? isConnectedToServer && isUuidV7(workspaceId)
@@ -1742,7 +1745,9 @@ export function SearchRagAdminPanel({
                         </span>
                         <span>Chunks indexed: {job.telemetry.chunks_embedded}</span>
                         <span>Reused: {job.telemetry.chunks_reused_unchanged}</span>
-                        <span>Tokens: {job.telemetry.tokens_embedded.toLocaleString()}</span>
+                        <span>
+                          Tokens: {formatNumber(job.telemetry.tokens_embedded, formatPrefs)}
+                        </span>
                         {job.telemetry.estimated_cost_usd > 0 && (
                           <span>Est. cost: ${job.telemetry.estimated_cost_usd.toFixed(4)}</span>
                         )}

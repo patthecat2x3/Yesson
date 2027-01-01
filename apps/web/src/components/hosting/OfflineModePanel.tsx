@@ -24,6 +24,8 @@ import {
   type ObsidianMirrorSchedule,
   type OfflineLocalProfileConfig,
 } from '../../lib/hosting';
+import { formatDateTime } from '../../lib/i18n/formatters';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 export interface OfflineModePanelProps {
   isDesktop: boolean;
@@ -50,6 +52,7 @@ export function OfflineModePanel({
   onNotify,
   canCallHostAdmin,
 }: OfflineModePanelProps) {
+  const { formatPrefs } = useI18n();
   const idPrefix = useId();
   const [applyingProfile, setApplyingProfile] = useState(false);
   const [runningBackup, setRunningBackup] = useState(false);
@@ -412,7 +415,7 @@ export function OfflineModePanel({
               Last local backup:{' '}
               <strong style={{ color: 'var(--yesson-text)' }}>
                 {offlineConfig.lastLocalBackupAt
-                  ? new Date(offlineConfig.lastLocalBackupAt).toLocaleString()
+                  ? formatDateTime(offlineConfig.lastLocalBackupAt, formatPrefs, 'full')
                   : 'Not run yet'}
               </strong>
             </span>
@@ -545,7 +548,7 @@ export function OfflineModePanel({
               Last mirror sync:{' '}
               <strong style={{ color: 'var(--yesson-text)' }}>
                 {offlineConfig.lastObsidianMirrorAt
-                  ? new Date(offlineConfig.lastObsidianMirrorAt).toLocaleString()
+                  ? formatDateTime(offlineConfig.lastObsidianMirrorAt, formatPrefs, 'full')
                   : 'Not synced yet'}
               </strong>
             </span>

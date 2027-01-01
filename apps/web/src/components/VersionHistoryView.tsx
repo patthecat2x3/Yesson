@@ -11,6 +11,15 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  diffIsoDays,
+  formatShortDate,
+  formatTime,
+  formatWeekday,
+  getTodayIso,
+  getZonedDateParts,
+} from '../lib/i18n/formatters';
+import { type I18nContextValue, useI18n } from '../lib/i18n/I18nProvider';
+import {
   type BlockVisualDiff,
   computeBlockVisualDiffs,
   computeInlineTokenDiff,
@@ -28,24 +37,21 @@ const GROUP_OPTIONS: ReadonlyArray<{ value: GroupIntervalKey; label: string; ms:
   { value: '1d', label: 'Group by 1d', ms: 86_400_000 },
 ];
 
-function formatVersionTimestamp(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const now = new Date();
-  const timeStr = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const diffDays = Math.floor(
-    (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
-      new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) /
-      86_400_000,
-  );
-  if (diffDays === 0) return `Today at ${timeStr}`;
-  if (diffDays === 1) return `Yesterday at ${timeStr}`;
-  if (diffDays > 1 && diffDays < 7) {
-    const weekday = d.toLocaleDateString('en-US', { weekday: 'long' });
-    return `${weekday} at ${timeStr}`;
-  }
-  const datePart = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  return `${datePart} at ${timeStr}`;
+function formatVersionTimestamp(
+  iso: string,
+  { formatPrefs, timezone, t }: I18nContextValue,
+): string {
+  const savedAt = new Date(iso);
+  if (Number.isNaN(savedAt.getTime())) return iso;
+  const time = formatTime(savedAt, formatPrefs, 'compact');
+  const daysAgo = diffIsoDays(getZonedDateParts(savedAt, timezone).date, getTodayIso(timezone));
+  if (daysAgo === 0) return t('time.todayAt', { time });
+  if (daysAgo === 1) return t('time.yesterdayAt', { time });
+  const date =
+    daysAgo > 1 && daysAgo < 7
+      ? formatWeekday(savedAt, formatPrefs)
+      : formatShortDate(savedAt, formatPrefs);
+  return t('time.dateAt', { date, time });
 }
 
 function InlineDiffText({ tokens }: { tokens: readonly InlineDiffToken[] }) {
@@ -155,6 +161,7 @@ export function VersionHistoryView({
   onRestoreSnapshot,
   onClose,
 }: VersionHistoryViewProps) {
+  const i18n = useI18n();
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [groupBy, setGroupBy] = useState<GroupIntervalKey>('1m');
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -445,7 +452,7 @@ export function VersionHistoryView({
                           className="truncate text-[12.5px] font-medium"
                           style={{ color: 'var(--yesson-text)' }}
                         >
-                          {formatVersionTimestamp(snap.createdAt)}
+                          {formatVersionTimestamp(snap.createdAt, i18n)}
                         </span>
                         <span
                           className={`flex shrink-0 items-center gap-1 transition-opacity ${
@@ -512,7 +519,7 @@ export function VersionHistoryView({
 
             <span className="truncate text-[13.5px] font-medium">
               {selectedSnapshot
-                ? formatVersionTimestamp(selectedSnapshot.createdAt)
+                ? formatVersionTimestamp(selectedSnapshot.createdAt, i18n)
                 : 'Current version'}
             </span>
 

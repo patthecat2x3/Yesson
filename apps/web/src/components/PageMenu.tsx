@@ -35,6 +35,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
+import { formatRelativeTime } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import type { InlineCommentsDisplayMode, PageFont, PageSettingsState } from '../types/page';
 import { formatPdfDegradedTooltip } from '../lib/hosting';
 import { PageConnectionsMenu } from './PageConnectionsMenu';
@@ -106,17 +108,6 @@ const FONT_OPTIONS: ReadonlyArray<{ id: PageFont; label: string; sampleClass: st
   { id: 'mono', label: 'Mono', sampleClass: 'font-mono' },
 ];
 
-function formatEditedFooter(iso?: string): string {
-  if (!iso) return 'Just now';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Just now';
-  const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
-  if (diffSec < 60) return 'just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
 export function PageMenu({
   settings,
   isLocked,
@@ -164,6 +155,7 @@ export function PageMenu({
   onToggleAvailableOffline,
   onToggleIncludeSubpagesOffline,
 }: PageMenuProps) {
+  const { formatPrefs, t } = useI18n();
   const exportDisabled = Boolean(securityPolicy?.disable_export);
   const pdfDegraded = !exportDisabled && !pdfExportAvailable;
   const pdfDisabled = exportDisabled || !pdfExportAvailable;
@@ -1113,7 +1105,9 @@ export function PageMenu({
             </div>
             <div>
               Last edited {lastEditedBy ? `by ${lastEditedBy} ` : ''}
-              {formatEditedFooter(lastEditedAt)}
+              {lastEditedAt
+                ? formatRelativeTime(lastEditedAt, formatPrefs, { inline: true })
+                : t('time.justNow')}
             </div>
           </div>
         </Popover>

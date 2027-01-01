@@ -86,7 +86,6 @@ export function WorkspaceCanvas({
           reminders={collab.workspaceReminders}
           currentUserId={collab.currentUser.id}
           currentUserName={collab.currentUser.name}
-          timezone={prefs.timezone}
           homeWidgets={prefs.homeWidgets}
           onUpdateHomeWidgets={(patch) =>
             updatePreferences({ homeWidgets: { ...prefs.homeWidgets, ...patch } })

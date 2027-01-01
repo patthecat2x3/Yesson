@@ -22,6 +22,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { formatCurrency, formatNumber, formatPercent } from '../../lib/i18n/formatters';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { FormatPreferences } from '../../lib/i18n/types';
 import { useResolvedMediaUrl } from '../../lib/local-blob-store';
 import type { WorkspacePerson } from '../../types/inbox';
 import { formatDateValueForDisplay, isImageFile, uploadDatabaseBlobFile } from './blob-upload';
@@ -148,28 +151,32 @@ export interface PropertyEditorProps {
     ((property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void) | undefined;
 }
 
-function formatNumberDisplay(val: unknown, prop: ClientPropertyDef): string {
+function formatNumberDisplay(
+  val: unknown,
+  prop: ClientPropertyDef,
+  formatPrefs: FormatPreferences,
+): string {
   if (val === null || val === undefined || val === '') return '';
   const n = Number(val);
   if (!Number.isFinite(n)) return String(val);
   const cfg = getNumberConfig(prop);
   switch (cfg.format) {
     case 'number_with_commas':
-      return n.toLocaleString();
+      return formatNumber(n, formatPrefs);
     case 'percent':
-      return `${Math.round(n * 100) / 100}%`;
+      return formatPercent(n, formatPrefs);
     case 'dollar':
-      return `$${n.toLocaleString()}`;
+      return formatCurrency(n, 'USD', formatPrefs);
     case 'euro':
-      return `€${n.toLocaleString()}`;
+      return formatCurrency(n, 'EUR', formatPrefs);
     case 'pound':
-      return `£${n.toLocaleString()}`;
+      return formatCurrency(n, 'GBP', formatPrefs);
     case 'yen':
-      return `¥${n.toLocaleString()}`;
+      return formatCurrency(n, 'JPY', formatPrefs);
     case 'vnd':
-      return `${n.toLocaleString()} ₫`;
+      return formatCurrency(n, 'VND', formatPrefs);
     case 'currency':
-      return `${cfg.currency_code ?? 'USD'} ${n.toLocaleString()}`;
+      return formatCurrency(n, cfg.currency_code ?? 'USD', formatPrefs, 'code');
     default:
       return String(n);
   }
@@ -215,6 +222,7 @@ const MAP_PIN_ICON = (
 const ZAP_ICON = <Zap className="h-3 w-3" style={{ color: 'var(--yesson-status-warn-fg)' }} />;
 
 export function PropertyEditor(props: PropertyEditorProps) {
+  const { formatPrefs } = useI18n();
   const [engaged, setEngaged] = useState<{ rowId: string; mode: 'edit' | 'popover' } | null>(null);
   const {
     evalRow,
@@ -240,7 +248,7 @@ export function PropertyEditor(props: PropertyEditorProps) {
   const value = getEffectivePropertyValue(evalRow, property);
   const wrapClass = wrap ? 'whitespace-normal break-words' : 'truncate whitespace-nowrap';
 
-  // Fast-path resting display for high-frequency table cells (0 store subscriptions, 0 effects, 1 hook)
+  // Fast-path resting display for high-frequency table cells (0 store subscriptions, 0 effects, 2 hooks)
   if (property.type === 'title' || property.isPrimary) {
     return (
       <div className="group/title relative flex w-full items-center gap-1.5">
@@ -375,7 +383,9 @@ export function PropertyEditor(props: PropertyEditorProps) {
             />
           </svg>
         )}
-        {cfg.show_number !== false && <span>{formatNumberDisplay(numVal, property)}</span>}
+        {cfg.show_number !== false && (
+          <span>{formatNumberDisplay(numVal, property, formatPrefs)}</span>
+        )}
       </div>
     );
   }
@@ -422,7 +432,7 @@ export function PropertyEditor(props: PropertyEditorProps) {
         : typeof value === 'string' && value
           ? { start: value }
           : null;
-    const displayLabel = formatDateValueForDisplay(dateObj);
+    const displayLabel = formatDateValueForDisplay(dateObj, formatPrefs);
     return (
       <div className="relative w-full">
         <button
@@ -541,7 +551,7 @@ function PropertyEditorInteractive({
   readOnly = false,
   isPeekOpen = false,
   onClosePeek,
-  startOfWeek = 'monday',
+  startOfWeek,
   workspaceId,
   apiBaseUrl = '',
   activateEditRequest,
@@ -552,6 +562,7 @@ function PropertyEditorInteractive({
   onEditFormula,
   initialMode,
 }: PropertyEditorProps & { initialMode: null | 'edit' | 'popover' }) {
+  const { formatPrefs } = useI18n();
   const initialValue = getEffectivePropertyValue(evalRow, property);
   const [editing, setEditing] = useState(initialMode === 'edit' && !readOnly);
   const [draft, setDraft] = useState(() => {
@@ -847,7 +858,9 @@ function PropertyEditorInteractive({
             />
           </svg>
         )}
-        {cfg.show_number !== false && <span>{formatNumberDisplay(numVal, property)}</span>}
+        {cfg.show_number !== false && (
+          <span>{formatNumberDisplay(numVal, property, formatPrefs)}</span>
+        )}
       </div>
     );
   }
@@ -1298,7 +1311,7 @@ function PropertyEditorInteractive({
         : typeof value === 'string' && value
           ? { start: value }
           : null;
-    const displayLabel = formatDateValueForDisplay(dateObj);
+    const displayLabel = formatDateValueForDisplay(dateObj, formatPrefs);
 
     return (
       <div ref={anchorRef} className="relative w-full">

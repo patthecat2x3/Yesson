@@ -23,6 +23,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { formatTime } from '../../lib/i18n/formatters';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 import type { ClientCollection } from './types';
 
 export interface AutomationsModalProps {
@@ -149,6 +151,7 @@ export function AutomationsModal({
   onUpdateRule,
   onDeleteRule,
 }: AutomationsModalProps) {
+  const { formatPrefs } = useI18n();
   const [tab, setTab] = useState<ModalTab>('rules');
   const [editingRuleId, setEditingRuleId] = useState<string | 'new' | null>(null);
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
@@ -1327,7 +1330,7 @@ export function AutomationsModal({
                       className="shrink-0 text-[10px]"
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
-                      {new Date(log.started_at).toLocaleTimeString()}
+                      {formatTime(log.started_at, formatPrefs, 'seconds')}
                     </span>
                   </button>
                   {expanded && (

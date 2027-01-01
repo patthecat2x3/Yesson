@@ -57,6 +57,8 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { formatDateTime } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import {
   compareClientControlStrictness,
   createDefaultWorkspaceSecurityPolicy,
@@ -232,6 +234,7 @@ export function SecuritySettingsPanel({
   isConnectedToServer,
   onConnectServer,
 }: SecuritySettingsPanelProps) {
+  const { formatPrefs } = useI18n();
   const [policy, setPolicy] = useState<WorkspaceSecurityPolicy>(
     () => initialPolicy ?? createDefaultWorkspaceSecurityPolicy(workspaceId),
   );
@@ -1830,7 +1833,7 @@ export function SecuritySettingsPanel({
                         {tok.revoked_at
                           ? 'Revoked'
                           : tok.last_used_at
-                            ? `Last used ${new Date(tok.last_used_at).toLocaleString()}`
+                            ? `Last used ${formatDateTime(tok.last_used_at, formatPrefs, 'full')}`
                             : 'Never used'}
                       </div>
                     </div>

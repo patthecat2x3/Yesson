@@ -1,0 +1,21 @@
+/** Source-of-truth message catalog: `MessageKey` is derived from these keys. */
+export const enUS = {
+  'common.today': 'Today',
+  'common.tomorrow': 'Tomorrow',
+  'common.yesterday': 'Yesterday',
+  'common.nextWeek': 'Next week',
+  'time.justNow': 'Just now',
+  'time.justNowInline': 'just now',
+  'time.todayAt': 'Today at {time}',
+  'time.yesterdayAt': 'Yesterday at {time}',
+  'time.dateAt': '{date} at {time}',
+  'topbar.edited': 'Edited {time}',
+  'search.resultCount': '{count, plural, one {# result} other {# results}}',
+  'search.showingCount': 'Showing {shown} of {total}',
+  'reminders.inOneHour': 'In 1 hour',
+  'reminders.tomorrowAt': 'Tomorrow {time}',
+  'reminders.inOneWeekAt': 'In 1 week {time}',
+  'home.goodMorning': 'Good morning',
+  'home.goodAfternoon': 'Good afternoon',
+  'home.goodEvening': 'Good evening',
+} as const;

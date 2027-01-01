@@ -2,6 +2,8 @@ import { computeLineDiff } from '@yesson/editor';
 import { pushEscapeHandler, Tooltip } from '@yesson/ui';
 import { Clock, PlusCircle, RotateCcw, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { formatTime } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import type { PageSnapshotEntry } from '../types/page';
 
 export interface PageHistoryDrawerProps {
@@ -90,6 +92,7 @@ export function PageHistoryDrawer({
   layoutMode = 'overlay',
   onClose,
 }: PageHistoryDrawerProps) {
+  const { formatPrefs } = useI18n();
   const [selectedId, setSelectedId] = useState<string | null>(snapshots[0]?.id ?? null);
   const [viewMode, setViewMode] = useState<'diff' | 'preview'>('diff');
   const [checkpointLabel, setCheckpointLabel] = useState('');
@@ -284,7 +287,7 @@ export function PageHistoryDrawer({
                     </div>
                   )}
                   <div className="text-[11px] mt-0.5" style={{ color: 'var(--yesson-text-muted)' }}>
-                    {new Date(snap.createdAt).toLocaleTimeString()}
+                    {formatTime(snap.createdAt, formatPrefs, 'seconds')}
                   </div>
                 </button>
               );

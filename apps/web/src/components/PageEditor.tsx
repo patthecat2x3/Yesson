@@ -41,6 +41,7 @@ import { Database, GripVertical, LayoutTemplate, Plus, Upload } from 'lucide-rea
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MAX_PAGE_TITLE_LENGTH } from '../hooks/usePagesController';
 import { apiFetch } from '../lib/api-fetch';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { uploadWorkspaceMedia } from '../lib/local-blob-store';
 import { areTestHooksEnabled } from '../lib/test-hooks';
 import type { ClientBacklinkItem } from '../lib/link-graph';
@@ -440,6 +441,7 @@ export function PageEditor({
   deferEmptyContentSeed = false,
   deferEditorMount = false,
 }: PageEditorProps) {
+  const { formatPrefs } = useI18n();
   const canEdit = canEditWithLevel(permissionLevel);
   const canComment = canCommentWithLevel(permissionLevel);
   const canAcceptSuggestions = canAcceptSuggestionsWithLevel(permissionLevel);
@@ -1842,7 +1844,7 @@ export function PageEditor({
     }
 
     if (mentionState.active && !mentionState.isRemindMode) {
-      const opts = buildMentionOptions(mentionState, pages, people);
+      const opts = buildMentionOptions(mentionState, pages, people, formatPrefs);
       if (opts.length > 0) {
         if (e.key === 'ArrowDown') {
           e.preventDefault();

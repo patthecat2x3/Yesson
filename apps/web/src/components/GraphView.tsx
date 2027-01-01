@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import Sigma from 'sigma';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatNumber } from '../lib/i18n/formatters';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import {
   buildFilteredGraphData,
   type ClientExtractedLink,
@@ -129,6 +131,7 @@ export function GraphView({
   onExpandToGlobal,
   initialStressPreset = null,
 }: GraphViewProps) {
+  const { formatPrefs } = useI18n();
   const [search, setSearch] = useState('');
   const [selectedTeamspaceId, setSelectedTeamspaceId] = useState<string>('');
   const [nodeTypes, setNodeTypes] = useState<GraphNodeType[]>(['page', 'database', 'row']);
@@ -664,8 +667,8 @@ export function GraphView({
             className="hidden sm:inline font-mono text-[11px]"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            {graphData.nodes.length.toLocaleString()} nodes ·{' '}
-            {graphData.edges.length.toLocaleString()} edges
+            {formatNumber(graphData.nodes.length, formatPrefs)} nodes ·{' '}
+            {formatNumber(graphData.edges.length, formatPrefs)} edges
           </span>
         </div>
 
