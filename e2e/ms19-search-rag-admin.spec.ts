@@ -203,16 +203,19 @@ test.describe('P-M19-03: Settings -> Admin -> Search & RAG Infrastructure Panel'
 
       await openSearchRagTab();
 
-      // 1. Default fresh install is OFF (0 outbound calls) and strictly zero embedded AI writer/chat UI (R1)
+      // 1. Default fresh install has MCP Ready, meaning-based search OFF (0 outbound calls), and strictly zero embedded AI writer/chat UI (R1)
       const panel = page.getByTestId('search-rag-admin-panel');
+      await expect(page.getByTestId('rag-mcp-ready-badge')).toContainText('Ready');
       await expect(page.getByTestId('rag-status-badge')).toContainText(
         'Disabled · 0 outbound calls',
       );
       await expect(panel).not.toContainText(/Ask AI|Notion AI|AI Writer|AI Chat|Generate with AI/i);
 
-      // 2. Configure Local OpenAI-Compatible embedding provider + per-teamspace opt-out + save
+      // 2. Expand Advanced indexing & vector settings to configure custom local endpoint + Qdrant + per-teamspace opt-out
+      await page.getByTestId('rag-advanced-settings-trigger').click();
       await page.getByTestId('rag-embedding-mode-select').click();
       await page.getByRole('option', { name: /Local \/ Self-Hosted/i }).click();
+      await expect(page.getByTestId('rag-unsaved-badge')).toBeVisible();
       await page.getByTestId('rag-embedding-base-url').fill(`http://127.0.0.1:${mockEmbedPort}/v1`);
       await page.getByTestId('rag-embedding-model').fill('nomic-embed-text');
       await page.getByTestId('rag-embedding-dimensions').fill('4');
@@ -234,6 +237,7 @@ test.describe('P-M19-03: Settings -> Admin -> Search & RAG Infrastructure Panel'
       await expect(page.getByTestId('rag-config-status')).toContainText('local_openai_compatible', {
         timeout: 10_000,
       });
+      await expect(page.getByTestId('rag-unsaved-badge')).toHaveCount(0);
 
       // 3. Reload page & verify settings persisted cleanly
       await page.reload();
@@ -241,11 +245,12 @@ test.describe('P-M19-03: Settings -> Admin -> Search & RAG Infrastructure Panel'
         timeout: 15_000,
       });
       await openSearchRagTab();
-      await expect(page.getByTestId('rag-embedding-model')).toHaveValue('nomic-embed-text');
       await expect(page.getByTestId(`rag-teamspace-optout-${tsLegalId}`)).toHaveAttribute(
         'aria-checked',
         'true',
       );
+      await page.getByTestId('rag-advanced-settings-trigger').click();
+      await expect(page.getByTestId('rag-embedding-model')).toHaveValue('nomic-embed-text');
 
       // 4. Start live backfill and verify job progress card + telemetry appear
       await page.getByTestId('rag-backfill-rpm-input').fill('300');

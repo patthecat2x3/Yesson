@@ -6,7 +6,7 @@ import {
   type IntegrationKind,
   type UserInfoCapability,
 } from '@yesson/contracts';
-import { Button, Checkbox, Select, Tooltip } from '@yesson/ui';
+import { Button, Checkbox, HelpTip, Select, Tooltip } from '@yesson/ui';
 import {
   Check,
   Copy,
@@ -33,6 +33,7 @@ import { IntegrationWebhooksSection } from './IntegrationWebhooksSection';
 export interface ConnectionsSettingsPanelProps {
   workspaceId: string;
   actorId?: string | undefined;
+  onOpenSearchRag?: (() => void) | undefined;
 }
 
 function defaultCapabilitiesForKind(kind: IntegrationKind): IntegrationCapabilities {
@@ -41,7 +42,11 @@ function defaultCapabilitiesForKind(kind: IntegrationKind): IntegrationCapabilit
     : { ...DEFAULT_INTEGRATION_CAPABILITIES };
 }
 
-export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSettingsPanelProps) {
+export function ConnectionsSettingsPanel({
+  workspaceId,
+  actorId,
+  onOpenSearchRag,
+}: ConnectionsSettingsPanelProps) {
   const [integrations, setIntegrations] = useState<IntegrationApp[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -186,20 +191,35 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
   return (
     <section data-testid="connections-settings-panel" className="space-y-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p style={{ color: 'var(--yesson-text-muted)' }}>
-          Manage <code>/v1/*</code> &amp; <code>/v1/retrieval/*</code> public REST API integrations,
-          Streamable HTTP MCP, and OAuth 2.1 + PKCE apps. Grant access to individual pages or
-          databases from any page&apos;s <strong>Connections</strong> menu.
-        </p>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <p className="leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+            Connect external AI assistants (Claude, ChatGPT, Cursor), APIs, and webhooks to your
+            workspace.
+          </p>
+          <HelpTip
+            content="Grant access to specific pages or databases from any page's Connections menu. New OAuth apps default to read-only access."
+            ariaLabel="About connection permissions"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenSearchRag && (
+            <Button
+              data-testid="connections-open-search-rag-btn"
+              size="sm"
+              variant="ghost"
+              onClick={onOpenSearchRag}
+            >
+              AI Search settings
+            </Button>
+          )}
           <Button
             data-testid="connections-setup-drawer-btn"
             size="sm"
             variant="secondary"
             onClick={() => setShowConnectivitySetup((v) => !v)}
           >
-            <Network size={13} className="mr-1" />
-            Connectivity setup
+            <Network size={13} />
+            Connect AI / MCP
           </Button>
           <Button
             data-testid="connections-new-btn"
@@ -207,7 +227,7 @@ export function ConnectionsSettingsPanel({ workspaceId, actorId }: ConnectionsSe
             variant="primary"
             onClick={() => setShowCreate((v) => !v)}
           >
-            <Plus size={13} className="mr-1" />
+            <Plus size={13} />
             New integration
           </Button>
         </div>

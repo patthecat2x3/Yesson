@@ -33,7 +33,6 @@ import {
   ChevronDown,
   ChevronRight,
   Code2,
-  Cpu,
   Database,
   Download,
   ExternalLink,
@@ -194,7 +193,7 @@ const TIMEZONES = [
 ] as const;
 
 interface NavEntry {
-  id: Exclude<SettingsTab, 'status'>;
+  id: Exclude<SettingsTab, 'status' | 'mcp'>;
   label: string;
   group: 'Account' | 'Workspace' | 'Features' | 'Admin';
   icon: ReactNode;
@@ -260,8 +259,8 @@ export function SettingsModal({
   const viewport = useResponsiveViewport();
   const isStackedNav = viewport.isMobile; // <= 768px: top horizontal pill nav
   const isCompactForm = viewport.viewportWidth <= MUTUAL_EXCLUSION_BREAKPOINT_PX; // <= 960px: fluid single-column forms
-  const [tab, setTab] = useState<Exclude<SettingsTab, 'status'>>(
-    initialTab === 'status' ? 'workspace' : initialTab,
+  const [tab, setTab] = useState<Exclude<SettingsTab, 'status' | 'mcp'>>(
+    initialTab === 'status' ? 'workspace' : initialTab === 'mcp' ? 'connections' : initialTab,
   );
   const [isMaximized, setIsMaximized] = useState(false);
   const [showServerTabsInLocal, setShowServerTabsInLocal] = useState(false);
@@ -315,6 +314,8 @@ export function SettingsModal({
       setTab('workspace');
       setDiagnosticsOpen(true);
       onRefreshStatusRef.current();
+    } else if (initialTab === 'mcp') {
+      setTab('connections');
     } else {
       setTab(initialTab);
     }
@@ -389,16 +390,9 @@ export function SettingsModal({
         label: 'Connections',
         group: 'Features',
         icon: <Link2 size={14} />,
-        keywords: 'connections webhooks integrations automations api',
+        keywords:
+          'connections webhooks integrations automations api mcp model context protocol claude chatgpt cursor ai assistants',
         testId: 'settings-tab-connections',
-      },
-      {
-        id: 'mcp',
-        label: 'MCP',
-        group: 'Features',
-        icon: <Cpu size={14} />,
-        keywords: 'mcp model context protocol endpoint tools server',
-        testId: 'settings-tab-mcp',
       },
       {
         id: 'public_pages',
@@ -501,10 +495,9 @@ export function SettingsModal({
       testId: 'settings-tab-search-rag',
     });
 
-    const SERVER_ONLY_TABS = new Set<Exclude<SettingsTab, 'status'>>([
+    const SERVER_ONLY_TABS = new Set<Exclude<SettingsTab, 'status' | 'mcp'>>([
       'people',
       'connections',
-      'mcp',
       'public_pages',
       'security',
       'audit_log',
@@ -1467,46 +1460,13 @@ export function SettingsModal({
             {/* WORKSPACE -> IMPORT */}
             {tab === 'import' && <NotionImportPanel workspaceId={activeWorkspace.id} />}
 
-            {/* FEATURES -> CONNECTIONS */}
+            {/* FEATURES -> CONNECTIONS (Unified API, Webhooks & MCP AI Assistants) */}
             {tab === 'connections' && (
               <ConnectionsSettingsPanel
                 workspaceId={activeWorkspace.id}
                 actorId={currentUser?.id}
+                onOpenSearchRag={() => setTab('search_rag')}
               />
-            )}
-
-            {/* FEATURES -> MCP */}
-            {tab === 'mcp' && (
-              <section className="space-y-3">
-                <p style={{ color: 'var(--yesson-text-muted)' }}>
-                  Connect external editors and tools to your workspace through the Model Context
-                  Protocol (MCP).
-                </p>
-                <div
-                  className="rounded-lg border p-3.5 space-y-2.5"
-                  style={{
-                    borderColor: 'var(--yesson-border)',
-                    backgroundColor: 'var(--yesson-bg-subtle)',
-                  }}
-                >
-                  <div className="font-medium">First-party MCP Server</div>
-                  <p style={{ color: 'var(--yesson-text-muted)' }}>
-                    Connect external clients over local stdio (<code>yesson mcp stdio</code>) or
-                    Streamable HTTP MCP endpoints using scoped read/write tokens and OAuth 2.1 with
-                    page-level access control.
-                  </p>
-                  <div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      data-testid="mcp-goto-connections-btn"
-                      onClick={() => setTab('connections')}
-                    >
-                      Open Connections &amp; Setup
-                    </Button>
-                  </div>
-                </div>
-              </section>
             )}
 
             {/* FEATURES -> PUBLIC PAGES */}
@@ -1899,6 +1859,15 @@ export function SettingsModal({
                   workspaceId={activeWorkspace.id}
                   actorId={currentUser?.id}
                   teamspaces={teamspaces}
+                  isLocalOnlyMode={isLocalOnlyMode}
+                  onConnectServer={
+                    onConnectServer
+                      ? () => {
+                          onClose();
+                          onConnectServer();
+                        }
+                      : undefined
+                  }
                 />
               </section>
             )}

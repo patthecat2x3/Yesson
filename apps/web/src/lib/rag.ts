@@ -37,6 +37,179 @@ function actorHeaders(actorId?: string): Record<string, string> {
   return headers;
 }
 
+export type RagCloudPresetId = 'openai' | 'voyage' | 'cohere';
+
+export interface RagEmbeddingPreset {
+  id: 'ollama' | RagCloudPresetId;
+  label: string;
+  mode: RagEmbeddingProviderMode;
+  baseUrl: string;
+  model: string;
+  dimensions: number;
+  allowedDomain: string | null;
+}
+
+export const RAG_LOCAL_OLLAMA_PRESET: RagEmbeddingPreset = {
+  id: 'ollama',
+  label: 'Ollama (on this computer)',
+  mode: 'local_openai_compatible',
+  baseUrl: 'http://127.0.0.1:11434/v1',
+  model: 'nomic-embed-text',
+  dimensions: 768,
+  allowedDomain: null,
+};
+
+export const RAG_CLOUD_PRESETS: Readonly<Record<RagCloudPresetId, RagEmbeddingPreset>> = {
+  openai: {
+    id: 'openai',
+    label: 'OpenAI',
+    mode: 'byo_external',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'text-embedding-3-small',
+    dimensions: 1536,
+    allowedDomain: 'api.openai.com',
+  },
+  voyage: {
+    id: 'voyage',
+    label: 'Voyage AI',
+    mode: 'byo_external',
+    baseUrl: 'https://api.voyageai.com/v1',
+    model: 'voyage-3-lite',
+    dimensions: 1024,
+    allowedDomain: 'api.voyageai.com',
+  },
+  cohere: {
+    id: 'cohere',
+    label: 'Cohere',
+    mode: 'byo_external',
+    baseUrl: 'https://api.cohere.com/compatibility/v1',
+    model: 'embed-english-v3.0',
+    dimensions: 1024,
+    allowedDomain: 'api.cohere.com',
+  },
+};
+
+export function detectCloudPresetFromUrl(baseUrl: string): RagCloudPresetId {
+  const lower = baseUrl.trim().toLowerCase();
+  if (lower.includes('voyageai.com')) return 'voyage';
+  if (lower.includes('cohere.com')) return 'cohere';
+  return 'openai';
+}
+
+export interface RagDraftComparisonInput {
+  enabled: boolean;
+  embeddingMode: RagEmbeddingProviderMode;
+  embeddingBaseUrl: string;
+  embeddingModel: string;
+  embeddingDimensions: string;
+  embeddingApiKeyDraft: string;
+  clearEmbeddingApiKey: boolean;
+  rerankMode: RagRerankProviderMode;
+  rerankBaseUrl: string;
+  rerankModel: string;
+  rerankApiKeyDraft: string;
+  clearRerankApiKey: boolean;
+  vectorStoreKind: RagVectorStoreKind;
+  vectorStoreUrl: string;
+  vectorStoreCollection: string;
+  vectorStoreApiKeyDraft: string;
+  clearVectorStoreApiKey: boolean;
+  allowExternalEgress: boolean;
+  adminConsentAcknowledged: boolean;
+  allowedDomainsText: string;
+  disableExternalEmbeddings: boolean;
+  optedOutTeamspaceIds: readonly string[];
+}
+
+export function isRagDraftDirty(saved: RagProviderConfig, draft: RagDraftComparisonInput): boolean {
+  if (draft.enabled !== saved.enabled) return true;
+  if (draft.embeddingMode !== saved.embedding_mode) return true;
+  if (draft.embeddingBaseUrl.trim() !== (saved.embedding_base_url ?? '')) return true;
+  if (draft.embeddingModel.trim() !== (saved.embedding_model ?? '')) return true;
+  const savedDims = saved.embedding_dimensions ? String(saved.embedding_dimensions) : '768';
+  if (draft.embeddingMode !== 'disabled' && draft.embeddingDimensions.trim() !== savedDims) {
+    return true;
+  }
+  if (draft.embeddingApiKeyDraft.trim().length > 0 || draft.clearEmbeddingApiKey) return true;
+
+  if (draft.rerankMode !== saved.rerank_mode) return true;
+  if (draft.rerankBaseUrl.trim() !== (saved.rerank_base_url ?? '')) return true;
+  if (draft.rerankModel.trim() !== (saved.rerank_model ?? '')) return true;
+  if (draft.rerankApiKeyDraft.trim().length > 0 || draft.clearRerankApiKey) return true;
+
+  if (draft.vectorStoreKind !== saved.vector_store_kind) return true;
+  if (draft.vectorStoreUrl.trim() !== (saved.vector_store_url ?? '')) return true;
+  const savedCollection = saved.vector_store_collection ?? 'yesson_rag_chunks';
+  if (
+    draft.vectorStoreKind === 'qdrant' &&
+    draft.vectorStoreCollection.trim() !== savedCollection
+  ) {
+    return true;
+  }
+  if (draft.vectorStoreApiKeyDraft.trim().length > 0 || draft.clearVectorStoreApiKey) return true;
+
+  if (draft.allowExternalEgress !== saved.egress_policy.allow_external_egress) return true;
+  if (draft.adminConsentAcknowledged !== saved.egress_policy.admin_consent_acknowledged) {
+    return true;
+  }
+  if (draft.disableExternalEmbeddings !== saved.egress_policy.disable_external_embeddings) {
+    return true;
+  }
+  const savedDomains = saved.egress_policy.allowed_domains.join(',');
+  const draftDomains = parseAllowedDomainsInput(draft.allowedDomainsText).join(',');
+  if (draftDomains !== savedDomains) return true;
+
+  const savedOptOut = [...saved.egress_policy.opted_out_teamspace_ids].sort().join(',');
+  const draftOptOut = [...draft.optedOutTeamspaceIds].sort().join(',');
+  if (draftOptOut !== savedOptOut) return true;
+
+  return false;
+}
+
+export async function detectLocalOllama(
+  timeoutMs = 2000,
+): Promise<{ reachable: boolean; models: string[]; message: string }> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch('http://127.0.0.1:11434/api/tags', {
+      method: 'GET',
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!res.ok) {
+      return {
+        reachable: false,
+        models: [],
+        message: `Local Ollama responded with HTTP ${res.status}.`,
+      };
+    }
+    const body = (await res.json()) as { models?: Array<{ name?: string }> };
+    const models = (body.models ?? [])
+      .map((m) => (typeof m.name === 'string' ? m.name : ''))
+      .filter(Boolean);
+    const hasNomic = models.some((m) => m.startsWith('nomic-embed-text'));
+    return {
+      reachable: true,
+      models,
+      message:
+        models.length > 0
+          ? hasNomic
+            ? `Ollama detected with nomic-embed-text ready (${models.length} local ${models.length === 1 ? 'model' : 'models'}).`
+            : `Ollama detected (${models.length} local ${models.length === 1 ? 'model' : 'models'}). Run "ollama pull nomic-embed-text" if not installed.`
+          : 'Ollama is running on port 11434. Pull an embedding model such as nomic-embed-text.',
+    };
+  } catch {
+    return {
+      reachable: false,
+      models: [],
+      message:
+        'Could not reach Ollama at http://127.0.0.1:11434. Start Ollama locally or customize the address in Advanced settings.',
+    };
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
 export function createDefaultRagProviderConfig(workspaceId: string): RagProviderConfig {
   const now = new Date().toISOString();
   return {

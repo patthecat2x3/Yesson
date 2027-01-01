@@ -5,8 +5,12 @@ import { describe, expect, it } from 'vitest';
 import {
   computeBackfillProgressPercent,
   createDefaultRagProviderConfig,
+  detectCloudPresetFromUrl,
   formatAllowedDomainsInput,
+  isRagDraftDirty,
   parseAllowedDomainsInput,
+  RAG_CLOUD_PRESETS,
+  RAG_LOCAL_OLLAMA_PRESET,
   validateRagAdminFormDraft,
 } from './rag';
 
@@ -139,5 +143,53 @@ describe('P-M19-03: Search & RAG Admin UI Helpers & R1 Zero-Embedded-AI Guard', 
     for (const pattern of forbiddenUiTerms) {
       expect(source).not.toMatch(pattern);
     }
+  });
+
+  it('auto-fills accurate dimensions & domains for Ollama and Cloud presets and detects unsaved draft changes (P-M23C-03)', () => {
+    expect(RAG_LOCAL_OLLAMA_PRESET.baseUrl).toBe('http://127.0.0.1:11434/v1');
+    expect(RAG_LOCAL_OLLAMA_PRESET.model).toBe('nomic-embed-text');
+    expect(RAG_LOCAL_OLLAMA_PRESET.dimensions).toBe(768);
+
+    expect(RAG_CLOUD_PRESETS.openai.model).toBe('text-embedding-3-small');
+    expect(RAG_CLOUD_PRESETS.openai.dimensions).toBe(1536);
+    expect(RAG_CLOUD_PRESETS.openai.allowedDomain).toBe('api.openai.com');
+
+    expect(RAG_CLOUD_PRESETS.voyage.dimensions).toBe(1024);
+    expect(RAG_CLOUD_PRESETS.voyage.allowedDomain).toBe('api.voyageai.com');
+    expect(RAG_CLOUD_PRESETS.cohere.dimensions).toBe(1024);
+    expect(RAG_CLOUD_PRESETS.cohere.allowedDomain).toBe('api.cohere.com');
+
+    expect(detectCloudPresetFromUrl('https://api.voyageai.com/v1')).toBe('voyage');
+    expect(detectCloudPresetFromUrl('https://api.cohere.com/compatibility/v1')).toBe('cohere');
+    expect(detectCloudPresetFromUrl('https://api.openai.com/v1')).toBe('openai');
+
+    const saved = createDefaultRagProviderConfig(createUuidV7());
+    const cleanDraft = {
+      enabled: false,
+      embeddingMode: 'disabled' as const,
+      embeddingBaseUrl: '',
+      embeddingModel: '',
+      embeddingDimensions: '768',
+      embeddingApiKeyDraft: '',
+      clearEmbeddingApiKey: false,
+      rerankMode: 'disabled' as const,
+      rerankBaseUrl: '',
+      rerankModel: '',
+      rerankApiKeyDraft: '',
+      clearRerankApiKey: false,
+      vectorStoreKind: 'pgvector' as const,
+      vectorStoreUrl: '',
+      vectorStoreCollection: 'yesson_rag_chunks',
+      vectorStoreApiKeyDraft: '',
+      clearVectorStoreApiKey: false,
+      allowExternalEgress: false,
+      adminConsentAcknowledged: false,
+      allowedDomainsText: '',
+      disableExternalEmbeddings: false,
+      optedOutTeamspaceIds: [],
+    };
+    expect(isRagDraftDirty(saved, cleanDraft)).toBe(false);
+    expect(isRagDraftDirty(saved, { ...cleanDraft, enabled: true })).toBe(true);
+    expect(isRagDraftDirty(saved, { ...cleanDraft, optedOutTeamspaceIds: ['ts-1'] })).toBe(true);
   });
 });

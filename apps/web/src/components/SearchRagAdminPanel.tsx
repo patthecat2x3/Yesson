@@ -8,26 +8,35 @@ import {
   type RagVectorStoreKind,
   type UpdateRagProviderConfigRequestInput,
 } from '@yesson/contracts';
-import { Button, Select, Switch } from '@yesson/ui';
 import {
-  AlertTriangle,
-  Check,
-  Database,
-  Pause,
-  Play,
-  RefreshCw,
-  ShieldCheck,
-  Square,
-} from 'lucide-react';
+  AdvancedDisclosure,
+  Badge,
+  Button,
+  Callout,
+  HelpTip,
+  Input,
+  Select,
+  SettingRow,
+  SettingSection,
+  Switch,
+  Tabs,
+} from '@yesson/ui';
+import { Check, Cloud, Laptop, Pause, Play, RefreshCw, ShieldCheck, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   computeBackfillProgressPercent,
   controlRagBackfill,
   createDefaultRagProviderConfig,
+  detectCloudPresetFromUrl,
+  detectLocalOllama,
   formatAllowedDomainsInput,
   getRagProviderConfig,
+  isRagDraftDirty,
   listRagBackfillJobs,
   parseAllowedDomainsInput,
+  RAG_CLOUD_PRESETS,
+  RAG_LOCAL_OLLAMA_PRESET,
+  type RagCloudPresetId,
   startRagBackfill,
   updateRagProviderConfig,
   validateRagAdminFormDraft,
@@ -38,6 +47,8 @@ export interface SearchRagAdminPanelProps {
   workspaceId: string;
   actorId?: string | undefined;
   teamspaces?: readonly TeamspaceRecord[];
+  isLocalOnlyMode?: boolean | undefined;
+  onConnectServer?: (() => void) | undefined;
 }
 
 const BACKFILL_STATUS_LABELS: Record<RagBackfillJob['status'], string> = {
@@ -53,8 +64,12 @@ export function SearchRagAdminPanel({
   workspaceId,
   actorId,
   teamspaces = [],
+  isLocalOnlyMode = false,
+  onConnectServer,
 }: SearchRagAdminPanelProps) {
   const isRemoteWorkspace = isUuidV7(workspaceId);
+  const isReadOnlyLocalMode = isLocalOnlyMode && !isRemoteWorkspace;
+
   const [config, setConfig] = useState<RagProviderConfig>(() =>
     createDefaultRagProviderConfig(workspaceId),
   );
@@ -68,6 +83,14 @@ export function SearchRagAdminPanel({
   const [embeddingDimensions, setEmbeddingDimensions] = useState<string>('768');
   const [embeddingApiKeyDraft, setEmbeddingApiKeyDraft] = useState('');
   const [clearEmbeddingApiKey, setClearEmbeddingApiKey] = useState(false);
+  const [cloudPreset, setCloudPreset] = useState<RagCloudPresetId>('openai');
+
+  // Local Ollama probe state
+  const [checkingOllama, setCheckingOllama] = useState(false);
+  const [ollamaCheckResult, setOllamaCheckResult] = useState<{
+    reachable: boolean;
+    message: string;
+  } | null>(null);
 
   const [rerankMode, setRerankMode] = useState<RagRerankProviderMode>('disabled');
   const [rerankBaseUrl, setRerankBaseUrl] = useState('');
@@ -91,7 +114,7 @@ export function SearchRagAdminPanel({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Backfill state
+  // Backfill state (lives inside Advanced settings)
   const [jobs, setJobs] = useState<RagBackfillJob[]>([]);
   const [backfillTrigger, setBackfillTrigger] = useState<RagBackfillTrigger>('manual');
   const [rateLimitRpm, setRateLimitRpm] = useState<string>('60');
@@ -109,6 +132,9 @@ export function SearchRagAdminPanel({
     setEmbeddingDimensions(cfg.embedding_dimensions ? String(cfg.embedding_dimensions) : '768');
     setEmbeddingApiKeyDraft('');
     setClearEmbeddingApiKey(false);
+    if (cfg.embedding_mode === 'byo_external') {
+      setCloudPreset(detectCloudPresetFromUrl(cfg.embedding_base_url ?? ''));
+    }
 
     setRerankMode(cfg.rerank_mode);
     setRerankBaseUrl(cfg.rerank_base_url ?? '');
@@ -164,7 +190,7 @@ export function SearchRagAdminPanel({
         if (!cancelled) {
           hydrateFromConfig(fallback);
           setErrorMessage(
-            err instanceof Error ? err.message : 'Unable to load Search & RAG configuration',
+            err instanceof Error ? err.message : 'Unable to load Search & Indexing settings',
           );
         }
       })
@@ -192,7 +218,112 @@ export function SearchRagAdminPanel({
     return () => window.clearInterval(timer);
   }, [hasActiveBackfill, isRemoteWorkspace, refreshJobs]);
 
+  const isDirty = useMemo(
+    () =>
+      isRagDraftDirty(config, {
+        enabled,
+        embeddingMode,
+        embeddingBaseUrl,
+        embeddingModel,
+        embeddingDimensions,
+        embeddingApiKeyDraft,
+        clearEmbeddingApiKey,
+        rerankMode,
+        rerankBaseUrl,
+        rerankModel,
+        rerankApiKeyDraft,
+        clearRerankApiKey,
+        vectorStoreKind,
+        vectorStoreUrl,
+        vectorStoreCollection,
+        vectorStoreApiKeyDraft,
+        clearVectorStoreApiKey,
+        allowExternalEgress,
+        adminConsentAcknowledged,
+        allowedDomainsText,
+        disableExternalEmbeddings,
+        optedOutTeamspaceIds,
+      }),
+    [
+      config,
+      enabled,
+      embeddingMode,
+      embeddingBaseUrl,
+      embeddingModel,
+      embeddingDimensions,
+      embeddingApiKeyDraft,
+      clearEmbeddingApiKey,
+      rerankMode,
+      rerankBaseUrl,
+      rerankModel,
+      rerankApiKeyDraft,
+      clearRerankApiKey,
+      vectorStoreKind,
+      vectorStoreUrl,
+      vectorStoreCollection,
+      vectorStoreApiKeyDraft,
+      clearVectorStoreApiKey,
+      allowExternalEgress,
+      adminConsentAcknowledged,
+      allowedDomainsText,
+      disableExternalEmbeddings,
+      optedOutTeamspaceIds,
+    ],
+  );
+
   const usesByoExternal = embeddingMode === 'byo_external' || rerankMode === 'byo_external';
+
+  const applyOllamaPreset = () => {
+    setEnabled(true);
+    setEmbeddingMode(RAG_LOCAL_OLLAMA_PRESET.mode);
+    setEmbeddingBaseUrl(RAG_LOCAL_OLLAMA_PRESET.baseUrl);
+    setEmbeddingModel(RAG_LOCAL_OLLAMA_PRESET.model);
+    setEmbeddingDimensions(String(RAG_LOCAL_OLLAMA_PRESET.dimensions));
+    setStatusMessage(null);
+    setErrorMessage(null);
+  };
+
+  const applyCloudPreset = (providerId: RagCloudPresetId) => {
+    const preset = RAG_CLOUD_PRESETS[providerId];
+    setCloudPreset(providerId);
+    setEnabled(true);
+    setEmbeddingMode(preset.mode);
+    setEmbeddingBaseUrl(preset.baseUrl);
+    setEmbeddingModel(preset.model);
+    setEmbeddingDimensions(String(preset.dimensions));
+    if (preset.allowedDomain) {
+      const existing = parseAllowedDomainsInput(allowedDomainsText);
+      const merged = existing.includes(preset.allowedDomain)
+        ? existing
+        : [...existing, preset.allowedDomain];
+      setAllowedDomainsText(formatAllowedDomainsInput(merged));
+    }
+    setDisableExternalEmbeddings(false);
+    setStatusMessage(null);
+    setErrorMessage(null);
+  };
+
+  const handleToggleMeaningSearch = (nextEnabled: boolean) => {
+    setStatusMessage(null);
+    setErrorMessage(null);
+    setEnabled(nextEnabled);
+    if (nextEnabled && embeddingMode === 'disabled') {
+      applyOllamaPreset();
+    } else if (!nextEnabled) {
+      setEmbeddingMode('disabled');
+    }
+  };
+
+  const handleDetectOllama = async () => {
+    setCheckingOllama(true);
+    setOllamaCheckResult(null);
+    try {
+      const result = await detectLocalOllama();
+      setOllamaCheckResult({ reachable: result.reachable, message: result.message });
+    } finally {
+      setCheckingOllama(false);
+    }
+  };
 
   const toggleTeamspaceOptOut = (teamspaceId: string, optedOut: boolean) => {
     setOptedOutTeamspaceIds((prev) => {
@@ -207,6 +338,7 @@ export function SearchRagAdminPanel({
   };
 
   const handleSaveConfig = async () => {
+    if (isReadOnlyLocalMode) return;
     setErrorMessage(null);
     setStatusMessage(null);
 
@@ -255,7 +387,7 @@ export function SearchRagAdminPanel({
         admin_consent_acknowledged: adminConsentAcknowledged,
         allowed_domains: allowedDomains,
         disable_external_embeddings: disableExternalEmbeddings,
-        opted_out_teamspace_ids: optedOutTeamspaceIds.filter((id) => isUuidV7(id)),
+        opted_out_teamspace_ids: optedOutTeamspaceIds,
       },
       ...(clearEmbeddingApiKey
         ? { embedding_api_key: null }
@@ -275,7 +407,7 @@ export function SearchRagAdminPanel({
     };
 
     if (!isRemoteWorkspace) {
-      const nextLocal: RagProviderConfig = {
+      const updatedLocal: RagProviderConfig = {
         ...config,
         enabled,
         vector_store_kind: vectorStoreKind,
@@ -293,26 +425,26 @@ export function SearchRagAdminPanel({
           admin_consent_acknowledged: adminConsentAcknowledged,
           allowed_domains: allowedDomains,
           disable_external_embeddings: disableExternalEmbeddings,
-          opted_out_teamspace_ids: [...optedOutTeamspaceIds],
+          opted_out_teamspace_ids: optedOutTeamspaceIds,
         },
         updated_at: new Date().toISOString(),
       };
-      hydrateFromConfig(nextLocal);
-      setStatusMessage('Saved Search & RAG infrastructure settings locally.');
+      hydrateFromConfig(updatedLocal);
+      setStatusMessage(`Settings saved (${embeddingMode}).`);
       return;
     }
 
     setSaving(true);
     try {
-      const updated = await updateRagProviderConfig(workspaceId, payload, actorId);
-      hydrateFromConfig(updated);
+      const saved = await updateRagProviderConfig(workspaceId, payload, actorId);
+      hydrateFromConfig(saved);
       setStatusMessage(
-        updated.enabled
-          ? `Saved: ${updated.embedding_mode} embeddings active (${updated.vector_store_kind}).`
-          : 'Saved: Embeddings disabled (lexical search only, 0 outbound calls).',
+        saved.enabled
+          ? `Saved (${saved.embedding_mode}${saved.embedding_model ? ` · ${saved.embedding_model}` : ''}).`
+          : 'Saved. Meaning-based search is off; fast keyword & MCP retrieval stays active.',
       );
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to save Search & RAG settings');
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to save indexing settings');
     } finally {
       setSaving(false);
     }
@@ -321,293 +453,548 @@ export function SearchRagAdminPanel({
   const handleStartBackfill = async () => {
     setErrorMessage(null);
     setBackfillFeedback(null);
-    const parsedRpm = Math.max(1, Math.min(10_000, Math.trunc(Number(rateLimitRpm) || 60)));
+    const rpm = Math.max(1, Math.min(10000, Math.trunc(Number(rateLimitRpm) || 60)));
 
     if (!isRemoteWorkspace) {
-      const nowIso = new Date().toISOString();
-      const localJob: RagBackfillJob = {
-        id: `local-backfill-${Date.now()}`,
-        workspace_id: workspaceId,
-        status: 'paused',
-        trigger: backfillTrigger,
-        embedding_model: config.embedding_model,
-        embedding_dimensions: config.embedding_dimensions,
-        rate_limit_rpm: parsedRpm,
-        cursor_state: { last_page_id: null, last_updated_at: null, batch_number: 0 },
-        telemetry: {
-          pages_total: 0,
-          pages_processed: 0,
-          pages_skipped_egress_opt_out: 0,
-          chunks_created: 0,
-          chunks_reused_unchanged: 0,
-          chunks_deleted: 0,
-          chunks_embedded: 0,
-          tokens_embedded: 0,
-          estimated_cost_usd: 0,
-        },
-        error_message: null,
-        created_by: actorId ?? null,
-        started_at: nowIso,
-        paused_at: nowIso,
-        completed_at: null,
-        created_at: nowIso,
-        updated_at: nowIso,
-      };
-      setJobs((prev) => [localJob, ...prev]);
-      setBackfillFeedback('Started local preview backfill job.');
+      setBackfillFeedback('Connect a Yesson server to run workspace indexing jobs.');
       return;
     }
 
     setStartingBackfill(true);
     try {
-      const created = await startRagBackfill(
+      const job = await startRagBackfill(
         workspaceId,
         {
           trigger: backfillTrigger,
-          rate_limit_rpm: parsedRpm,
+          rate_limit_rpm: rpm,
           force_reembed: forceReembed,
         },
         actorId,
       );
-      setJobs((prev) => [created, ...prev.filter((j) => j.id !== created.id)]);
-      setBackfillFeedback(`Backfill job queued (${created.telemetry.pages_total} pages).`);
+      setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)]);
+      setBackfillFeedback(`Backfill job queued (${job.status}) at ${job.rate_limit_rpm} req/min.`);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to start backfill job');
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to start indexing job');
     } finally {
       setStartingBackfill(false);
     }
   };
 
   const handleControlJob = async (jobId: string, action: 'pause' | 'resume' | 'cancel') => {
-    setErrorMessage(null);
-    setBackfillFeedback(null);
-
-    if (!isRemoteWorkspace) {
-      setJobs((prev) =>
-        prev.map((j) =>
-          j.id === jobId
-            ? {
-                ...j,
-                status:
-                  action === 'pause' ? 'paused' : action === 'resume' ? 'running' : 'cancelled',
-              }
-            : j,
-        ),
-      );
-      return;
-    }
-
+    if (!isRemoteWorkspace) return;
     setControllingJobId(jobId);
+    setErrorMessage(null);
     try {
       const updated = await controlRagBackfill(workspaceId, jobId, action, actorId);
       setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
-      setBackfillFeedback(`Backfill job ${action}d.`);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : `Failed to ${action} backfill job`);
+      setErrorMessage(err instanceof Error ? err.message : `Failed to ${action} indexing job`);
     } finally {
       setControllingJobId(null);
     }
   };
 
+  const savedStatusLabel = config.enabled
+    ? config.embedding_mode === 'local_openai_compatible'
+      ? 'Enabled · Local'
+      : 'Enabled · Cloud'
+    : 'Disabled · 0 outbound calls';
+
+  const simpleSourceTab = embeddingMode === 'byo_external' ? 'cloud' : 'ollama';
+  const activeCloudPresetInfo = RAG_CLOUD_PRESETS[cloudPreset];
+  const simpleConsentChecked = allowExternalEgress && adminConsentAcknowledged;
+
   return (
-    <div data-testid="search-rag-admin-panel" className="space-y-4 text-xs">
-      {/* Header & R1 Infrastructure Scope Banner */}
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 font-semibold text-sm">
-            <Database size={15} />
-            <span>Search &amp; RAG Infrastructure</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              data-testid="rag-status-badge"
-              className="rounded-full border px-2 py-0.5 text-[11px] font-medium"
-              style={{
-                borderColor: 'var(--yesson-border)',
-                backgroundColor: 'var(--yesson-bg-subtle)',
-              }}
-            >
-              {config.enabled ? `Active · ${config.embedding_mode}` : 'Disabled · 0 outbound calls'}
-            </span>
-            <span
-              data-testid="rag-pgvector-badge"
-              className="rounded-full border px-2 py-0.5 text-[11px] font-medium"
-              style={{
-                borderColor: 'var(--yesson-border)',
-                backgroundColor: 'var(--yesson-bg-subtle)',
-              }}
-            >
-              {config.pgvector_available
-                ? 'pgvector: Available'
-                : 'pgvector: Lexical fallback ready'}
-            </span>
-          </div>
-        </div>
-        <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-          Configure opt-in, ACL-enforced retrieval indexing and embeddings for external MCP and REST
-          clients. Embeddings are off by default so lexical search runs with zero outbound network
-          calls.
-        </p>
-      </div>
-
-      {loading && (
-        <div className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-          Loading Search &amp; RAG configuration…
-        </div>
-      )}
-
-      {/* 1. Embedding Provider */}
+    <div data-testid="search-rag-admin-panel" className="space-y-5 text-xs">
+      {/* 1. Built-in AI Search & Retrieval (MCP) Status Header */}
       <div
-        className="rounded-lg border p-3.5 space-y-3"
+        data-testid="rag-mcp-ready-card"
+        className="rounded-lg border p-3.5 space-y-2"
         style={{
           borderColor: 'var(--yesson-border)',
           backgroundColor: 'var(--yesson-bg-subtle)',
         }}
       >
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <div className="font-medium text-[12.5px]">Enable semantic embeddings &amp; RRF</div>
-            <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Fuse PostgreSQL lexical search with ACL-scoped vector similarity via Reciprocal Rank
-              Fusion.
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck size={15} style={{ color: 'var(--yesson-status-ok-fg)' }} />
+            <span className="text-[13px] font-semibold">AI Search &amp; Retrieval (MCP)</span>
+            <Badge variant="ok" dot data-testid="rag-mcp-ready-badge">
+              Ready
+            </Badge>
+            <HelpTip
+              title="What connected AI tools get automatically"
+              content="Whenever you connect Claude, ChatGPT, Cursor, or another MCP client in Settings → Connections, Yesson handles retrieval automatically — no endpoint URL or model setup required."
+              items={[
+                'Fast keyword & heading search across large workspaces',
+                'Compact page outlines & exact block citations (forced-truth provenance)',
+                'Link-graph navigation across backlinks and database relations',
+                'Strict workspace & page permission enforcement on every result',
+              ]}
+              ariaLabel="About automatic AI search and retrieval"
+            />
           </div>
-          <Switch
-            data-testid="rag-enabled-toggle"
-            checked={enabled}
-            ariaLabel="Enable semantic embeddings and hybrid retrieval"
-            onCheckedChange={(checked) => {
-              setEnabled(checked);
-              if (checked && embeddingMode === 'disabled') {
-                setEmbeddingMode('local_openai_compatible');
-              }
-              if (!checked) {
-                setEmbeddingMode('disabled');
-              }
-            }}
-          />
+
+          <div className="flex items-center gap-1.5">
+            <Badge variant={config.enabled ? 'ok' : 'neutral'} dot data-testid="rag-status-badge">
+              {savedStatusLabel}
+            </Badge>
+            {isDirty && !isReadOnlyLocalMode && (
+              <Badge variant="warn" data-testid="rag-unsaved-badge">
+                Unsaved changes
+              </Badge>
+            )}
+          </div>
         </div>
 
-        <div className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--yesson-border)' }}>
-          <label htmlFor="rag-embedding-mode" className="block text-[11.5px] font-medium">
-            Embedding Provider
-          </label>
-          <Select
-            id="rag-embedding-mode"
-            data-testid="rag-embedding-mode-select"
-            value={embeddingMode}
-            onValueChange={(val) => {
-              const nextMode = val as RagEmbeddingProviderMode;
-              setEmbeddingMode(nextMode);
-              if (nextMode === 'disabled') {
-                setEnabled(false);
-              } else if (!enabled) {
-                setEnabled(true);
-              }
-            }}
-            options={[
-              { value: 'disabled', label: 'Disabled (Lexical search only — 0 outbound calls)' },
-              {
-                value: 'local_openai_compatible',
-                label: 'Local / Self-Hosted OpenAI-Compatible (Ollama, llama.cpp, TEI, vLLM)',
-              },
-              {
-                value: 'byo_external',
-                label: 'Allowlisted BYO External API (OpenAI, Voyage, Cohere, Azure)',
-              },
-            ]}
+        <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
+          Connected AI assistants automatically get fast keyword search, page outlines, exact block
+          citations, and workspace permission enforcement — zero setup required.
+        </p>
+      </div>
+
+      {/* Local-Only Mode Notice */}
+      {isReadOnlyLocalMode && (
+        <Callout
+          variant="info"
+          title="Connect a server for meaning-based indexing"
+          data-testid="rag-local-only-notice"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              In Local-only mode, quick search runs directly on this device with zero network calls.
+              Server-side indexing and optional meaning-based search become available once connected
+              to a Yesson server.
+            </span>
+            {onConnectServer && (
+              <Button size="sm" variant="secondary" onClick={onConnectServer}>
+                Connect server…
+              </Button>
+            )}
+          </div>
+        </Callout>
+      )}
+
+      {loading && (
+        <div
+          className="flex items-center gap-2 text-xs"
+          style={{ color: 'var(--yesson-text-muted)' }}
+        >
+          <RefreshCw size={13} className="animate-spin" />
+          <span>Loading search &amp; indexing settings…</span>
+        </div>
+      )}
+
+      {errorMessage && (
+        <Callout variant="critical" data-testid="rag-config-error">
+          {errorMessage}
+        </Callout>
+      )}
+
+      {statusMessage && (
+        <Callout
+          variant="info"
+          icon={<Check size={14} style={{ color: 'var(--yesson-status-ok-fg)' }} />}
+          data-testid="rag-config-status"
+        >
+          {statusMessage}
+        </Callout>
+      )}
+
+      {/* 2. Calm Simple Default Layer: Optional Meaning-Based Search */}
+      {!isReadOnlyLocalMode && (
+        <SettingSection
+          title={
+            <span className="inline-flex items-center gap-1.5">
+              <span>Meaning-based search (optional)</span>
+              <HelpTip
+                content="Finds related notes by concept even when you don't type the exact words. Off by default with zero external network calls."
+                ariaLabel="About meaning-based search"
+              />
+            </span>
+          }
+          description="Match notes by concept as well as exact keywords. Completely optional."
+        >
+          <SettingRow
+            title="Enable meaning-based search"
+            description={
+              enabled
+                ? 'Choose where text is indexed: privately on this computer or with a cloud provider.'
+                : 'Off by default. Fast keyword search and MCP retrieval remain active.'
+            }
+            control={
+              <Switch
+                data-testid="rag-enabled-switch"
+                checked={enabled}
+                onCheckedChange={handleToggleMeaningSearch}
+                ariaLabel="Enable meaning-based search"
+              />
+            }
           />
 
-          {embeddingMode !== 'disabled' && (
-            <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="rag-embedding-base-url"
-                  className="mb-1 block text-[11px] font-medium"
+          {enabled && (
+            <div className="py-3 space-y-3.5" data-testid="rag-simple-presets">
+              <div className="space-y-1.5">
+                <div className="text-[12px] font-medium">Where should indexing run?</div>
+                <Tabs
+                  variant="segmented"
+                  ariaLabel="Meaning-based search engine"
+                  value={simpleSourceTab}
+                  onValueChange={(val) => {
+                    if (val === 'ollama') {
+                      applyOllamaPreset();
+                    } else {
+                      applyCloudPreset(cloudPreset);
+                    }
+                  }}
+                  options={[
+                    {
+                      value: 'ollama',
+                      label: 'On this computer (Ollama)',
+                      icon: <Laptop size={12.5} />,
+                      'data-testid': 'rag-preset-ollama',
+                    },
+                    {
+                      value: 'cloud',
+                      label: 'Cloud provider',
+                      icon: <Cloud size={12.5} />,
+                      'data-testid': 'rag-preset-cloud',
+                    },
+                  ]}
+                />
+              </div>
+
+              {simpleSourceTab === 'ollama' ? (
+                <div
+                  className="rounded-lg border p-3 space-y-2.5"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg-subtle)',
+                  }}
                 >
-                  Endpoint Base URL
-                </label>
-                <input
-                  id="rag-embedding-base-url"
-                  data-testid="rag-embedding-base-url"
-                  type="url"
-                  value={embeddingBaseUrl}
-                  onChange={(e) => setEmbeddingBaseUrl(e.target.value)}
-                  placeholder={
-                    embeddingMode === 'local_openai_compatible'
-                      ? 'http://127.0.0.1:11434/v1'
-                      : 'https://api.openai.com/v1'
-                  }
-                  className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="rag-embedding-model" className="mb-1 block text-[11px] font-medium">
-                  Model Name
-                </label>
-                <input
-                  id="rag-embedding-model"
-                  data-testid="rag-embedding-model"
-                  type="text"
-                  value={embeddingModel}
-                  onChange={(e) => setEmbeddingModel(e.target.value)}
-                  placeholder={
-                    embeddingMode === 'local_openai_compatible'
-                      ? 'nomic-embed-text'
-                      : 'text-embedding-3-small'
-                  }
-                  className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="rag-embedding-dimensions"
-                  className="mb-1 block text-[11px] font-medium"
-                >
-                  Vector Dimensions
-                </label>
-                <input
-                  id="rag-embedding-dimensions"
-                  data-testid="rag-embedding-dimensions"
-                  type="number"
-                  min={1}
-                  max={8192}
-                  value={embeddingDimensions}
-                  onChange={(e) => setEmbeddingDimensions(e.target.value)}
-                  className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                  style={{ borderColor: 'var(--yesson-border)' }}
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <label htmlFor="rag-embedding-api-key" className="text-[11px] font-medium">
-                    API Key (encrypted at rest via AES-256-GCM keyring)
-                  </label>
-                  {config.embedding_has_api_key && !clearEmbeddingApiKey && (
-                    <div className="flex items-center gap-2 text-[11px]">
-                      <span style={{ color: 'var(--yesson-text-muted)' }}>
-                        Saved: {config.embedding_api_key_prefix ?? '••••'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setClearEmbeddingApiKey(true)}
-                        className="underline cursor-pointer"
-                      >
-                        Clear key
-                      </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="text-[12px] font-medium">
+                        Private local indexing via Ollama
+                      </div>
+                      <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                        Your notes never leave your computer. Uses{' '}
+                        <span className="font-mono">{embeddingModel || 'nomic-embed-text'}</span>{' '}
+                        automatically.
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      data-testid="rag-detect-ollama-btn"
+                      disabled={checkingOllama}
+                      onClick={() => void handleDetectOllama()}
+                    >
+                      <RefreshCw size={12} className={checkingOllama ? 'animate-spin' : ''} />
+                      {checkingOllama ? 'Checking…' : 'Detect local Ollama'}
+                    </Button>
+                  </div>
+                  {ollamaCheckResult && (
+                    <div
+                      data-testid="rag-ollama-detect-result"
+                      className="text-[11px] font-medium"
+                      style={{
+                        color: ollamaCheckResult.reachable
+                          ? 'var(--yesson-status-ok-fg)'
+                          : 'var(--yesson-status-warn-fg)',
+                      }}
+                    >
+                      {ollamaCheckResult.message}
                     </div>
                   )}
                 </div>
-                <input
-                  id="rag-embedding-api-key"
-                  data-testid="rag-embedding-api-key"
+              ) : (
+                <div
+                  className="rounded-lg border p-3 space-y-3"
+                  style={{
+                    borderColor: 'var(--yesson-border)',
+                    backgroundColor: 'var(--yesson-bg-subtle)',
+                  }}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium">Provider</label>
+                      <Select
+                        data-testid="rag-cloud-provider-select"
+                        ariaLabel="Cloud indexing provider"
+                        size="md"
+                        fullWidth
+                        value={cloudPreset}
+                        onValueChange={(val) => applyCloudPreset(val as RagCloudPresetId)}
+                        options={[
+                          {
+                            value: 'openai',
+                            label: 'OpenAI',
+                            description: 'text-embedding-3-small (1536 dims)',
+                          },
+                          {
+                            value: 'voyage',
+                            label: 'Voyage AI',
+                            description: 'voyage-3-lite (1024 dims)',
+                          },
+                          {
+                            value: 'cohere',
+                            label: 'Cohere',
+                            description: 'embed-english-v3.0 (1024 dims)',
+                          },
+                        ]}
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium">
+                        {activeCloudPresetInfo.label} API key
+                        {config.embedding_has_api_key && (
+                          <span
+                            className="ml-1.5 font-normal"
+                            style={{ color: 'var(--yesson-status-ok-fg)' }}
+                          >
+                            (Saved)
+                          </span>
+                        )}
+                      </label>
+                      <Input
+                        type="password"
+                        inputSize="md"
+                        data-testid="rag-simple-api-key"
+                        value={embeddingApiKeyDraft}
+                        onChange={(e) => {
+                          setEmbeddingApiKeyDraft(e.target.value);
+                          setClearEmbeddingApiKey(false);
+                        }}
+                        placeholder={
+                          config.embedding_has_api_key
+                            ? 'Leave blank to keep saved key'
+                            : 'Paste your API key'
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium">
+                        Allow sending workspace text to {activeCloudPresetInfo.label}
+                      </div>
+                      <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                        Required before your server sends note snippets to{' '}
+                        <span className="font-mono">{activeCloudPresetInfo.allowedDomain}</span>.
+                        Encrypted at rest on your server.
+                      </div>
+                    </div>
+                    <Switch
+                      data-testid="rag-simple-consent-switch"
+                      checked={simpleConsentChecked}
+                      onCheckedChange={(checked) => {
+                        setAllowExternalEgress(checked);
+                        setAdminConsentAcknowledged(checked);
+                        if (checked) setDisableExternalEmbeddings(false);
+                      }}
+                      ariaLabel={`Allow sending text to ${activeCloudPresetInfo.label}`}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </SettingSection>
+      )}
+
+      {/* 3. Teamspace Privacy Opt-Out */}
+      {!isReadOnlyLocalMode && teamspaces.length > 0 && (
+        <SettingSection
+          title="Exclude private teamspaces"
+          description="Keep sensitive teamspaces out of meaning-based indexing. Keyword search still respects permissions."
+        >
+          {teamspaces.map((ts) => {
+            const optedOut = optedOutTeamspaceIds.includes(ts.id);
+            return (
+              <SettingRow
+                key={ts.id}
+                title={
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{ts.icon || '📁'}</span>
+                    <span>{ts.name}</span>
+                  </span>
+                }
+                description={optedOut ? 'Excluded from meaning-based indexing' : 'Included'}
+                control={
+                  <Switch
+                    data-testid={`rag-teamspace-optout-${ts.id}`}
+                    checked={optedOut}
+                    onCheckedChange={(checked) => toggleTeamspaceOptOut(ts.id, checked)}
+                    ariaLabel={`Exclude ${ts.name} from meaning-based indexing`}
+                  />
+                }
+              />
+            );
+          })}
+        </SettingSection>
+      )}
+
+      {/* Immediately Visible Save / Discard Bar (eliminates saved-vs-draft contradiction) */}
+      {!isReadOnlyLocalMode && (
+        <div
+          data-testid="rag-save-bar"
+          className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
+          style={{ borderColor: 'var(--yesson-border-subtle, var(--yesson-border))' }}
+        >
+          <span className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
+            {isDirty
+              ? 'You have unsaved changes. Save to apply.'
+              : 'All search & indexing settings are saved.'}
+          </span>
+          <div className="flex items-center gap-2">
+            {isDirty && (
+              <Button
+                size="md"
+                variant="secondary"
+                data-testid="rag-discard-config-btn"
+                disabled={saving}
+                onClick={() => {
+                  hydrateFromConfig(config);
+                  setErrorMessage(null);
+                  setStatusMessage(null);
+                }}
+              >
+                Discard
+              </Button>
+            )}
+            <Button
+              size="md"
+              variant="primary"
+              data-testid="rag-save-config-btn"
+              disabled={saving}
+              onClick={() => void handleSaveConfig()}
+            >
+              <Check size={13} />
+              {saving ? 'Saving…' : 'Save settings'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Power-User Collapsible Advanced Indexing & Vector Settings */}
+      {!isReadOnlyLocalMode && (
+        <AdvancedDisclosure
+          label="Advanced indexing & vector settings"
+          description="Custom endpoint URL, dimensions, reranker, Qdrant & backfill"
+          data-testid="rag-advanced-settings"
+        >
+          {/* Custom Embedding Endpoint & Dimensions */}
+          <div
+            className="rounded-lg border p-3.5 space-y-3"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <div className="flex items-center gap-1.5 font-semibold text-[12px]">
+              <span>Custom embedding endpoint</span>
+              <HelpTip
+                content="Connect any OpenAI-compatible /v1/embeddings endpoint (Ollama, LM Studio, TEI, vLLM, OpenAI, Voyage, or Cohere)."
+                ariaLabel="About custom embedding endpoints"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium">Provider mode</label>
+                <Select
+                  data-testid="rag-embedding-mode-select"
+                  ariaLabel="Embedding provider mode"
+                  size="md"
+                  fullWidth
+                  value={embeddingMode}
+                  onValueChange={(nextMode) => {
+                    const typed = nextMode as RagEmbeddingProviderMode;
+                    setEmbeddingMode(typed);
+                    if (typed === 'disabled') {
+                      setEnabled(false);
+                    } else {
+                      setEnabled(true);
+                      if (typed === 'local_openai_compatible' && !embeddingBaseUrl) {
+                        setEmbeddingBaseUrl(RAG_LOCAL_OLLAMA_PRESET.baseUrl);
+                        setEmbeddingModel(RAG_LOCAL_OLLAMA_PRESET.model);
+                        setEmbeddingDimensions(String(RAG_LOCAL_OLLAMA_PRESET.dimensions));
+                      } else if (typed === 'byo_external' && !embeddingBaseUrl) {
+                        const preset = RAG_CLOUD_PRESETS.openai;
+                        setEmbeddingBaseUrl(preset.baseUrl);
+                        setEmbeddingModel(preset.model);
+                        setEmbeddingDimensions(String(preset.dimensions));
+                      }
+                    }
+                  }}
+                  options={[
+                    { value: 'disabled', label: 'Disabled (keyword search only)' },
+                    {
+                      value: 'local_openai_compatible',
+                      label: 'Local / Self-Hosted (Ollama / LM Studio / TEI)',
+                    },
+                    {
+                      value: 'byo_external',
+                      label: 'BYO External Cloud (OpenAI / Voyage / Cohere)',
+                    },
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium">Vector dimensions</label>
+                <Input
+                  type="number"
+                  inputSize="md"
+                  data-testid="rag-embedding-dimensions"
+                  min={1}
+                  max={8192}
+                  disabled={embeddingMode === 'disabled'}
+                  value={embeddingDimensions}
+                  onChange={(e) => setEmbeddingDimensions(e.target.value)}
+                  placeholder="768 or 1536"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium">Endpoint base URL</label>
+                <Input
+                  type="url"
+                  inputSize="md"
+                  data-testid="rag-embedding-base-url"
+                  disabled={embeddingMode === 'disabled'}
+                  value={embeddingBaseUrl}
+                  onChange={(e) => setEmbeddingBaseUrl(e.target.value)}
+                  placeholder={
+                    embeddingMode === 'byo_external'
+                      ? 'https://api.openai.com/v1'
+                      : 'http://127.0.0.1:11434/v1'
+                  }
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium">Model name</label>
+                <Input
+                  type="text"
+                  inputSize="md"
+                  data-testid="rag-embedding-model"
+                  disabled={embeddingMode === 'disabled'}
+                  value={embeddingModel}
+                  onChange={(e) => setEmbeddingModel(e.target.value)}
+                  placeholder={
+                    embeddingMode === 'byo_external' ? 'text-embedding-3-small' : 'nomic-embed-text'
+                  }
+                />
+              </div>
+            </div>
+
+            {embeddingMode !== 'disabled' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
                   type="password"
-                  autoComplete="new-password"
+                  inputSize="md"
+                  data-testid="rag-embedding-api-key"
                   value={embeddingApiKeyDraft}
                   onChange={(e) => {
                     setEmbeddingApiKeyDraft(e.target.value);
@@ -615,619 +1002,466 @@ export function SearchRagAdminPanel({
                   }}
                   placeholder={
                     config.embedding_has_api_key
-                      ? 'Leave blank to keep saved key'
-                      : 'Optional for local servers; required for BYO external APIs'
+                      ? `Stored key (${config.embedding_api_key_prefix ?? '••••'}) — enter new key to replace`
+                      : 'Optional API key (stored encrypted on server)'
                   }
-                  className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                  style={{ borderColor: 'var(--yesson-border)' }}
+                  className="flex-1 min-w-[220px]"
+                />
+                {config.embedding_has_api_key && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setClearEmbeddingApiKey((prev) => !prev);
+                      setEmbeddingApiKeyDraft('');
+                    }}
+                  >
+                    {clearEmbeddingApiKey ? 'Keep stored key' : 'Clear key'}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Optional Reranker */}
+          <div
+            className="rounded-lg border p-3.5 space-y-3"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <div className="flex items-center gap-1.5 font-semibold text-[12px]">
+              <span>Result reranker (optional)</span>
+              <HelpTip
+                content="Re-scores top candidate chunks with a cross-encoder model for higher relevance on large workspaces."
+                ariaLabel="About result reranking"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium">Reranker mode</label>
+                <Select
+                  data-testid="rag-rerank-mode-select"
+                  ariaLabel="Reranker mode"
+                  size="md"
+                  fullWidth
+                  value={rerankMode}
+                  onValueChange={(v) => setRerankMode(v as RagRerankProviderMode)}
+                  options={[
+                    { value: 'disabled', label: 'Disabled (hybrid ranking only)' },
+                    { value: 'local_openai_compatible', label: 'Local / Self-Hosted Reranker' },
+                    { value: 'byo_external', label: 'BYO External Reranker (Cohere / Jina)' },
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium">Reranker model</label>
+                <Input
+                  type="text"
+                  inputSize="md"
+                  data-testid="rag-rerank-model"
+                  disabled={rerankMode === 'disabled'}
+                  value={rerankModel}
+                  onChange={(e) => setRerankModel(e.target.value)}
+                  placeholder="bge-reranker-v2-m3"
+                />
+              </div>
+
+              {rerankMode !== 'disabled' && (
+                <>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium">Reranker endpoint URL</label>
+                    <Input
+                      type="url"
+                      inputSize="md"
+                      data-testid="rag-rerank-base-url"
+                      value={rerankBaseUrl}
+                      onChange={(e) => setRerankBaseUrl(e.target.value)}
+                      placeholder="http://127.0.0.1:8081/v1"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium">Reranker API key</label>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="password"
+                        inputSize="md"
+                        data-testid="rag-rerank-api-key"
+                        value={rerankApiKeyDraft}
+                        onChange={(e) => {
+                          setRerankApiKeyDraft(e.target.value);
+                          setClearRerankApiKey(false);
+                        }}
+                        placeholder={
+                          config.rerank_has_api_key ? 'Leave blank to keep saved key' : 'Optional'
+                        }
+                      />
+                      {config.rerank_has_api_key && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setClearRerankApiKey((prev) => !prev);
+                            setRerankApiKeyDraft('');
+                          }}
+                        >
+                          {clearRerankApiKey ? 'Keep' : 'Clear'}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Vector Store Backend */}
+          <div
+            className="rounded-lg border p-3.5 space-y-3"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[12px]">Vector store backend</span>
+              <Badge variant={config.pgvector_available ? 'ok' : 'neutral'}>
+                {config.pgvector_available ? 'pgvector active' : 'PostgreSQL fallback'}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium">Vector store</label>
+                <Select
+                  data-testid="rag-vector-store-kind-select"
+                  ariaLabel="Vector store backend"
+                  size="md"
+                  fullWidth
+                  value={vectorStoreKind}
+                  onValueChange={(v) => setVectorStoreKind(v as RagVectorStoreKind)}
+                  options={[
+                    { value: 'pgvector', label: 'Built-in PostgreSQL pgvector (default)' },
+                    { value: 'qdrant', label: 'External Qdrant (optional sidecar)' },
+                  ]}
+                />
+              </div>
+
+              {vectorStoreKind === 'qdrant' && (
+                <>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium">Qdrant URL</label>
+                    <Input
+                      type="url"
+                      inputSize="md"
+                      data-testid="rag-vector-store-url"
+                      value={vectorStoreUrl}
+                      onChange={(e) => setVectorStoreUrl(e.target.value)}
+                      placeholder="http://127.0.0.1:6333"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium">Collection name</label>
+                    <Input
+                      type="text"
+                      inputSize="md"
+                      data-testid="rag-vector-store-collection"
+                      value={vectorStoreCollection}
+                      onChange={(e) => setVectorStoreCollection(e.target.value)}
+                      placeholder="yesson_rag_chunks"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium">Qdrant API key</label>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="password"
+                        inputSize="md"
+                        data-testid="rag-vector-store-api-key"
+                        value={vectorStoreApiKeyDraft}
+                        onChange={(e) => {
+                          setVectorStoreApiKeyDraft(e.target.value);
+                          setClearVectorStoreApiKey(false);
+                        }}
+                        placeholder={
+                          config.vector_store_has_api_key
+                            ? 'Leave blank to keep saved key'
+                            : 'Optional'
+                        }
+                      />
+                      {config.vector_store_has_api_key && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setClearVectorStoreApiKey((prev) => !prev);
+                            setVectorStoreApiKeyDraft('');
+                          }}
+                        >
+                          {clearVectorStoreApiKey ? 'Keep' : 'Clear'}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Outbound Domain Allowlist & Egress Guardrails */}
+          <div
+            className="rounded-lg border p-3.5 space-y-3"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <div className="font-semibold text-[12px]">Outbound domain allowlist &amp; safety</div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11.5px]">Allow outbound requests to approved domains</span>
+                <Switch
+                  data-testid="rag-allow-external-egress"
+                  checked={allowExternalEgress}
+                  onCheckedChange={setAllowExternalEgress}
+                  ariaLabel="Allow external egress"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11.5px]">Admin consent for external provider egress</span>
+                <Switch
+                  data-testid="rag-admin-consent"
+                  checked={adminConsentAcknowledged}
+                  onCheckedChange={setAdminConsentAcknowledged}
+                  ariaLabel="Confirm admin consent"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11.5px]">
+                  Block external cloud embeddings workspace-wide
+                </span>
+                <Switch
+                  data-testid="rag-disable-external-embeddings"
+                  checked={disableExternalEmbeddings}
+                  onCheckedChange={setDisableExternalEmbeddings}
+                  ariaLabel="Block external embeddings"
+                />
+              </div>
+
+              {(usesByoExternal || allowedDomainsText.length > 0) && (
+                <div className="space-y-1 pt-1">
+                  <label className="text-[11px] font-medium">
+                    Approved domains (comma-separated)
+                  </label>
+                  <Input
+                    type="text"
+                    inputSize="md"
+                    data-testid="rag-allowed-domains-input"
+                    value={allowedDomainsText}
+                    onChange={(e) => setAllowedDomainsText(e.target.value)}
+                    placeholder="api.openai.com, api.voyageai.com"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Indexing Backfill & Job Telemetry */}
+          <div
+            className="rounded-lg border p-3.5 space-y-3"
+            style={{ borderColor: 'var(--yesson-border)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-semibold text-[12px]">Index backfill &amp; jobs</div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void refreshJobs()}
+                disabled={!isRemoteWorkspace}
+              >
+                <RefreshCw size={12} />
+                Refresh jobs
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium">Trigger</label>
+                <Select
+                  data-testid="rag-backfill-trigger-select"
+                  ariaLabel="Backfill trigger"
+                  size="md"
+                  fullWidth
+                  value={backfillTrigger}
+                  onValueChange={(v) => setBackfillTrigger(v as RagBackfillTrigger)}
+                  options={[
+                    { value: 'manual', label: 'Manual backfill' },
+                    { value: 'model_migration', label: 'Model change re-index' },
+                    { value: 'initial_enable', label: 'Initial setup' },
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium">Rate limit (req/min)</label>
+                <Input
+                  type="number"
+                  inputSize="md"
+                  data-testid="rag-backfill-rpm-input"
+                  min={1}
+                  max={10000}
+                  value={rateLimitRpm}
+                  onChange={(e) => setRateLimitRpm(e.target.value)}
+                />
+              </div>
+
+              <div className="flex items-end justify-between gap-2 pb-1">
+                <span className="text-[11.5px]">Force re-index unchanged</span>
+                <Switch
+                  data-testid="rag-force-reembed-switch"
+                  checked={forceReembed}
+                  onCheckedChange={setForceReembed}
+                  ariaLabel="Force re-index unchanged pages"
                 />
               </div>
             </div>
-          )}
-        </div>
-      </div>
 
-      {/* 2. Optional Rerank Provider */}
-      <div
-        className="rounded-lg border p-3.5 space-y-2.5"
-        style={{
-          borderColor: 'var(--yesson-border)',
-          backgroundColor: 'var(--yesson-bg-subtle)',
-        }}
-      >
-        <div className="font-medium text-[12.5px]">Optional Rerank Provider</div>
-        <label htmlFor="rag-rerank-mode" className="block text-[11px] font-medium">
-          Post-RRF Reranker
-        </label>
-        <Select
-          id="rag-rerank-mode"
-          data-testid="rag-rerank-mode-select"
-          value={rerankMode}
-          onValueChange={(val) => setRerankMode(val as RagRerankProviderMode)}
-          options={[
-            { value: 'disabled', label: 'Disabled (RRF fusion order only)' },
-            {
-              value: 'local_openai_compatible',
-              label: 'Local / Self-Hosted Reranker (TEI, vLLM, Infinity)',
-            },
-            { value: 'byo_external', label: 'Allowlisted BYO External Rerank API' },
-          ]}
-        />
-
-        {rerankMode !== 'disabled' && (
-          <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
-            <div>
-              <label htmlFor="rag-rerank-base-url" className="mb-1 block text-[11px] font-medium">
-                Rerank Endpoint URL
-              </label>
-              <input
-                id="rag-rerank-base-url"
-                data-testid="rag-rerank-base-url"
-                type="url"
-                value={rerankBaseUrl}
-                onChange={(e) => setRerankBaseUrl(e.target.value)}
-                placeholder={
-                  rerankMode === 'local_openai_compatible'
-                    ? 'http://127.0.0.1:8080/rerank'
-                    : 'https://api.cohere.com/v1/rerank'
-                }
-                className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              />
-            </div>
-            <div>
-              <label htmlFor="rag-rerank-model" className="mb-1 block text-[11px] font-medium">
-                Rerank Model
-              </label>
-              <input
-                id="rag-rerank-model"
-                data-testid="rag-rerank-model"
-                type="text"
-                value={rerankModel}
-                onChange={(e) => setRerankModel(e.target.value)}
-                placeholder="bge-reranker-v2-m3"
-                className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <label htmlFor="rag-rerank-api-key" className="text-[11px] font-medium">
-                  Rerank API Key
-                </label>
-                {config.rerank_has_api_key && !clearRerankApiKey && (
-                  <div className="flex items-center gap-2 text-[11px]">
-                    <span style={{ color: 'var(--yesson-text-muted)' }}>
-                      Saved: {config.rerank_api_key_prefix ?? '••••'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setClearRerankApiKey(true)}
-                      className="underline cursor-pointer"
-                    >
-                      Clear key
-                    </button>
-                  </div>
-                )}
-              </div>
-              <input
-                id="rag-rerank-api-key"
-                data-testid="rag-rerank-api-key"
-                type="password"
-                autoComplete="new-password"
-                value={rerankApiKeyDraft}
-                onChange={(e) => {
-                  setRerankApiKeyDraft(e.target.value);
-                  setClearRerankApiKey(false);
-                }}
-                placeholder={
-                  config.rerank_has_api_key ? 'Leave blank to keep saved key' : 'Optional API key'
-                }
-                className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* 3. External Egress Guardrails & Per-Teamspace Opt-Out */}
-      <div
-        className="rounded-lg border p-3.5 space-y-3"
-        style={{
-          borderColor: 'var(--yesson-border)',
-          backgroundColor: 'var(--yesson-bg-subtle)',
-        }}
-      >
-        <div className="flex items-center gap-1.5 font-medium text-[12.5px]">
-          <ShieldCheck size={14} />
-          <span>Data-Egress Guardrails &amp; Teamspace Opt-Out</span>
-        </div>
-
-        {usesByoExternal && (
-          <div
-            className="space-y-2.5 rounded-md border p-2.5"
-            style={{
-              borderColor: 'var(--yesson-border)',
-              backgroundColor: 'var(--yesson-bg)',
-            }}
-          >
-            <div className="flex items-start gap-2 text-[11px]">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-              <span>
-                BYO external APIs transmit chunk text to allowlisted hosts outside your network.
-                Every batch is recorded in the workspace Audit Log.
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                Unchanged pages are skipped automatically unless force re-index is on.
               </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-3">
-              <span>Allow outbound external API egress</span>
-              <Switch
-                data-testid="rag-egress-allow-toggle"
-                checked={allowExternalEgress}
-                ariaLabel="Allow outbound external API egress"
-                onCheckedChange={setAllowExternalEgress}
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-3">
-              <span>Admin consent acknowledged (audit logged)</span>
-              <Switch
-                data-testid="rag-egress-consent-toggle"
-                checked={adminConsentAcknowledged}
-                ariaLabel="Acknowledge external provider admin consent"
-                onCheckedChange={setAdminConsentAcknowledged}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="rag-egress-allowed-domains"
-                className="mb-1 block text-[11px] font-medium"
+              <Button
+                size="sm"
+                variant="secondary"
+                data-testid="rag-start-backfill-btn"
+                disabled={startingBackfill || !config.enabled}
+                onClick={() => void handleStartBackfill()}
               >
-                Allowed External Domains (comma-separated)
-              </label>
-              <input
-                id="rag-egress-allowed-domains"
-                data-testid="rag-egress-allowed-domains"
-                type="text"
-                value={allowedDomainsText}
-                onChange={(e) => setAllowedDomainsText(e.target.value)}
-                placeholder="api.openai.com, api.voyageai.com"
-                className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              />
+                <Play size={12} />
+                {startingBackfill ? 'Starting…' : 'Start backfill'}
+              </Button>
             </div>
-          </div>
-        )}
 
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <div className="font-medium">Disable external embeddings workspace-wide</div>
-            <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Hard-block external embedding egress across all pages (local self-hosted providers
-              remain permitted).
-            </div>
-          </div>
-          <Switch
-            data-testid="rag-disable-external-workspace-toggle"
-            checked={disableExternalEmbeddings}
-            ariaLabel="Disable external embeddings workspace-wide"
-            onCheckedChange={setDisableExternalEmbeddings}
-          />
-        </div>
+            {backfillFeedback && (
+              <Callout variant="info" data-testid="rag-backfill-feedback">
+                {backfillFeedback}
+              </Callout>
+            )}
 
-        <div className="space-y-2 border-t pt-2.5" style={{ borderColor: 'var(--yesson-border)' }}>
-          <div className="font-medium">Per-Teamspace External Embedding Opt-Out</div>
-          {teamspaces.length === 0 ? (
-            <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              No teamspaces configured in this workspace yet.
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              {teamspaces.map((ts) => {
-                const isOptedOut = optedOutTeamspaceIds.includes(ts.id);
-                return (
-                  <div
-                    key={ts.id}
-                    className="flex items-center justify-between gap-3 rounded-md border px-2.5 py-1.5"
-                    style={{
-                      borderColor: 'var(--yesson-border)',
-                      backgroundColor: 'var(--yesson-bg)',
-                    }}
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-medium">{ts.name}</div>
-                      <div className="text-[10.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                        {disableExternalEmbeddings || isOptedOut
-                          ? 'Opted out of external embedding APIs'
-                          : 'Follows workspace embedding policy'}
-                      </div>
-                    </div>
-                    <Switch
-                      data-testid={`rag-teamspace-optout-${ts.id}`}
-                      checked={disableExternalEmbeddings || isOptedOut}
-                      disabled={disableExternalEmbeddings}
-                      ariaLabel={`Opt out teamspace ${ts.name} from external embeddings`}
-                      onCheckedChange={(checked) => toggleTeamspaceOptOut(ts.id, checked)}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 4. VectorStore Configuration */}
-      <div
-        className="rounded-lg border p-3.5 space-y-2.5"
-        style={{
-          borderColor: 'var(--yesson-border)',
-          backgroundColor: 'var(--yesson-bg-subtle)',
-        }}
-      >
-        <div className="font-medium text-[12.5px]">Vector Store Backend</div>
-        <label htmlFor="rag-vector-store-kind" className="block text-[11px] font-medium">
-          Storage Engine
-        </label>
-        <Select
-          id="rag-vector-store-kind"
-          data-testid="rag-vector-store-kind-select"
-          value={vectorStoreKind}
-          onValueChange={(val) => setVectorStoreKind(val as RagVectorStoreKind)}
-          options={[
-            {
-              value: 'pgvector',
-              label:
-                'Built-in PostgreSQL pgvector (Transactional ACL pre-filter, zero extra containers)',
-            },
-            {
-              value: 'qdrant',
-              label:
-                'External Qdrant (Apache-2.0 REST + mandatory Postgres ACL verification guard)',
-            },
-          ]}
-        />
-
-        {vectorStoreKind === 'qdrant' && (
-          <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
-            <div>
-              <label htmlFor="rag-vector-store-url" className="mb-1 block text-[11px] font-medium">
-                Qdrant Endpoint URL
-              </label>
-              <input
-                id="rag-vector-store-url"
-                data-testid="rag-vector-store-url"
-                type="url"
-                value={vectorStoreUrl}
-                onChange={(e) => setVectorStoreUrl(e.target.value)}
-                placeholder="http://127.0.0.1:6333"
-                className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="rag-vector-store-collection"
-                className="mb-1 block text-[11px] font-medium"
-              >
-                Collection Name
-              </label>
-              <input
-                id="rag-vector-store-collection"
-                data-testid="rag-vector-store-collection"
-                type="text"
-                value={vectorStoreCollection}
-                onChange={(e) => setVectorStoreCollection(e.target.value)}
-                placeholder="yesson_rag_chunks"
-                className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <label htmlFor="rag-vector-store-api-key" className="text-[11px] font-medium">
-                  Qdrant API Key (optional)
-                </label>
-                {config.vector_store_has_api_key && !clearVectorStoreApiKey && (
-                  <div className="flex items-center gap-2 text-[11px]">
-                    <span style={{ color: 'var(--yesson-text-muted)' }}>
-                      Saved: {config.vector_store_api_key_prefix ?? '••••'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setClearVectorStoreApiKey(true)}
-                      className="underline cursor-pointer"
-                    >
-                      Clear key
-                    </button>
-                  </div>
-                )}
-              </div>
-              <input
-                id="rag-vector-store-api-key"
-                data-testid="rag-vector-store-api-key"
-                type="password"
-                autoComplete="new-password"
-                value={vectorStoreApiKeyDraft}
-                onChange={(e) => {
-                  setVectorStoreApiKeyDraft(e.target.value);
-                  setClearVectorStoreApiKey(false);
-                }}
-                placeholder={
-                  config.vector_store_has_api_key
-                    ? 'Leave blank to keep saved key'
-                    : 'Optional Qdrant API key'
-                }
-                className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none focus:border-[#2383e2]"
-                style={{ borderColor: 'var(--yesson-border)' }}
-              />
-            </div>
-          </div>
-        )}
-
-        <div className="flex justify-end pt-1">
-          <Button
-            type="button"
-            size="sm"
-            variant="primary"
-            data-testid="rag-save-config-btn"
-            disabled={saving}
-            onClick={() => void handleSaveConfig()}
-          >
-            {saving ? 'Saving…' : 'Save Search & RAG Settings'}
-          </Button>
-        </div>
-      </div>
-
-      {statusMessage && (
-        <div
-          data-testid="rag-config-status"
-          className="flex items-center gap-1.5 rounded-md border px-3 py-2"
-          style={{
-            borderColor: 'var(--yesson-status-ok-border)',
-            backgroundColor: 'var(--yesson-status-ok-bg)',
-            color: 'var(--yesson-status-ok-fg)',
-          }}
-        >
-          <Check size={13} />
-          <span>{statusMessage}</span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div
-          data-testid="rag-config-error"
-          role="alert"
-          className="rounded-md border px-3 py-2"
-          style={{
-            borderColor: 'var(--yesson-status-critical-border)',
-            backgroundColor: 'var(--yesson-status-critical-bg)',
-            color: 'var(--yesson-status-critical-fg)',
-          }}
-        >
-          {errorMessage}
-        </div>
-      )}
-
-      {/* 5. Resumable Backfill Controls & Telemetry */}
-      <div
-        className="rounded-lg border p-3.5 space-y-3"
-        style={{
-          borderColor: 'var(--yesson-border)',
-          backgroundColor: 'var(--yesson-bg-subtle)',
-        }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="font-medium text-[12.5px]">Resumable Workspace Backfill</div>
-            <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Rate-throttled, crash-resumable background indexing preserving unchanged chunk hashes.
-            </div>
-          </div>
-          {isRemoteWorkspace && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              data-testid="rag-refresh-backfill-btn"
-              onClick={() => void refreshJobs()}
-            >
-              <RefreshCw size={12} className="mr-1" />
-              Refresh
-            </Button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <div>
-            <label htmlFor="rag-backfill-trigger" className="mb-1 block text-[11px] font-medium">
-              Trigger Reason
-            </label>
-            <Select
-              id="rag-backfill-trigger"
-              data-testid="rag-backfill-trigger-select"
-              value={backfillTrigger}
-              onValueChange={(val) => setBackfillTrigger(val as RagBackfillTrigger)}
-              options={[
-                { value: 'manual', label: 'Manual backfill' },
-                { value: 'reindex_workspace', label: 'Full workspace reindex' },
-                { value: 'provider_change', label: 'Provider change' },
-                { value: 'dimension_change', label: 'Dimension change' },
-              ]}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="rag-backfill-rpm" className="mb-1 block text-[11px] font-medium">
-              Rate Limit (req / min)
-            </label>
-            <input
-              id="rag-backfill-rpm"
-              data-testid="rag-backfill-rpm-input"
-              type="number"
-              min={1}
-              max={10000}
-              value={rateLimitRpm}
-              onChange={(e) => setRateLimitRpm(e.target.value)}
-              className="h-8 w-full rounded-[6px] border bg-transparent px-2.5 text-xs outline-none"
-              style={{ borderColor: 'var(--yesson-border)' }}
-            />
-          </div>
-
-          <div className="flex items-end justify-between gap-2">
-            <div className="flex items-center gap-2 pb-1">
-              <Switch
-                data-testid="rag-backfill-force-toggle"
-                checked={forceReembed}
-                ariaLabel="Force re-embed unchanged chunks"
-                onCheckedChange={setForceReembed}
-              />
-              <span className="text-[11px]">Force re-embed</span>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="primary"
-              data-testid="rag-start-backfill-btn"
-              disabled={startingBackfill || !config.enabled || hasActiveBackfill}
-              onClick={() => void handleStartBackfill()}
-            >
-              {startingBackfill ? 'Starting…' : 'Start Backfill'}
-            </Button>
-          </div>
-        </div>
-
-        {backfillFeedback && (
-          <div data-testid="rag-backfill-feedback" className="text-[11px] font-medium">
-            {backfillFeedback}
-          </div>
-        )}
-
-        <div data-testid="rag-backfill-jobs-list" className="space-y-2">
-          {jobs.length === 0 ? (
-            <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              No backfill jobs started yet.
-            </div>
-          ) : (
-            jobs.map((job) => {
-              const pct = computeBackfillProgressPercent(job);
-              const isBusy = controllingJobId === job.id;
-              return (
-                <div
-                  key={job.id}
-                  data-testid={`rag-backfill-job-${job.id}`}
-                  className="rounded-md border p-2.5 space-y-2"
-                  style={{
-                    borderColor: 'var(--yesson-border)',
-                    backgroundColor: 'var(--yesson-bg)',
-                  }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        data-testid={`rag-backfill-status-${job.id}`}
-                        className="rounded border px-1.5 py-0.5 text-[10.5px] font-semibold"
-                        style={{ borderColor: 'var(--yesson-border)' }}
-                      >
-                        {BACKFILL_STATUS_LABELS[job.status]}
-                      </span>
-                      <span className="font-medium">
-                        {job.telemetry.pages_processed} / {job.telemetry.pages_total} pages ({pct}%)
-                      </span>
-                      <span style={{ color: 'var(--yesson-text-muted)' }}>
-                        · {job.rate_limit_rpm} RPM
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {(job.status === 'pending' || job.status === 'running') && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          data-testid={`rag-backfill-pause-${job.id}`}
-                          disabled={isBusy}
-                          onClick={() => void handleControlJob(job.id, 'pause')}
-                        >
-                          <Pause size={11} className="mr-1" />
-                          Pause
-                        </Button>
-                      )}
-                      {(job.status === 'paused' || job.status === 'failed') && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          data-testid={`rag-backfill-resume-${job.id}`}
-                          disabled={isBusy}
-                          onClick={() => void handleControlJob(job.id, 'resume')}
-                        >
-                          <Play size={11} className="mr-1" />
-                          Resume
-                        </Button>
-                      )}
-                      {(job.status === 'pending' ||
-                        job.status === 'running' ||
-                        job.status === 'paused') && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          data-testid={`rag-backfill-cancel-${job.id}`}
-                          disabled={isBusy}
-                          onClick={() => void handleControlJob(job.id, 'cancel')}
-                        >
-                          <Square size={11} className="mr-1" />
-                          Cancel
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Progress Bar */}
-                  <div
-                    role="progressbar"
-                    aria-label={`Backfill progress ${pct}%`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={pct}
-                    className="h-1.5 w-full overflow-hidden rounded-full"
-                    style={{ backgroundColor: 'var(--yesson-border)' }}
-                  >
-                    <div
-                      className="h-full w-full origin-left bg-[#2383e2] transition-transform duration-200"
-                      style={{ transform: `scaleX(${Math.min(100, Math.max(0, pct)) / 100})` }}
-                    />
-                  </div>
-
-                  {/* Telemetry Summary */}
-                  <div
-                    className="flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]"
-                    style={{ color: 'var(--yesson-text-muted)' }}
-                  >
-                    <span>Embedded: {job.telemetry.chunks_embedded}</span>
-                    <span>Reused: {job.telemetry.chunks_reused_unchanged}</span>
-                    <span>Opted-out pages: {job.telemetry.pages_skipped_egress_opt_out}</span>
-                    <span>Tokens: {job.telemetry.tokens_embedded.toLocaleString()}</span>
-                    <span>Est. cost: ${job.telemetry.estimated_cost_usd.toFixed(4)}</span>
-                  </div>
-
-                  {job.error_message && (
-                    <div
-                      className="text-[11px]"
-                      style={{ color: 'var(--yesson-status-critical-fg)' }}
-                    >
-                      Error: {job.error_message}
-                    </div>
-                  )}
+            <div data-testid="rag-backfill-jobs-list" className="space-y-2">
+              {jobs.length === 0 ? (
+                <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                  No backfill jobs have been run yet.
                 </div>
-              );
-            })
-          )}
-        </div>
-      </div>
+              ) : (
+                jobs.map((job) => {
+                  const pct = computeBackfillProgressPercent(job);
+                  const isBusy = controllingJobId === job.id;
+                  return (
+                    <div
+                      key={job.id}
+                      data-testid={`rag-backfill-job-${job.id}`}
+                      className="rounded-md border p-2.5 space-y-2"
+                      style={{
+                        borderColor: 'var(--yesson-border)',
+                        backgroundColor: 'var(--yesson-bg-subtle)',
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={
+                              job.status === 'completed'
+                                ? 'ok'
+                                : job.status === 'failed'
+                                  ? 'critical'
+                                  : job.status === 'paused'
+                                    ? 'warn'
+                                    : 'info'
+                            }
+                          >
+                            {BACKFILL_STATUS_LABELS[job.status]}
+                          </Badge>
+                          <span className="font-mono text-[11px]">
+                            {job.embedding_model ?? 'default'} ({pct}%)
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          {(job.status === 'pending' || job.status === 'running') && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={isBusy}
+                              onClick={() => void handleControlJob(job.id, 'pause')}
+                            >
+                              <Pause size={11} />
+                              Pause
+                            </Button>
+                          )}
+                          {job.status === 'paused' && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={isBusy}
+                              onClick={() => void handleControlJob(job.id, 'resume')}
+                            >
+                              <Play size={11} />
+                              Resume
+                            </Button>
+                          )}
+                          {(job.status === 'pending' ||
+                            job.status === 'running' ||
+                            job.status === 'paused') && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={isBusy}
+                              onClick={() => void handleControlJob(job.id, 'cancel')}
+                            >
+                              <Square size={11} />
+                              Cancel
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        className="h-1.5 w-full overflow-hidden rounded-full"
+                        style={{ backgroundColor: 'var(--yesson-border)' }}
+                      >
+                        <div
+                          className="h-full transition-all"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: 'var(--yesson-accent)',
+                          }}
+                        />
+                      </div>
+
+                      <div
+                        className="flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                      >
+                        <span>
+                          Pages: {job.telemetry.pages_processed}/{job.telemetry.pages_total}
+                        </span>
+                        <span>Chunks indexed: {job.telemetry.chunks_embedded}</span>
+                        <span>Reused: {job.telemetry.chunks_reused_unchanged}</span>
+                        <span>Tokens: {job.telemetry.tokens_embedded.toLocaleString()}</span>
+                        {job.telemetry.estimated_cost_usd > 0 && (
+                          <span>Est. cost: ${job.telemetry.estimated_cost_usd.toFixed(4)}</span>
+                        )}
+                      </div>
+
+                      {job.error_message && (
+                        <div className="text-[11px]" style={{ color: 'var(--yesson-danger)' }}>
+                          {job.error_message}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </AdvancedDisclosure>
+      )}
     </div>
   );
 }
