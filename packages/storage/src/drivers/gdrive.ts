@@ -131,14 +131,21 @@ export async function exchangeGoogleRefreshToken(
   };
 }
 
+function stripTrailingSlashes(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && raw.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
+}
+
 export async function probeGoogleDriveConnectivity(
   options: GDriveBlobStoreOptions,
 ): Promise<GDriveConnectivityProbeResult> {
   const started = Date.now();
   const folderId = options.folderId?.trim() || 'root';
-  const apiBaseUrl = (options.apiBaseUrl ?? 'https://www.googleapis.com/drive/v3').replace(
-    /\/+$/,
-    '',
+  const apiBaseUrl = stripTrailingSlashes(
+    options.apiBaseUrl ?? 'https://www.googleapis.com/drive/v3',
   );
   const fetchFn = options.fetchFn ?? globalThis.fetch;
 
@@ -353,13 +360,12 @@ export class GDriveBlobStore implements BlobStore {
     if (options.getAccessToken !== undefined) {
       this.getAccessTokenFn = options.getAccessToken;
     }
-    this.apiBaseUrl = (options.apiBaseUrl ?? 'https://www.googleapis.com/drive/v3').replace(
-      /\/+$/,
-      '',
+    this.apiBaseUrl = stripTrailingSlashes(
+      options.apiBaseUrl ?? 'https://www.googleapis.com/drive/v3',
     );
-    this.uploadBaseUrl = (
-      options.uploadBaseUrl ?? 'https://www.googleapis.com/upload/drive/v3'
-    ).replace(/\/+$/, '');
+    this.uploadBaseUrl = stripTrailingSlashes(
+      options.uploadBaseUrl ?? 'https://www.googleapis.com/upload/drive/v3',
+    );
     this.resumableThresholdBytes = Math.max(
       1,
       options.resumableThresholdBytes ?? DEFAULT_GDRIVE_RESUMABLE_THRESHOLD_BYTES,

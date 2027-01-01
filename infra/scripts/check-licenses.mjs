@@ -220,11 +220,29 @@ export function evaluateSpdxExpression(rawExpression) {
   }
 }
 
-function runCommand(cmd, args, cwd) {
-  const isWinBatch = process.platform === 'win32' && cmd === 'pnpm';
-  const executable = isWinBatch ? 'cmd.exe' : cmd;
-  const finalArgs = isWinBatch ? ['/d', '/s', '/c', cmd, ...args] : args;
-  return execFileSync(executable, finalArgs, {
+function runPnpmLicensesList(cwd) {
+  const execOpts = {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 100 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  };
+  if (process.platform === 'win32') {
+    return execFileSync(
+      'cmd.exe',
+      ['/d', '/s', '/c', 'pnpm', '-r', 'licenses', 'list', '--json'],
+      execOpts,
+    );
+  }
+  return execFileSync('pnpm', ['-r', 'licenses', 'list', '--json'], execOpts);
+}
+
+function runCargoMetadata(manifestPath, includeLocked, cwd) {
+  const args = ['metadata', '--manifest-path', manifestPath, '--format-version', '1'];
+  if (includeLocked) {
+    args.push('--locked');
+  }
+  return execFileSync('cargo', args, {
     cwd,
     encoding: 'utf8',
     maxBuffer: 100 * 1024 * 1024,
@@ -233,7 +251,7 @@ function runCommand(cmd, args, cwd) {
 }
 
 export function checkJsLicenses(rootDir) {
-  const raw = runCommand('pnpm', ['-r', 'licenses', 'list', '--json'], rootDir);
+  const raw = runPnpmLicensesList(rootDir);
   const parsed = JSON.parse(raw);
   const violations = [];
   let totalPackages = 0;
@@ -297,12 +315,7 @@ export function checkRustLicenses(rootDir, manifestRelPath = 'apps/desktop/src-t
   }
 
   const lockPath = path.join(path.dirname(manifestPath), 'Cargo.lock');
-  const args = ['metadata', '--manifest-path', manifestPath, '--format-version', '1'];
-  if (fs.existsSync(lockPath)) {
-    args.push('--locked');
-  }
-
-  const raw = runCommand('cargo', args, rootDir);
+  const raw = runCargoMetadata(manifestPath, fs.existsSync(lockPath), rootDir);
   const metadata = JSON.parse(raw);
   const packages = Array.isArray(metadata.packages) ? metadata.packages : [];
   const workspaceMemberIds = new Set(

@@ -79,6 +79,14 @@ export interface NotionListLike<T = Record<string, unknown>> {
   request_id?: string;
 }
 
+function stripTrailingSlashes(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && raw.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
+}
+
 export class YessonPublicApiClient {
   private readonly baseUrl: string;
   private readonly token: string;
@@ -87,7 +95,7 @@ export class YessonPublicApiClient {
   private readonly retrievalChannel: McpRetrievalChannel;
 
   constructor(options: YessonApiClientOptions) {
-    this.baseUrl = options.apiBaseUrl.replace(/\/+$/, '');
+    this.baseUrl = stripTrailingSlashes(options.apiBaseUrl);
     this.token = options.token;
     this.notionVersion = options.notionVersion ?? '2025-09-03';
     this.fetchImpl = options.fetchImpl ?? ((url, init) => globalThis.fetch(url, init));

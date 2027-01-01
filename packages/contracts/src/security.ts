@@ -932,7 +932,12 @@ export function isLoopbackOriginValue(raw: string): boolean {
 }
 
 export function isValidPolicyDomainPattern(raw: string): boolean {
-  const cleaned = raw.trim().toLowerCase().replace(/\.+$/, '');
+  let cleaned = raw.trim().toLowerCase();
+  let end = cleaned.length;
+  while (end > 0 && cleaned.charCodeAt(end - 1) === 46) {
+    end -= 1;
+  }
+  cleaned = end === cleaned.length ? cleaned : cleaned.slice(0, end);
   if (!cleaned) return false;
   if (/[\s/:?@#]/.test(cleaned)) return false;
   if (cleaned === '*') return true;

@@ -408,7 +408,28 @@ export function fnParseDate(val: FormulaValue): FormulaValue {
   return makeFormulaDate(ms, { hasTime });
 }
 
-const FORMAT_TOKEN_RE = /\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|HH|H|hh|h|mm|m|ss|s|A|a/g;
+const FORMAT_TOKENS = [
+  'YYYY',
+  'MMMM',
+  'dddd',
+  'MMM',
+  'ddd',
+  'YY',
+  'MM',
+  'DD',
+  'HH',
+  'hh',
+  'mm',
+  'ss',
+  'M',
+  'D',
+  'H',
+  'h',
+  'm',
+  's',
+  'A',
+  'a',
+] as const;
 
 export function fnFormatDate(
   dateVal: FormulaValue,
@@ -421,55 +442,98 @@ export function fnFormatDate(
   const tz = parsed.dateObj.timezone ?? ctx.timezone;
   const p = getDateParts(parsed.ms, tz);
 
-  return fmt.replace(FORMAT_TOKEN_RE, (token, escaped: string | undefined) => {
-    if (escaped !== undefined) return escaped;
-    switch (token) {
-      case 'YYYY':
-        return String(p.year).padStart(4, '0');
-      case 'YY':
-        return String(p.year).slice(-2);
-      case 'MMMM':
-        return MONTH_NAMES_LONG[p.month - 1] ?? '';
-      case 'MMM':
-        return MONTH_NAMES_SHORT[p.month - 1] ?? '';
-      case 'MM':
-        return pad2(p.month);
-      case 'M':
-        return String(p.month);
-      case 'DD':
-        return pad2(p.day);
-      case 'D':
-        return String(p.day);
-      case 'dddd':
-        return DAY_NAMES_LONG[p.weekday] ?? '';
-      case 'ddd':
-        return DAY_NAMES_SHORT[p.weekday] ?? '';
-      case 'HH':
-        return pad2(p.hour);
-      case 'H':
-        return String(p.hour);
-      case 'hh': {
-        const h12 = p.hour % 12 || 12;
-        return pad2(h12);
+  let out = '';
+  let i = 0;
+  while (i < fmt.length) {
+    if (fmt[i] === '[') {
+      const close = fmt.indexOf(']', i + 1);
+      if (close !== -1) {
+        out += fmt.slice(i + 1, close);
+        i = close + 1;
+        continue;
       }
-      case 'h':
-        return String(p.hour % 12 || 12);
-      case 'mm':
-        return pad2(p.minute);
-      case 'm':
-        return String(p.minute);
-      case 'ss':
-        return pad2(p.second);
-      case 's':
-        return String(p.second);
-      case 'A':
-        return p.hour >= 12 ? 'PM' : 'AM';
-      case 'a':
-        return p.hour >= 12 ? 'pm' : 'am';
-      default:
-        return token;
     }
-  });
+
+    let matched: (typeof FORMAT_TOKENS)[number] | null = null;
+    for (const tok of FORMAT_TOKENS) {
+      if (fmt.startsWith(tok, i)) {
+        matched = tok;
+        break;
+      }
+    }
+
+    if (!matched) {
+      out += fmt[i];
+      i += 1;
+      continue;
+    }
+
+    switch (matched) {
+      case 'YYYY':
+        out += String(p.year).padStart(4, '0');
+        break;
+      case 'YY':
+        out += String(p.year).slice(-2);
+        break;
+      case 'MMMM':
+        out += MONTH_NAMES_LONG[p.month - 1] ?? '';
+        break;
+      case 'MMM':
+        out += MONTH_NAMES_SHORT[p.month - 1] ?? '';
+        break;
+      case 'MM':
+        out += pad2(p.month);
+        break;
+      case 'M':
+        out += String(p.month);
+        break;
+      case 'DD':
+        out += pad2(p.day);
+        break;
+      case 'D':
+        out += String(p.day);
+        break;
+      case 'dddd':
+        out += DAY_NAMES_LONG[p.weekday] ?? '';
+        break;
+      case 'ddd':
+        out += DAY_NAMES_SHORT[p.weekday] ?? '';
+        break;
+      case 'HH':
+        out += pad2(p.hour);
+        break;
+      case 'H':
+        out += String(p.hour);
+        break;
+      case 'hh':
+        out += pad2(p.hour % 12 || 12);
+        break;
+      case 'h':
+        out += String(p.hour % 12 || 12);
+        break;
+      case 'mm':
+        out += pad2(p.minute);
+        break;
+      case 'm':
+        out += String(p.minute);
+        break;
+      case 'ss':
+        out += pad2(p.second);
+        break;
+      case 's':
+        out += String(p.second);
+        break;
+      case 'A':
+        out += p.hour >= 12 ? 'PM' : 'AM';
+        break;
+      case 'a':
+        out += p.hour >= 12 ? 'pm' : 'am';
+        break;
+    }
+    i += matched.length;
+  }
+
+  return out;
 }
 
 export function fnYear(val: FormulaValue, ctx: DateEvalContext): FormulaValue {

@@ -157,7 +157,7 @@ export function WorkspaceEmojiSettingsPanel({
                 backgroundColor: 'var(--yesson-bg)',
               }}
             >
-              {previewUrl ? (
+              {previewUrl && previewUrl.startsWith('blob:') ? (
                 <img
                   src={previewUrl}
                   alt="Preview"

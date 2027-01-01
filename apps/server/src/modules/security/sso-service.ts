@@ -268,7 +268,11 @@ export class SsoService {
         );
       }
       if (oidcIssuer) {
-        oidcIssuer = oidcIssuer.replace(/\/+$/, '');
+        let end = oidcIssuer.length;
+        while (end > 0 && oidcIssuer.charCodeAt(end - 1) === 47) {
+          end -= 1;
+        }
+        oidcIssuer = end === oidcIssuer.length ? oidcIssuer : oidcIssuer.slice(0, end);
       }
       assertHttpOrHttpsUrl(oidcIssuer, 'oidc_issuer_url');
       assertHttpOrHttpsUrl(input.oidc_authorization_endpoint, 'oidc_authorization_endpoint');
@@ -404,9 +408,18 @@ export class SsoService {
       }
     } else {
       if (input.oidc_issuer_url !== undefined) {
-        patch['oidc_issuer_url'] = input.oidc_issuer_url
-          ? input.oidc_issuer_url.replace(/\/+$/, '')
-          : null;
+        if (input.oidc_issuer_url) {
+          let end = input.oidc_issuer_url.length;
+          while (end > 0 && input.oidc_issuer_url.charCodeAt(end - 1) === 47) {
+            end -= 1;
+          }
+          patch['oidc_issuer_url'] =
+            end === input.oidc_issuer_url.length
+              ? input.oidc_issuer_url
+              : input.oidc_issuer_url.slice(0, end);
+        } else {
+          patch['oidc_issuer_url'] = null;
+        }
       }
       if (input.oidc_client_id !== undefined) patch['oidc_client_id'] = input.oidc_client_id;
       if (input.oidc_client_secret !== undefined) {

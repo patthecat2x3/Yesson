@@ -78,10 +78,24 @@ function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
+function stripTrailingSlashes(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && raw.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
+}
+
 function extractBearer(authHeader: string | undefined): string | null {
   if (!authHeader) return null;
-  const m = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  return m && m[1] ? m[1].trim() : null;
+  const trimmed = authHeader.trim();
+  if (trimmed.length <= 7 || trimmed.slice(0, 6).toLowerCase() !== 'bearer') {
+    return null;
+  }
+  const sep = trimmed.charCodeAt(6);
+  if (sep !== 32 && sep !== 9) return null;
+  const token = trimmed.slice(7).trim();
+  return token.length > 0 ? token : null;
 }
 
 function normalizeOriginStrict(raw: string): string {
@@ -153,10 +167,10 @@ function normalizeAudience(raw: string): string {
   const trimmed = raw.trim();
   try {
     const parsed = new URL(trimmed);
-    const pathname = parsed.pathname.replace(/\/+$/, '');
+    const pathname = stripTrailingSlashes(parsed.pathname);
     return `${parsed.origin.toLowerCase()}${pathname}`;
   } catch {
-    return trimmed.replace(/\/+$/, '').toLowerCase();
+    return stripTrailingSlashes(trimmed).toLowerCase();
   }
 }
 
@@ -324,7 +338,7 @@ export async function createHttpMcpServer(
     );
   }
 
-  const apiBaseUrl = options.apiBaseUrl.replace(/\/+$/, '');
+  const apiBaseUrl = stripTrailingSlashes(options.apiBaseUrl);
   const host = options.host ?? '127.0.0.1';
   const requestedPort = options.port ?? 3002;
   const maxBodyBytes = Math.max(1, Math.floor(options.maxBodyBytes ?? DEFAULT_MCP_MAX_BODY_BYTES));
@@ -355,7 +369,9 @@ export async function createHttpMcpServer(
 
   const sessions = new Map<string, ActiveMcpSession>();
 
-  let resolvedBaseUrl = options.resourceBaseUrl?.replace(/\/+$/, '') ?? '';
+  let resolvedBaseUrl = options.resourceBaseUrl
+    ? stripTrailingSlashes(options.resourceBaseUrl)
+    : '';
   let allowedOriginSet = new Set<string>(configuredAllowedOrigins ?? []);
   const allowedHostSet = new Set<string>();
 

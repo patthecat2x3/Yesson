@@ -90,8 +90,14 @@ export async function assertPageAcl(
 
 export function extractBearerToken(authHeader: string | undefined): string | null {
   if (!authHeader) return null;
-  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  return match && match[1] ? match[1].trim() : null;
+  const trimmed = authHeader.trim();
+  if (trimmed.length <= 7 || trimmed.slice(0, 6).toLowerCase() !== 'bearer') {
+    return null;
+  }
+  const sep = trimmed.charCodeAt(6);
+  if (sep !== 32 && sep !== 9) return null;
+  const token = trimmed.slice(7).trim();
+  return token.length > 0 ? token : null;
 }
 
 export function encodeOffsetCursor(offset: number): string {

@@ -627,7 +627,12 @@ export function classifyHttpRateLimitSurface(
   if (upperMethod === 'OPTIONS' || upperMethod === 'HEAD') {
     return null;
   }
-  const pathOnly = (rawUrl.split('?')[0] ?? rawUrl).replace(/\/+$/, '') || '/';
+  const rawPath = rawUrl.split('?')[0] ?? rawUrl;
+  let pathEnd = rawPath.length;
+  while (pathEnd > 0 && rawPath.charCodeAt(pathEnd - 1) === 47) {
+    pathEnd -= 1;
+  }
+  const pathOnly = (pathEnd === rawPath.length ? rawPath : rawPath.slice(0, pathEnd)) || '/';
 
   if (
     pathOnly === '/health' ||

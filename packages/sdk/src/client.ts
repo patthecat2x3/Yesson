@@ -72,6 +72,14 @@ export class YessonSdkError extends Error {
   }
 }
 
+function stripTrailingSlashes(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && raw.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
+}
+
 export class YessonClient {
   readonly baseUrl: string;
   readonly notionVersion: NotionApiVersion;
@@ -79,7 +87,7 @@ export class YessonClient {
   private readonly fetchImpl: SdkFetchLike;
 
   constructor(options: YessonClientOptions) {
-    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    this.baseUrl = stripTrailingSlashes(options.baseUrl);
     this.token = options.token;
     this.notionVersion = options.notionVersion ?? DEFAULT_NOTION_API_VERSION;
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);

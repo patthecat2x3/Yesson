@@ -265,11 +265,19 @@ export function parseSingleCsvDate(raw: string): string | null {
 export function parseCsvDateValue(raw: string): { start: string; end?: string } | null {
   const s = raw.trim();
   if (!s) return null;
-  const rangeParts = s.split(/\s*(?:→|->)\s*/);
-  if (rangeParts.length === 2) {
-    const start = parseSingleCsvDate(rangeParts[0]!);
-    const end = parseSingleCsvDate(rangeParts[1]!);
-    if (start && end) return { start, end };
+  let sepIdx = s.indexOf('→');
+  let sepLen = 1;
+  if (sepIdx === -1) {
+    sepIdx = s.indexOf('->');
+    sepLen = 2;
+  }
+  if (sepIdx > 0) {
+    const rest = s.slice(sepIdx + sepLen);
+    if (!rest.includes('→') && !rest.includes('->')) {
+      const start = parseSingleCsvDate(s.slice(0, sepIdx).trim());
+      const end = parseSingleCsvDate(rest.trim());
+      if (start && end) return { start, end };
+    }
   }
   const single = parseSingleCsvDate(s);
   return single ? { start: single } : null;
@@ -307,7 +315,7 @@ export function parseCsvNumberValue(
     }
     cleaned = cleaned.replace(/,/g, '');
     if (formatHint === 'number') formatHint = 'number_with_commas';
-  } else if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(cleaned)) {
+  } else if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) {
     return null;
   }
 

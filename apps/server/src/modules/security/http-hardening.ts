@@ -366,9 +366,17 @@ export function parseDomainListEnv(raw: string | undefined): string[] {
   return out;
 }
 
+function stripTrailingDots(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && raw.charCodeAt(end - 1) === 46) {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
+}
+
 export function matchesDomainPattern(hostname: string, pattern: string): boolean {
-  const normalizedHost = hostname.trim().toLowerCase().replace(/\.+$/, '');
-  const normalizedPattern = pattern.trim().toLowerCase().replace(/\.+$/, '');
+  const normalizedHost = stripTrailingDots(hostname.trim().toLowerCase());
+  const normalizedPattern = stripTrailingDots(pattern.trim().toLowerCase());
   if (!normalizedHost || !normalizedPattern) return false;
 
   if (normalizedPattern === '*') {
@@ -386,7 +394,7 @@ export function assertEgressDomainAllowed(
   policy: OutboundEgressPolicy | undefined,
 ): void {
   if (!policy) return;
-  const normalizedHost = hostname.trim().toLowerCase().replace(/\.+$/, '');
+  const normalizedHost = stripTrailingDots(hostname.trim().toLowerCase());
   if (!normalizedHost) return;
 
   if (policy.deniedDomains.some((pattern) => matchesDomainPattern(normalizedHost, pattern))) {

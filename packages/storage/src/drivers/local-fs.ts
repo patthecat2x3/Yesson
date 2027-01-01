@@ -256,12 +256,25 @@ export class LocalFsBlobStore implements BlobStore {
   }
 
   async *list(prefix: string): AsyncIterable<string> {
-    const normalizedPrefix = prefix.replace(/\\/g, '/').replace(/^\/+/, '');
+    let normalizedPrefix = prefix.replace(/\\/g, '/');
+    let start = 0;
+    while (start < normalizedPrefix.length && normalizedPrefix.charCodeAt(start) === 47) {
+      start += 1;
+    }
+    normalizedPrefix = start === 0 ? normalizedPrefix : normalizedPrefix.slice(start);
 
-    const walk = async function* (rootDir: string, currentDir: string): AsyncIterable<string> {
+    const resolvedRoot = path.resolve(this.rootDir);
+    const rootPrefix = `${resolvedRoot}${path.sep}`;
+
+    const walk = async function* (currentDir: string): AsyncIterable<string> {
+      const resolvedCurrent = path.resolve(currentDir);
+      if (resolvedCurrent !== resolvedRoot && !resolvedCurrent.startsWith(rootPrefix)) {
+        return;
+      }
+
       let entries;
       try {
-        entries = await readdir(currentDir, { withFileTypes: true });
+        entries = await readdir(resolvedCurrent, { withFileTypes: true });
       } catch {
         return;
       }
@@ -272,11 +285,14 @@ export class LocalFsBlobStore implements BlobStore {
         if (entry.name.startsWith(TMP_PREFIX)) {
           continue;
         }
-        const fullPath = path.join(currentDir, entry.name);
+        const fullPath = path.resolve(resolvedCurrent, entry.name);
+        if (!fullPath.startsWith(rootPrefix)) {
+          continue;
+        }
         if (entry.isDirectory()) {
-          yield* walk(rootDir, fullPath);
+          yield* walk(fullPath);
         } else if (entry.isFile() && !entry.name.endsWith(META_SUFFIX)) {
-          const relKey = path.relative(rootDir, fullPath).replace(/\\/g, '/');
+          const relKey = path.relative(resolvedRoot, fullPath).replace(/\\/g, '/');
           if (!normalizedPrefix || relKey.startsWith(normalizedPrefix)) {
             yield relKey;
           }
@@ -284,6 +300,6 @@ export class LocalFsBlobStore implements BlobStore {
       }
     };
 
-    yield* walk(this.rootDir, this.rootDir);
+    yield* walk(resolvedRoot);
   }
 }

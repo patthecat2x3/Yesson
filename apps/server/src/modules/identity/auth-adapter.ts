@@ -127,7 +127,12 @@ export const NATIVE_TAURI_ORIGINS = [
 
 export function isNativeTauriOrigin(rawOrigin: string | undefined): boolean {
   if (!rawOrigin) return false;
-  const normalized = rawOrigin.trim().toLowerCase().replace(/\/+$/, '');
+  let normalized = rawOrigin.trim().toLowerCase();
+  let end = normalized.length;
+  while (end > 0 && normalized.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  normalized = end === normalized.length ? normalized : normalized.slice(0, end);
   return (NATIVE_TAURI_ORIGINS as readonly string[]).includes(normalized);
 }
 

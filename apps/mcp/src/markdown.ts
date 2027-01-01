@@ -1,16 +1,32 @@
 import type { NotionBlockTree, NotionPageLike, NotionRichTextLike } from './api-client.js';
 
-const BLOCK_ID_ANCHOR_RE =
-  /\s+\^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})\s*$/i;
+const BLOCK_ID_EXACT_RE =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/i;
+
+function isAsciiWhitespace(code: number): boolean {
+  return code === 32 || code === 9 || code === 10 || code === 13 || code === 11 || code === 12;
+}
 
 export function parseBlockIdAnchor(line: string): { text: string; blockId: string | null } {
-  const match = BLOCK_ID_ANCHOR_RE.exec(line);
-  if (!match || !match[1]) {
+  const trimmedEnd = line.trimEnd();
+  const caretIdx = trimmedEnd.lastIndexOf('^');
+  if (caretIdx <= 0) {
     return { text: line, blockId: null };
   }
+  if (!isAsciiWhitespace(trimmedEnd.charCodeAt(caretIdx - 1))) {
+    return { text: line, blockId: null };
+  }
+  const candidate = trimmedEnd.slice(caretIdx + 1);
+  if (!BLOCK_ID_EXACT_RE.test(candidate)) {
+    return { text: line, blockId: null };
+  }
+  let textEnd = caretIdx - 1;
+  while (textEnd > 0 && isAsciiWhitespace(trimmedEnd.charCodeAt(textEnd - 1))) {
+    textEnd -= 1;
+  }
   return {
-    text: line.slice(0, match.index),
-    blockId: match[1].toLowerCase(),
+    text: trimmedEnd.slice(0, textEnd),
+    blockId: candidate.toLowerCase(),
   };
 }
 
@@ -68,61 +84,126 @@ export function markdownInlineToRichText(input: string): Array<Record<string, un
     return [{ type: 'text', text: { content: '' } }];
   }
 
-  const tokenRe =
-    /(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|~~([^~]+)~~|\*([^*]+)\*)/g;
   const result: Array<Record<string, unknown>> = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
+  let plainStart = 0;
+  let i = 0;
+  const len = cleaned.length;
 
-  while ((match = tokenRe.exec(cleaned)) !== null) {
-    if (match.index > lastIndex) {
+  const flushPlain = (end: number): void => {
+    if (end > plainStart) {
       result.push({
         type: 'text',
-        text: { content: cleaned.slice(lastIndex, match.index) },
+        text: { content: cleaned.slice(plainStart, end) },
       });
     }
+  };
 
-    if (match[2] !== undefined && match[3] !== undefined) {
-      result.push({
-        type: 'text',
-        text: { content: match[2], link: { url: match[3] } },
-      });
-    } else if (match[4] !== undefined) {
-      result.push({
-        type: 'text',
-        text: { content: match[4] },
-        annotations: { code: true },
-      });
-    } else if (match[5] !== undefined) {
-      result.push({
-        type: 'text',
-        text: { content: match[5] },
-        annotations: { bold: true },
-      });
-    } else if (match[6] !== undefined) {
-      result.push({
-        type: 'text',
-        text: { content: match[6] },
-        annotations: { strikethrough: true },
-      });
-    } else if (match[7] !== undefined) {
-      result.push({
-        type: 'text',
-        text: { content: match[7] },
-        annotations: { italic: true },
-      });
+  while (i < len) {
+    const ch = cleaned[i];
+
+    // [label](https://...)
+    if (ch === '[') {
+      const closeBracket = cleaned.indexOf(']', i + 1);
+      if (
+        closeBracket > i + 1 &&
+        closeBracket + 2 < len &&
+        cleaned[closeBracket + 1] === '(' &&
+        (cleaned.startsWith('https://', closeBracket + 2) ||
+          cleaned.startsWith('http://', closeBracket + 2))
+      ) {
+        let urlEnd = closeBracket + 2;
+        while (
+          urlEnd < len &&
+          cleaned[urlEnd] !== ')' &&
+          !isAsciiWhitespace(cleaned.charCodeAt(urlEnd))
+        ) {
+          urlEnd += 1;
+        }
+        if (urlEnd > closeBracket + 2 && urlEnd < len && cleaned[urlEnd] === ')') {
+          flushPlain(i);
+          result.push({
+            type: 'text',
+            text: {
+              content: cleaned.slice(i + 1, closeBracket),
+              link: { url: cleaned.slice(closeBracket + 2, urlEnd) },
+            },
+          });
+          i = urlEnd + 1;
+          plainStart = i;
+          continue;
+        }
+      }
     }
 
-    lastIndex = match.index + match[0].length;
+    // `code`
+    if (ch === '`') {
+      const close = cleaned.indexOf('`', i + 1);
+      if (close > i + 1) {
+        flushPlain(i);
+        result.push({
+          type: 'text',
+          text: { content: cleaned.slice(i + 1, close) },
+          annotations: { code: true },
+        });
+        i = close + 1;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    // **bold**
+    if (ch === '*' && cleaned[i + 1] === '*') {
+      let close = cleaned.indexOf('**', i + 2);
+      if (close > i + 2 && cleaned.indexOf('*', i + 2) === close) {
+        flushPlain(i);
+        result.push({
+          type: 'text',
+          text: { content: cleaned.slice(i + 2, close) },
+          annotations: { bold: true },
+        });
+        i = close + 2;
+        plainStart = i;
+        continue;
+      }
+      close = -1;
+    }
+
+    // ~~strike~~
+    if (ch === '~' && cleaned[i + 1] === '~') {
+      const firstTilde = cleaned.indexOf('~', i + 2);
+      if (firstTilde > i + 2 && cleaned[firstTilde + 1] === '~') {
+        flushPlain(i);
+        result.push({
+          type: 'text',
+          text: { content: cleaned.slice(i + 2, firstTilde) },
+          annotations: { strikethrough: true },
+        });
+        i = firstTilde + 2;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    // *italic*
+    if (ch === '*') {
+      const close = cleaned.indexOf('*', i + 1);
+      if (close > i + 1) {
+        flushPlain(i);
+        result.push({
+          type: 'text',
+          text: { content: cleaned.slice(i + 1, close) },
+          annotations: { italic: true },
+        });
+        i = close + 1;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    i += 1;
   }
 
-  if (lastIndex < cleaned.length) {
-    result.push({
-      type: 'text',
-      text: { content: cleaned.slice(lastIndex) },
-    });
-  }
-
+  flushPlain(len);
   return result.length > 0 ? result : [{ type: 'text', text: { content: cleaned } }];
 }
 
@@ -405,20 +486,94 @@ export function markdownToNotionBlocks(markdown: string): Array<Record<string, u
   return blocks;
 }
 
+function skipInlineWhitespace(line: string, start: number): number {
+  let pos = start;
+  while (pos < line.length && isAsciiWhitespace(line.charCodeAt(pos))) {
+    pos += 1;
+  }
+  return pos;
+}
+
 function stripBlockMarkdownPrefix(raw: string): { content: string; checked?: boolean } {
   const line = parseBlockIdAnchor(raw.trim()).text;
-  const todo = /^[-*]\s+\[([ xX])\]\s+(.*)$/.exec(line);
-  if (todo && todo[1] !== undefined && todo[2] !== undefined) {
-    return { content: todo[2], checked: todo[1].toLowerCase() === 'x' };
+  if (!line) return { content: '' };
+
+  // Todo: - [ ] / - [x] / * [x]
+  if (line[0] === '-' || line[0] === '*') {
+    const afterBullet = skipInlineWhitespace(line, 1);
+    if (
+      afterBullet > 1 &&
+      line[afterBullet] === '[' &&
+      (line[afterBullet + 1] === ' ' ||
+        line[afterBullet + 1] === 'x' ||
+        line[afterBullet + 1] === 'X') &&
+      line[afterBullet + 2] === ']'
+    ) {
+      const afterBox = skipInlineWhitespace(line, afterBullet + 3);
+      if (afterBox > afterBullet + 3) {
+        return {
+          content: line.slice(afterBox),
+          checked: line[afterBullet + 1]!.toLowerCase() === 'x',
+        };
+      }
+    }
   }
-  const heading = /^#{1,4}\s+(.+)$/.exec(line);
-  if (heading && heading[1]) return { content: heading[1] };
-  const bullet = /^[-*+]\s+(.+)$/.exec(line);
-  if (bullet && bullet[1]) return { content: bullet[1] };
-  const numbered = /^\d+\.\s+(.+)$/.exec(line);
-  if (numbered && numbered[1]) return { content: numbered[1] };
-  const quote = /^>\s*(?:\[![a-z]+\]\s*)?(.*)$/i.exec(line);
-  if (quote && quote[1] !== undefined) return { content: quote[1] };
+
+  // Heading: #{1,4} + whitespace + non-empty content
+  if (line[0] === '#') {
+    let hashes = 0;
+    while (hashes < line.length && hashes < 5 && line[hashes] === '#') {
+      hashes += 1;
+    }
+    if (hashes >= 1 && hashes <= 4) {
+      const afterSpace = skipInlineWhitespace(line, hashes);
+      if (afterSpace > hashes && afterSpace < line.length) {
+        return { content: line.slice(afterSpace) };
+      }
+    }
+  }
+
+  // Bullet: - / * / + followed by whitespace + non-empty content
+  if (line[0] === '-' || line[0] === '*' || line[0] === '+') {
+    const afterSpace = skipInlineWhitespace(line, 1);
+    if (afterSpace > 1 && afterSpace < line.length) {
+      return { content: line.slice(afterSpace) };
+    }
+  }
+
+  // Numbered: digits + '.' + whitespace + non-empty content
+  if (line.charCodeAt(0) >= 48 && line.charCodeAt(0) <= 57) {
+    let pos = 0;
+    while (pos < line.length && line.charCodeAt(pos) >= 48 && line.charCodeAt(pos) <= 57) {
+      pos += 1;
+    }
+    if (line[pos] === '.') {
+      const afterSpace = skipInlineWhitespace(line, pos + 1);
+      if (afterSpace > pos + 1 && afterSpace < line.length) {
+        return { content: line.slice(afterSpace) };
+      }
+    }
+  }
+
+  // Quote / Callout: > [!NOTE] ...
+  if (line[0] === '>') {
+    let pos = skipInlineWhitespace(line, 1);
+    if (line[pos] === '[' && line[pos + 1] === '!') {
+      let tagEnd = pos + 2;
+      while (
+        tagEnd < line.length &&
+        ((line.charCodeAt(tagEnd) >= 65 && line.charCodeAt(tagEnd) <= 90) ||
+          (line.charCodeAt(tagEnd) >= 97 && line.charCodeAt(tagEnd) <= 122))
+      ) {
+        tagEnd += 1;
+      }
+      if (tagEnd > pos + 2 && line[tagEnd] === ']') {
+        pos = skipInlineWhitespace(line, tagEnd + 1);
+      }
+    }
+    return { content: line.slice(pos) };
+  }
+
   return { content: line };
 }
 

@@ -111,14 +111,24 @@ export interface SecurityPolicyServiceOptions {
 }
 
 function slugifyWorkspaceName(name: string): string {
-  const base = name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/-{2,}/g, '-')
-    .slice(0, 64);
-  return base.length > 0 ? base : 'workspace';
+  const lower = name.trim().toLowerCase();
+  let out = '';
+  let prevDash = false;
+  for (let i = 0; i < lower.length && out.length < 64; i += 1) {
+    const code = lower.charCodeAt(i);
+    const isAlnum = (code >= 97 && code <= 122) || (code >= 48 && code <= 57);
+    if (isAlnum) {
+      out += lower[i];
+      prevDash = false;
+    } else if (out.length > 0 && !prevDash) {
+      out += '-';
+      prevDash = true;
+    }
+  }
+  if (out.endsWith('-')) {
+    out = out.slice(0, -1);
+  }
+  return out.length > 0 ? out : 'workspace';
 }
 
 export class SecurityPolicyService {

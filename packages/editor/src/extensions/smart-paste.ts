@@ -303,25 +303,57 @@ function parseMarkdownInline(text: string): JSONContent[] {
   return result.length > 0 ? result : [{ type: 'text', text }];
 }
 
+function hasPairedDelimiter(text: string, delim: string): boolean {
+  const first = text.indexOf(delim);
+  if (first === -1) return false;
+  const second = text.indexOf(delim, first + delim.length);
+  return second > first + delim.length;
+}
+
+function hasInlineMarkdownLink(text: string): boolean {
+  let pos = 0;
+  while (pos < text.length) {
+    const open = text.indexOf('[', pos);
+    if (open === -1) return false;
+    const close = text.indexOf(']', open + 1);
+    if (close === -1) return false;
+    if (
+      close > open + 1 &&
+      text[close + 1] === '(' &&
+      (text.startsWith('https://', close + 2) || text.startsWith('http://', close + 2))
+    ) {
+      const endParen = text.indexOf(')', close + 2);
+      if (endParen > close + 2) return true;
+    }
+    pos = open + 1;
+  }
+  return false;
+}
+
 export function looksLikeMarkdown(text: string): boolean {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   for (const line of lines) {
     const t = line.trim();
     if (
-      /^#{1,4}\s+\S/.test(t) ||
+      /^#{1,4}[ \t]+\S/.test(t) ||
       /^```/.test(t) ||
-      /^[-*+]\s+\[[ xX]\]\s+/.test(t) ||
-      /^[-*+]\s+\S/.test(t) ||
-      /^\d+\.\s+\S/.test(t) ||
-      /^>\s+\S/.test(t) ||
+      /^[-*+][ \t]+\[[ xX]\][ \t]+/.test(t) ||
+      /^[-*+][ \t]+\S/.test(t) ||
+      /^\d+\.[ \t]+\S/.test(t) ||
+      /^>[ \t]+\S/.test(t) ||
       /^(?:---|___|\*\*\*)$/.test(t) ||
       /^!\[[^\]]*\]\([^)]+\)$/.test(t) ||
-      /^\|.+\|$/.test(t)
+      (t.length >= 3 && t.startsWith('|') && t.endsWith('|'))
     ) {
       return true;
     }
   }
-  return /(\*\*[^*]+\*\*|`[^`]+`|~~[^~]+~~|\[[^\]]+\]\(https?:\/\/[^)]+\))/.test(text);
+  return (
+    hasPairedDelimiter(text, '**') ||
+    hasPairedDelimiter(text, '`') ||
+    hasPairedDelimiter(text, '~~') ||
+    hasInlineMarkdownLink(text)
+  );
 }
 
 function parsePipeRow(line: string): string[] {

@@ -1249,10 +1249,22 @@ export class PublishService {
           let position = 0;
           for (const line of lines) {
             const blockUuid = createUuidV7();
-            const headingMatch = /^(#{1,4})\s+(.*)$/.exec(line);
-            if (headingMatch) {
-              const level = headingMatch[1]!.length;
-              const headingText = headingMatch[2]!;
+            let headingLevel = 0;
+            while (headingLevel < line.length && headingLevel < 5 && line[headingLevel] === '#') {
+              headingLevel += 1;
+            }
+            let headingTextStart = headingLevel;
+            if (headingLevel >= 1 && headingLevel <= 4) {
+              while (
+                headingTextStart < line.length &&
+                (line[headingTextStart] === ' ' || line[headingTextStart] === '\t')
+              ) {
+                headingTextStart += 1;
+              }
+            }
+            if (headingLevel >= 1 && headingLevel <= 4 && headingTextStart > headingLevel) {
+              const level = headingLevel;
+              const headingText = line.slice(headingTextStart);
               const el = new Y.XmlElement('heading');
               el.setAttribute('level', String(level));
               el.setAttribute('blockId', blockUuid);

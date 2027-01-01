@@ -113,14 +113,53 @@ function formatAttrs(attrs: Record<string, string | number | boolean | null | un
   return parts.join(' ');
 }
 
+function isAttrKeyChar(code: number): boolean {
+  return (
+    (code >= 97 && code <= 122) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 48 && code <= 57) ||
+    code === 95 ||
+    code === 45
+  );
+}
+
 function parseAttrs(raw: string): Record<string, string> {
   const result: Record<string, string> = {};
-  const attrRe = /([a-zA-Z0-9_-]+)=(?:"((?:[^"\\]|\\.)*)"|([^\s]+))/g;
-  for (const match of raw.matchAll(attrRe)) {
-    const key = match[1];
-    if (!key) continue;
-    const value = match[2] !== undefined ? unescapeAttrValue(match[2]) : (match[3] ?? '');
-    result[key] = value;
+  let i = 0;
+  const len = raw.length;
+  while (i < len) {
+    while (i < len && !isAttrKeyChar(raw.charCodeAt(i))) {
+      i += 1;
+    }
+    const keyStart = i;
+    while (i < len && isAttrKeyChar(raw.charCodeAt(i))) {
+      i += 1;
+    }
+    if (i === keyStart || i >= len || raw[i] !== '=') {
+      i += 1;
+      continue;
+    }
+    const key = raw.slice(keyStart, i);
+    i += 1; // skip '='
+    if (raw[i] === '"') {
+      i += 1;
+      const valStart = i;
+      while (i < len && raw[i] !== '"') {
+        if (raw[i] === '\\' && i + 1 < len) {
+          i += 2;
+        } else {
+          i += 1;
+        }
+      }
+      result[key] = unescapeAttrValue(raw.slice(valStart, i));
+      if (i < len && raw[i] === '"') i += 1;
+    } else {
+      const valStart = i;
+      while (i < len && raw[i] !== ' ' && raw[i] !== '\t' && raw[i] !== '\n' && raw[i] !== '\r') {
+        i += 1;
+      }
+      result[key] = raw.slice(valStart, i);
+    }
   }
   return result;
 }
@@ -294,93 +333,234 @@ function applyMarkToInline(
   });
 }
 
+function isAllowedSpanAttrSegment(attrStr: string): boolean {
+  let i = 0;
+  const len = attrStr.length;
+  let seen = 0;
+  while (i < len) {
+    while (i < len && (attrStr[i] === ' ' || attrStr[i] === '\t')) i += 1;
+    if (i >= len) break;
+    if (attrStr.startsWith('data-text-color="', i)) {
+      const close = attrStr.indexOf('"', i + 17);
+      if (close === -1) return false;
+      i = close + 1;
+      seen += 1;
+    } else if (attrStr.startsWith('data-bg-color="', i)) {
+      const close = attrStr.indexOf('"', i + 15);
+      if (close === -1) return false;
+      i = close + 1;
+      seen += 1;
+    } else {
+      return false;
+    }
+  }
+  return seen > 0;
+}
+
 function parseInline(text: string): JSONContent[] {
   if (!text) return [];
   const result: JSONContent[] = [];
+  let plainStart = 0;
+  let i = 0;
+  const len = text.length;
 
-  // Ordered from most-specific/HTML/wikilink/equation to simple Markdown marks
-  const tokenRe =
-    /(<span\s+(?:data-text-color="[^"]*"|data-bg-color="[^"]*"|\s)+>[\s\S]*?<\/span>|<u>[\s\S]*?<\/u>|<br\s*\/?>|\[\[[^\]|]+(?:\|[^\]]+)?\]\]|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*|`[^`]+`|\$[^$\n]+\$)/g;
-  let lastIndex = 0;
-
-  for (const match of text.matchAll(tokenRe)) {
-    const idx = match.index ?? 0;
-    if (idx > lastIndex) {
-      result.push({ type: 'text', text: text.slice(lastIndex, idx) });
+  const flushPlain = (end: number): void => {
+    if (end > plainStart) {
+      result.push({ type: 'text', text: text.slice(plainStart, end) });
     }
-    const token = match[0];
+  };
 
-    if (token.startsWith('<br')) {
-      result.push({ type: 'hardBreak' });
-    } else if (token.startsWith('<span ')) {
-      const spanMatch = /^<span\s+([^>]+)>([\s\S]*)<\/span>$/.exec(token);
-      if (spanMatch) {
-        const attrs = parseAttrs(spanMatch[1] ?? '');
-        const inner = parseInline(spanMatch[2] ?? '');
-        const colorAttrs: Record<string, unknown> = {};
-        if (attrs['data-text-color']) colorAttrs['textColor'] = attrs['data-text-color'];
-        if (attrs['data-bg-color']) colorAttrs['backgroundColor'] = attrs['data-bg-color'];
-        result.push(...applyMarkToInline(inner, { type: 'notionColor', attrs: colorAttrs }));
+  while (i < len) {
+    const ch = text[i];
+
+    // <span data-text-color="..." data-bg-color="...">...</span> | <u>...</u> | <br/>
+    if (ch === '<') {
+      if (text.startsWith('<span ', i) || text.startsWith('<span\t', i)) {
+        const gt = text.indexOf('>', i + 6);
+        if (gt > i + 6) {
+          const attrStr = text.slice(i + 6, gt);
+          if (isAllowedSpanAttrSegment(attrStr)) {
+            const closeSpan = text.indexOf('</span>', gt + 1);
+            if (closeSpan !== -1) {
+              flushPlain(i);
+              const attrs = parseAttrs(attrStr);
+              const inner = parseInline(text.slice(gt + 1, closeSpan));
+              const colorAttrs: Record<string, unknown> = {};
+              if (attrs['data-text-color']) colorAttrs['textColor'] = attrs['data-text-color'];
+              if (attrs['data-bg-color']) colorAttrs['backgroundColor'] = attrs['data-bg-color'];
+              result.push(...applyMarkToInline(inner, { type: 'notionColor', attrs: colorAttrs }));
+              i = closeSpan + 7;
+              plainStart = i;
+              continue;
+            }
+          }
+        }
+      } else if (text.startsWith('<u>', i)) {
+        const closeU = text.indexOf('</u>', i + 3);
+        if (closeU !== -1) {
+          flushPlain(i);
+          const inner = parseInline(text.slice(i + 3, closeU));
+          result.push(...applyMarkToInline(inner, { type: 'underline' }));
+          i = closeU + 4;
+          plainStart = i;
+          continue;
+        }
+      } else if (text.startsWith('<br', i)) {
+        let j = i + 3;
+        while (j < len && (text[j] === ' ' || text[j] === '\t')) j += 1;
+        if (text[j] === '/') j += 1;
+        if (text[j] === '>') {
+          flushPlain(i);
+          result.push({ type: 'hardBreak' });
+          i = j + 1;
+          plainStart = i;
+          continue;
+        }
       }
-    } else if (token.startsWith('<u>') && token.endsWith('</u>')) {
-      const inner = parseInline(token.slice(3, -4));
-      result.push(...applyMarkToInline(inner, { type: 'underline' }));
-    } else if (token.startsWith('[[') && token.endsWith(']]')) {
-      const inner = token.slice(2, -2);
-      const pipeIdx = inner.indexOf('|');
-      const target = pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner;
-      const label = pipeIdx >= 0 ? inner.slice(pipeIdx + 1) : inner;
-      result.push({
-        type: 'text',
-        text: label,
-        marks: [{ type: 'link', attrs: { href: `yesson://page/${encodeURIComponent(target)}` } }],
-      });
-    } else if (token.startsWith('[') && token.includes('](') && token.endsWith(')')) {
-      const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
-      if (linkMatch) {
-        const inner = parseInline(linkMatch[1] ?? '');
-        result.push(
-          ...applyMarkToInline(inner, {
-            type: 'link',
-            attrs: { href: linkMatch[2] ?? '' },
-          }),
-        );
-      }
-    } else if (token.startsWith('**') && token.endsWith('**')) {
-      const inner = parseInline(token.slice(2, -2));
-      result.push(...applyMarkToInline(inner, { type: 'bold' }));
-    } else if (token.startsWith('~~') && token.endsWith('~~')) {
-      const inner = parseInline(token.slice(2, -2));
-      result.push(...applyMarkToInline(inner, { type: 'strike' }));
-    } else if (token.startsWith('*') && token.endsWith('*')) {
-      const inner = parseInline(token.slice(1, -1));
-      result.push(...applyMarkToInline(inner, { type: 'italic' }));
-    } else if (token.startsWith('`') && token.endsWith('`')) {
-      result.push({
-        type: 'text',
-        text: token.slice(1, -1),
-        marks: [{ type: 'code' }],
-      });
-    } else if (token.startsWith('$') && token.endsWith('$') && token.length >= 3) {
-      result.push({
-        type: 'inlineEquation',
-        attrs: { latex: token.slice(1, -1) },
-      });
     }
 
-    lastIndex = idx + token.length;
+    // [[target|label]] or [[target]]
+    if (ch === '[' && text[i + 1] === '[') {
+      const closeWiki = text.indexOf(']]', i + 2);
+      if (closeWiki > i + 2) {
+        const inner = text.slice(i + 2, closeWiki);
+        if (!inner.includes(']')) {
+          const pipeIdx = inner.indexOf('|');
+          const target = pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner;
+          const label = pipeIdx >= 0 ? inner.slice(pipeIdx + 1) : inner;
+          if (target.length > 0 && (pipeIdx === -1 || label.length > 0)) {
+            flushPlain(i);
+            result.push({
+              type: 'text',
+              text: label,
+              marks: [
+                { type: 'link', attrs: { href: `yesson://page/${encodeURIComponent(target)}` } },
+              ],
+            });
+            i = closeWiki + 2;
+            plainStart = i;
+            continue;
+          }
+        }
+      }
+    }
+
+    // [label](href)
+    if (ch === '[') {
+      const closeBracket = text.indexOf(']', i + 1);
+      if (closeBracket > i + 1 && text[closeBracket + 1] === '(') {
+        const closeParen = text.indexOf(')', closeBracket + 2);
+        if (closeParen > closeBracket + 2) {
+          flushPlain(i);
+          const inner = parseInline(text.slice(i + 1, closeBracket));
+          result.push(
+            ...applyMarkToInline(inner, {
+              type: 'link',
+              attrs: { href: text.slice(closeBracket + 2, closeParen) },
+            }),
+          );
+          i = closeParen + 1;
+          plainStart = i;
+          continue;
+        }
+      }
+    }
+
+    // **bold**
+    if (ch === '*' && text[i + 1] === '*') {
+      const nextStar = text.indexOf('*', i + 2);
+      if (nextStar > i + 2 && text[nextStar + 1] === '*') {
+        flushPlain(i);
+        const inner = parseInline(text.slice(i + 2, nextStar));
+        result.push(...applyMarkToInline(inner, { type: 'bold' }));
+        i = nextStar + 2;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    // ~~strike~~
+    if (ch === '~' && text[i + 1] === '~') {
+      const nextTilde = text.indexOf('~', i + 2);
+      if (nextTilde > i + 2 && text[nextTilde + 1] === '~') {
+        flushPlain(i);
+        const inner = parseInline(text.slice(i + 2, nextTilde));
+        result.push(...applyMarkToInline(inner, { type: 'strike' }));
+        i = nextTilde + 2;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    // *italic*
+    if (ch === '*') {
+      const closeStar = text.indexOf('*', i + 1);
+      if (closeStar > i + 1) {
+        flushPlain(i);
+        const inner = parseInline(text.slice(i + 1, closeStar));
+        result.push(...applyMarkToInline(inner, { type: 'italic' }));
+        i = closeStar + 1;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    // `code`
+    if (ch === '`') {
+      const closeTick = text.indexOf('`', i + 1);
+      if (closeTick > i + 1) {
+        flushPlain(i);
+        result.push({
+          type: 'text',
+          text: text.slice(i + 1, closeTick),
+          marks: [{ type: 'code' }],
+        });
+        i = closeTick + 1;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    // $equation$
+    if (ch === '$') {
+      const closeDollar = text.indexOf('$', i + 1);
+      const nextNewline = text.indexOf('\n', i + 1);
+      if (closeDollar > i + 1 && (nextNewline === -1 || closeDollar < nextNewline)) {
+        flushPlain(i);
+        result.push({
+          type: 'inlineEquation',
+          attrs: { latex: text.slice(i + 1, closeDollar) },
+        });
+        i = closeDollar + 1;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    i += 1;
   }
 
-  if (lastIndex < text.length) {
-    result.push({ type: 'text', text: text.slice(lastIndex) });
-  }
+  flushPlain(len);
   return result;
 }
 
+const BLOCK_ID_SUFFIX_RE = /^[a-zA-Z0-9_-]{6,64}$/;
+
 function extractBlockIdSuffix(line: string): { text: string; blockId: string | null } {
-  const m = /^(.*?)\s+\^([a-zA-Z0-9_-]{6,64})$/.exec(line);
-  if (!m) return { text: line, blockId: null };
-  return { text: m[1] ?? '', blockId: m[2] ?? null };
+  const caretIdx = line.lastIndexOf('^');
+  if (caretIdx <= 0) return { text: line, blockId: null };
+  const prev = line.charCodeAt(caretIdx - 1);
+  if (prev !== 32 && prev !== 9) return { text: line, blockId: null };
+  const candidate = line.slice(caretIdx + 1);
+  if (!BLOCK_ID_SUFFIX_RE.test(candidate)) return { text: line, blockId: null };
+  let textEnd = caretIdx - 1;
+  while (
+    textEnd > 0 &&
+    (line.charCodeAt(textEnd - 1) === 32 || line.charCodeAt(textEnd - 1) === 9)
+  ) {
+    textEnd -= 1;
+  }
+  return { text: line.slice(0, textEnd), blockId: candidate };
 }
 
 function appendBlockId(line: string, node: JSONContent, includeBlockIds: boolean): string {
