@@ -346,12 +346,17 @@ test.describe('TC-M15 Browser Adversarial Red-Team Suite (XSS, Sandboxes, CORS/C
       // Probe C: `CustomView` Sandbox Escape & Bridge Forgery (`allowWrites: false`)
       // -----------------------------------------------------------------------
       await victimPage.getByTestId('sidebar-new-page-btn').click();
+      // Wait for Probe B's sandboxed HTML iframe to unmount before clicking the editor,
+      // because Probe B also left the page title empty and `POST /api/pages` is async.
+      await expect(victimPage.getByTestId('html-block-iframe')).toHaveCount(0, {
+        timeout: 15_000,
+      });
       const cvTitleInput = victimPage.getByTestId('page-title-input');
-      await expect(cvTitleInput).toHaveValue('', { timeout: 5_000 });
-      await victimPage.waitForTimeout(150);
+      await expect(cvTitleInput).toHaveValue('', { timeout: 10_000 });
       const cvEditor = victimPage.locator('[data-testid="yesson-editor"] .ProseMirror');
-      await cvEditor.click();
-      await victimPage.keyboard.type('/custom view', { delay: 15 });
+      await expect(cvEditor).toBeVisible({ timeout: 10_000 });
+      await cvEditor.locator('p').first().click();
+      await victimPage.keyboard.type('/custom', { delay: 20 });
       await expect(victimPage.getByTestId('slash-option-db_view_custom')).toBeVisible({
         timeout: 10_000,
       });
