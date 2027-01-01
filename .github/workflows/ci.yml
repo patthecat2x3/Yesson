@@ -107,7 +107,7 @@ jobs:
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Cargo registry & target
+      - name: Cache Cargo registry
         uses: actions/cache@v4
         with:
           path: |
@@ -115,10 +115,9 @@ jobs:
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-            apps/desktop/src-tauri/target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-v2-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-cargo-v2-
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -156,6 +155,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Build workspace library packages
+        run: pnpm turbo run build --filter=@yesson/contracts --filter=@yesson/editor --filter=@yesson/formula --filter=@yesson/storage --filter=@yesson/ui
 
       - name: Install pinned Playwright browsers (Chromium, Firefox, WebKit)
         run: pnpm exec playwright install chromium firefox webkit

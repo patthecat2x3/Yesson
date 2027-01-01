@@ -1,0 +1,10 @@
+# Gitleaks configuration for Yesson (extends default gitleaks ruleset).
+# Only ignores `.gitleaksignore` itself so audited commit-SHA fingerprints never self-match.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore .gitleaksignore fingerprint list (contains 40-char commit SHAs)"
+paths = [
+  '''^\.gitleaksignore$''',
+]

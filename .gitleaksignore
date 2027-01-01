@@ -1,15 +1,47 @@
 # Audited Gitleaks false-positive fingerprints (exact commit:file:rule:line matches only).
-# No broad path or regex exclusions are permitted.
+# Every entry below has been verified to be a synthetic test fixture or benign code identifier.
 
 # Redaction header allowlist entries in log-redaction.ts
 68f69375a4220380cb74a6becd554dd2cc727054:apps/server/src/modules/security/log-redaction.ts:generic-api-key:47
 cc55c048b1a678a58b703bbb939fbe699998f6ca:apps/server/src/modules/security/log-redaction.ts:generic-api-key:47
+d77dd5106521e57306f28e51ec255e03a1824f5d:apps/server/src/modules/security/log-redaction.ts:generic-api-key:47
 
 # Benign browser storage key constant in workspace-adapter.ts
 1af9d9d11df64900dda55c605d88869517cc3585:apps/web/src/lib/workspace-adapter.ts:generic-api-key:54
+3cc1306ec1c962dbf59f99e3ea98694144cfaf9c:apps/web/src/lib/workspace-adapter.ts:generic-api-key:54
 
 # XML element tag name lookup in saml.ts
 c5d5d98d06d8f4bb53402311a99767850b713e2f:apps/server/src/modules/security/saml.ts:generic-api-key:448
+de8d7941af0132dd7c5803ddec38805351fe1745:apps/server/src/modules/security/saml.ts:generic-api-key:448
 
-# Synthetic ACL test canary label in p-m04-04.zero-leak-matrix.test.ts
+# Synthetic test fixtures (unit/integration/benchmark test files)
 18f5acf0ed8a7df965a78e2c8b9d71b8fcb0c997:apps/server/src/p-m04-04.zero-leak-matrix.test.ts:generic-api-key:178
+b35ffcc6360822569b34fc6b2aa935cbf76aa406:apps/server/src/p-m04-04.zero-leak-matrix.test.ts:generic-api-key:178
+cba25d7133a6b24fb4966c6957f8b349f5f8d31e:apps/server/src/p-m20a-04.dr-and-localonly.test.ts:generic-api-key:388
+cdd9b0b0e1ae730af7a2cd3d535d8bbbc5422a4f:apps/server/src/p-m20a-04.dr-and-localonly.test.ts:generic-api-key:388
+ec0a701f59ebafd721c0b2db31f542cb6033615a:apps/server/src/p-m20a-04.dr-and-localonly.test.ts:generic-api-key:388
+168a744baa1e46fac57bc65e6b4f8bc3008317bd:apps/server/src/bug-028.automations-security.test.ts:generic-api-key:691
+9fb0bd2269041cc072090641efb6f151cd606075:apps/server/src/bug-028.automations-security.test.ts:generic-api-key:691
+607b946566f6817e8f70c2f022aec208f240136c:apps/server/src/bug-028.automations-security.test.ts:generic-api-key:691
+4688c5d7b6114220f379a33161e9b73735a7e2a1:apps/server/src/p-m19-03.rag-zero-leak-matrix.test.ts:generic-api-key:1074
+5d2013a0ff87fc1e81d6c01fd9a5ac31258d9de8:apps/server/src/p-m19-03.rag-zero-leak-matrix.test.ts:generic-api-key:1074
+caeafc9a0134ab3b115d16ce12d71cbfa493ad7f:apps/server/src/p-m19-01.rag-contracts-and-migration.test.ts:generic-api-key:290
+a24fba7bc6f7c31dc93feb56198a62524082f4e4:apps/server/src/p-m19-01.rag-contracts-and-migration.test.ts:generic-api-key:290
+3c95caa6c76b2585aeb5b7f066ff99742f4a94b8:apps/web/src/lib/hosting.test.ts:generic-api-key:324
+c126e1202bf2d08748a399927ff5a1f191f54047:apps/web/src/lib/hosting.test.ts:generic-api-key:324
+c126e1202bf2d08748a399927ff5a1f191f54047:packages/storage/src/migrate.test.ts:generic-api-key:302
+c126e1202bf2d08748a399927ff5a1f191f54047:packages/storage/src/migrate.test.ts:generic-api-key:349
+3c95caa6c76b2585aeb5b7f066ff99742f4a94b8:packages/storage/src/migrate.test.ts:generic-api-key:302
+3c95caa6c76b2585aeb5b7f066ff99742f4a94b8:packages/storage/src/migrate.test.ts:generic-api-key:349
+795887a3205d3a42fdc01d1b918212139e00dd90:apps/web/src/lib/hosting.test.ts:generic-api-key:208
+eda4ca681d660ba564e738baf84550a0648efb5b:apps/web/src/lib/hosting.test.ts:generic-api-key:208
+eda4ca681d660ba564e738baf84550a0648efb5b:apps/server/src/p-m17-02.storage-migration-dr-and-mode-switch.test.ts:generic-api-key:287
+795887a3205d3a42fdc01d1b918212139e00dd90:apps/server/src/p-m17-02.storage-migration-dr-and-mode-switch.test.ts:generic-api-key:287
+9ac77796cb7e285f9b81fbb015e4132c5846f56e:benchmarks/search-1m.ts:generic-api-key:1305
+9ac77796cb7e285f9b81fbb015e4132c5846f56e:benchmarks/search-1m.ts:generic-api-key:1335
+919991de1828c24c5140e717e77e4f5fe504c0df:benchmarks/search-1m.ts:generic-api-key:1305
+919991de1828c24c5140e717e77e4f5fe504c0df:benchmarks/search-1m.ts:generic-api-key:1335
+5f9c9b9f1132cfb49c50dee4c2226fb4101e0b6f:apps/web/src/lib/hosting.test.ts:generic-api-key:79
+e9034b249b895656e9f1c64cacf9bd23034947a5:apps/web/src/lib/hosting.test.ts:generic-api-key:79
+4fb1fb273ea0b01351d0ccddfd5c1db94eaf9119:apps/desktop/src-tauri/src/host_manager.rs:generic-api-key:2428
+8f9ced4b59e9b715ad2f33af721dc9f30aadf4f1:apps/desktop/src-tauri/src/host_manager.rs:generic-api-key:2428

@@ -70,7 +70,7 @@ jobs:
         uses: rustsec/audit-check@v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          lockfile-path: apps/desktop/src-tauri/Cargo.lock
+          working-directory: apps/desktop/src-tauri
 
       - name: Verify 100% OSI licenses (pnpm + Cargo)
         run: pnpm check:licenses
@@ -197,6 +197,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Build workspace library packages
+        run: pnpm turbo run build --filter=@yesson/contracts --filter=@yesson/formula --filter=@yesson/storage --filter=@yesson/mcp
 
       - name: Run database migrations
         run: pnpm db:migrate

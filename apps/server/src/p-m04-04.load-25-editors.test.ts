@@ -189,16 +189,18 @@ describe('P-M04-04 / TC-M04 / ISS-02 — 50 Simultaneous Yjs Co-Editors 30-Secon
     }
     await bundleA?.close();
     await bundleB?.close();
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 350));
     if (db) {
       for (const wsId of createdWorkspaceIds) {
-        for (let attempt = 0; attempt < 3; attempt += 1) {
+        for (let attempt = 0; attempt < 8; attempt += 1) {
           try {
+            await db.deleteFrom('yjs_update').where('workspace_id', '=', wsId).execute();
+            await db.deleteFrom('yjs_doc').where('workspace_id', '=', wsId).execute();
             await db.deleteFrom('workspace').where('id', '=', wsId).execute();
             break;
           } catch (err) {
-            if ((err as { code?: string }).code === '40P01' && attempt < 2) {
-              await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+            if ((err as { code?: string }).code === '40P01' && attempt < 7) {
+              await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
               continue;
             }
             throw err;
