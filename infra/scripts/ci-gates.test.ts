@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { ISOLATED_TEST_FILES } from '../../vitest.config';
 import { bumpVersions, checkVersions, normalizeSemVer } from './bump-version.mjs';
 import { BANNED_PACKAGES, evaluateSpdxExpression } from './check-licenses.mjs';
 import { isForbiddenFilePath, scanTextForSecrets } from './check-secrets.mjs';
@@ -478,5 +479,26 @@ describe('CI Gate: Version-Sync CLI (infra/scripts/bump-version.mjs)', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Vitest isolation of timing- and lock-sensitive tests', () => {
+  it('lists every test file that measures time, runs a benchmark, issues ANALYZE, or counts all rows', () => {
+    const needsIsolation =
+      /performance\.now\(|benchmarks\/|`ANALYZE |createProductionHostingExecutors/;
+    const sensitive = ['apps', 'packages']
+      .flatMap((group) =>
+        fs.readdirSync(path.join(REPO_ROOT, group)).map((name) => `${group}/${name}/src`),
+      )
+      .filter((srcDir) => fs.existsSync(path.join(REPO_ROOT, srcDir)))
+      .flatMap((srcDir) =>
+        fs
+          .readdirSync(path.join(REPO_ROOT, srcDir), { recursive: true, encoding: 'utf8' })
+          .filter((file) => file.endsWith('.test.ts'))
+          .map((file) => `${srcDir}/${file.replace(/\\/g, '/')}`),
+      )
+      .filter((file) => needsIsolation.test(fs.readFileSync(path.join(REPO_ROOT, file), 'utf8')));
+
+    expect([...ISOLATED_TEST_FILES].sort()).toEqual(sensitive.sort());
   });
 });

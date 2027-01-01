@@ -251,42 +251,35 @@ describe('P-M20A-04: BUG-036 Real Async Hosting DR Executors & BUG-037 LocalOnly
 
     try {
       // 1 & 2. Create backup via real async pg_dump executor & verify restore drill passes 5/5
-      // when live counts match snapshot (retry up to 4× if a parallel Vitest worker mutates
-      // shared `yesson_dev` rows in the brief window between backup and Gate 3 verification).
-      let created!: ReturnType<typeof CreateHostBackupResponseSchema.parse>;
-      let passDrill!: ReturnType<typeof HostRestoreDrillReportSchema.parse>;
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const backupRes = await app.inject({
-          method: 'POST',
-          url: '/host-admin/backups',
-          headers: hostHeaders,
-          payload: { kind: 'full', label: `gate3-drift-test-${attempt}`, include_blobs: true },
-        });
-        expect(backupRes.statusCode, backupRes.body).toBe(201);
-        created = CreateHostBackupResponseSchema.parse(backupRes.json());
-        expect(created.snapshot.database_included).toBe(true);
-        expect(created.snapshot.verified).toBe(true);
-        expect(recordedCalls.some((c) => c.file === 'pg_dump')).toBe(true);
+      // when live counts match snapshot. Counts cover the whole database, so this file is listed in
+      // ISOLATED_TEST_FILES (vitest.config.ts): no other test may write rows while it runs.
+      const backupRes = await app.inject({
+        method: 'POST',
+        url: '/host-admin/backups',
+        headers: hostHeaders,
+        payload: { kind: 'full', label: 'gate3-drift-test', include_blobs: true },
+      });
+      expect(backupRes.statusCode, backupRes.body).toBe(201);
+      const created = CreateHostBackupResponseSchema.parse(backupRes.json());
+      expect(created.snapshot.database_included).toBe(true);
+      expect(created.snapshot.verified).toBe(true);
+      expect(recordedCalls.some((c) => c.file === 'pg_dump')).toBe(true);
 
-        // Verify SHA256SUMS.txt includes postgres/yesson.dump
-        const sumsText = fs.readFileSync(
-          path.join(backupRoot, created.snapshot.id, 'SHA256SUMS.txt'),
-          'utf8',
-        );
-        expect(sumsText).toContain('postgres/yesson.dump');
+      // Verify SHA256SUMS.txt includes postgres/yesson.dump
+      const sumsText = fs.readFileSync(
+        path.join(backupRoot, created.snapshot.id, 'SHA256SUMS.txt'),
+        'utf8',
+      );
+      expect(sumsText).toContain('postgres/yesson.dump');
 
-        const passDrillRes = await app.inject({
-          method: 'POST',
-          url: '/host-admin/dr/restore-drill',
-          headers: hostHeaders,
-          payload: { backup_id: created.snapshot.id },
-        });
-        expect(passDrillRes.statusCode, passDrillRes.body).toBe(201);
-        passDrill = HostRestoreDrillReportSchema.parse(passDrillRes.json());
-        if (passDrill.status === 'pass') break;
-        const failedIds = passDrill.gates.filter((g) => g.status !== 'pass').map((g) => g.id);
-        if (failedIds.length !== 1 || failedIds[0] !== 'row_counts_match') break;
-      }
+      const passDrillRes = await app.inject({
+        method: 'POST',
+        url: '/host-admin/dr/restore-drill',
+        headers: hostHeaders,
+        payload: { backup_id: created.snapshot.id },
+      });
+      expect(passDrillRes.statusCode, passDrillRes.body).toBe(201);
+      const passDrill = HostRestoreDrillReportSchema.parse(passDrillRes.json());
       expect(passDrill.status).toBe('pass');
       expect(passDrill.gates.every((g) => g.status === 'pass')).toBe(true);
 
