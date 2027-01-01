@@ -196,6 +196,7 @@ jobs:
               'ms12-cross-browser-smoke.spec.ts',
               'editor-5k-perf.spec.ts',
               'ms07-visual-and-perf-parity.spec.ts',
+              'p-m20a-06-perf-and-memory.spec.ts',
             ]);
             const files = fs.readdirSync('e2e')
               .filter((f) => f.endsWith('.spec.ts') && !dbSpecs.has(f) && !skipAlreadyRun.has(f))
@@ -206,7 +207,7 @@ jobs:
           "
 
       - name: Run Serialized Performance-Sensitive E2E Gates
-        run: pnpm exec playwright test e2e/editor-5k-perf.spec.ts e2e/ms07-visual-and-perf-parity.spec.ts --project=chromium --workers=1
+        run: pnpm exec playwright test e2e/editor-5k-perf.spec.ts e2e/ms07-visual-and-perf-parity.spec.ts e2e/p-m20a-06-perf-and-memory.spec.ts --project=chromium --workers=1
 
       - name: Upload Playwright report & visual diff artifacts on failure
         if: failure()

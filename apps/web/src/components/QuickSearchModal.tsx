@@ -1576,8 +1576,22 @@ export function QuickSearchModal({
                       ? getPagePlainText(selectedEntry.page.id).slice(0, 420) ||
                         'Press Enter to open this page.'
                       : selectedEntry.kind === 'server_item'
-                        ? selectedEntry.item.snippet?.replace(/<[^>]+>/g, '') ||
-                          'Press Enter to open this result.'
+                        ? (() => {
+                            const raw = selectedEntry.item.snippet ?? '';
+                            let plain = '';
+                            let inTag = false;
+                            for (let i = 0; i < raw.length; i += 1) {
+                              const ch = raw[i];
+                              if (ch === '<') {
+                                inTag = true;
+                              } else if (ch === '>') {
+                                inTag = false;
+                              } else if (!inTag) {
+                                plain += ch;
+                              }
+                            }
+                            return plain.trim() || 'Press Enter to open this result.';
+                          })()
                         : selectedEntry.kind === 'database_row'
                           ? selectedEntry.snippet || 'Press Enter to open this database row.'
                           : selectedEntry.subtitle}

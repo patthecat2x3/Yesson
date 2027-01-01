@@ -84,9 +84,16 @@ export const RAG_CLOUD_PRESETS: Readonly<Record<RagCloudPresetId, RagEmbeddingPr
 };
 
 export function detectCloudPresetFromUrl(baseUrl: string): RagCloudPresetId {
-  const lower = baseUrl.trim().toLowerCase();
-  if (lower.includes('voyageai.com')) return 'voyage';
-  if (lower.includes('cohere.com')) return 'cohere';
+  const trimmed = baseUrl.trim();
+  if (!trimmed) return 'openai';
+  try {
+    const parsed = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'voyageai.com' || host.endsWith('.voyageai.com')) return 'voyage';
+    if (host === 'cohere.com' || host.endsWith('.cohere.com')) return 'cohere';
+  } catch {
+    // Fall back to default preset for malformed URLs
+  }
   return 'openai';
 }
 

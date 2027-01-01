@@ -86,16 +86,32 @@ function parseAttributes(rawAttrStr: string): Record<string, string> {
   return attrs;
 }
 
+function stripHtmlCommentsAndDoctype(input: string): string {
+  let out = '';
+  let i = 0;
+  const len = input.length;
+  while (i < len) {
+    if (input.startsWith('<!--', i)) {
+      const end = input.indexOf('-->', i + 4);
+      i = end === -1 ? len : end + 3;
+      continue;
+    }
+    if (input[i] === '<' && input.slice(i, i + 9).toLowerCase() === '<!doctype') {
+      const end = input.indexOf('>', i + 9);
+      i = end === -1 ? len : end + 1;
+      continue;
+    }
+    out += input[i];
+    i += 1;
+  }
+  return out;
+}
+
 /**
  * Lightweight, zero-dependency HTML5 tree parser for standalone HTML imports.
  */
 export function parseHtmlTree(html: string): HtmlNode {
-  let cleaned = html;
-  let prev: string;
-  do {
-    prev = cleaned;
-    cleaned = cleaned.replace(/<!--[\s\S]*?-->/g, '').replace(/<!DOCTYPE[^>]*>/gi, '');
-  } while (cleaned !== prev);
+  const cleaned = stripHtmlCommentsAndDoctype(html);
 
   const root: HtmlNode = { kind: 'element', tag: 'document', attrs: {}, children: [] };
   const stack: HtmlNode[] = [root];
