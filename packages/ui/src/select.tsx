@@ -2,6 +2,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState 
 import { computeRovingIndex } from './focus.js';
 import { Popover } from './popover.js';
 import { cn } from './utils.js';
+import { useUiLabels } from './labels.js';
 
 export interface SelectOption<T extends string = string> {
   value: T;
@@ -39,7 +40,7 @@ export function Select<T extends string = string>({
   value,
   onValueChange,
   options,
-  placeholder = 'Select…',
+  placeholder: placeholderProp,
   disabled = false,
   size = 'sm',
   fullWidth = false,
@@ -50,6 +51,8 @@ export function Select<T extends string = string>({
   ariaLabelledBy,
   id,
 }: SelectProps<T>) {
+  const labels = useUiLabels();
+  const placeholder = placeholderProp ?? labels.selectPlaceholder;
   const generatedId = useId();
   const listboxId = `${id ?? generatedId}-listbox`;
   const [open, setOpen] = useState(false);
@@ -198,7 +201,7 @@ export function Select<T extends string = string>({
         align="start"
         sideOffset={4}
         role="listbox"
-        ariaLabel={ariaLabel ?? 'Options'}
+        ariaLabel={ariaLabel ?? labels.options}
         autoFocus={false}
         returnFocus={true}
         onKeyDown={handleListboxKeyDown}

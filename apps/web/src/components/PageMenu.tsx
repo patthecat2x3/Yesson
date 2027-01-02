@@ -157,14 +157,14 @@ export function PageMenu({
   onToggleAvailableOffline,
   onToggleIncludeSubpagesOffline,
 }: PageMenuProps) {
-  const { formatPrefs, t } = useI18n();
+  const { formatPrefs, t, tSource } = useI18n();
   const exportDisabled = Boolean(securityPolicy?.disable_export);
   const pdfDegraded = !exportDisabled && !pdfExportAvailable;
   const pdfDisabled = exportDisabled || !pdfExportAvailable;
   const pdfTooltip = exportDisabled
     ? t('common.exportIsDisabledBySecurityPolicy')
     : !pdfExportAvailable
-      ? formatPdfDegradedTooltip(pdfExportUnavailableReason)
+      ? tSource(formatPdfDegradedTooltip(pdfExportUnavailableReason))
       : undefined;
   const crossWorkspaceDuplicateDisabled = Boolean(
     securityPolicy?.disable_duplicate_to_other_workspaces,

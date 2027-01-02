@@ -1,5 +1,6 @@
 import type { CollaboratorPresence } from '@yesson/editor';
 import { Tooltip } from '@yesson/ui';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface PresenceAvatarStackProps {
   collaborators: readonly CollaboratorPresence[];
@@ -23,6 +24,7 @@ export function PresenceAvatarStack({
   maxVisible = 5,
   onJumpToCollaborator,
 }: PresenceAvatarStackProps) {
+  const { t } = useI18n();
   if (collaborators.length === 0) {
     return null;
   }
@@ -33,15 +35,15 @@ export function PresenceAvatarStack({
   return (
     <div
       role="group"
-      aria-label="Viewing now"
+      aria-label={t('common.viewingNow')}
       data-testid="presence-avatar-stack"
       className="flex items-center -space-x-1.5 mr-1.5"
     >
       {visible.map((collab) => {
         const canJump = Boolean(collab.activeBlockId);
         const title = canJump
-          ? `${collab.name} — Viewing now (click to jump to block)`
-          : `${collab.name} — Viewing now`;
+          ? t('common.nameViewingNowClickToJump', { name: collab.name })
+          : t('common.nameViewingNow', { name: collab.name });
 
         return (
           <Tooltip key={`${collab.clientId}-${collab.id}`} content={title} side="bottom">
@@ -85,7 +87,7 @@ export function PresenceAvatarStack({
       {overflowCount > 0 && (
         <span
           data-testid="presence-avatar-overflow"
-          title={`${overflowCount} more viewing now`}
+          title={t('common.overflowCountMoreViewingNow', { overflowCount })}
           className="flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[10px] font-medium"
           style={{
             backgroundColor: 'var(--yesson-bg-subtle)',

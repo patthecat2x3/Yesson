@@ -38,6 +38,8 @@ import type {
   EvaluatedRow,
 } from '../types';
 import { DEFAULT_CHART_VIEW_SETTINGS, getSelectOptions } from '../types';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
+import type { Translate } from '../../../lib/i18n/types';
 
 export interface ChartViewProps {
   collection: ClientCollection;
@@ -73,6 +75,7 @@ const CHART_PALETTES: Record<ChartColorPalette, readonly string[]> = {
 function bucketDateClient(
   rawDate: string,
   granularity: ChartDateBucket,
+  t: Translate,
 ): { key: string; label: string } {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawDate.trim());
   let year: number;
@@ -84,7 +87,7 @@ function bucketDateClient(
     day = Number(m[3]);
   } else {
     const d = new Date(rawDate);
-    if (Number.isNaN(d.getTime())) return { key: '__empty__', label: 'Empty' };
+    if (Number.isNaN(d.getTime())) return { key: '__empty__', label: t('databases.emptyBucket') };
     year = d.getUTCFullYear();
     month = d.getUTCMonth() + 1;
     day = d.getUTCDate();
@@ -100,7 +103,7 @@ function bucketDateClient(
       const dow = (utc.getUTCDay() + 6) % 7;
       utc.setUTCDate(utc.getUTCDate() - dow);
       const k = `${utc.getUTCFullYear()}-${pad2(utc.getUTCMonth() + 1)}-${pad2(utc.getUTCDate())}`;
-      return { key: k, label: `Week of ${k}` };
+      return { key: k, label: t('databases.weekOfK', { k }) };
     }
     case 'quarter': {
       const q = Math.floor((month - 1) / 3) + 1;
@@ -128,10 +131,11 @@ function extractClientDimKeys(
   er: EvaluatedRow,
   prop: ClientPropertyDef,
   dateBucket: ChartDateBucket,
+  t: Translate,
 ): Array<{ key: string; label: string }> {
   const raw = getRowValue(er, prop);
   if (raw === null || raw === undefined || raw === '') {
-    return [{ key: '__empty__', label: 'Empty' }];
+    return [{ key: '__empty__', label: t('databases.emptyBucket') }];
   }
   if (prop.type === 'select' || prop.type === 'status') {
     const opts = getSelectOptions(prop);
@@ -142,7 +146,7 @@ function extractClientDimKeys(
   if (prop.type === 'multi_select') {
     const opts = getSelectOptions(prop);
     const arr = Array.isArray(raw) ? raw : [raw];
-    if (arr.length === 0) return [{ key: '__empty__', label: 'Empty' }];
+    if (arr.length === 0) return [{ key: '__empty__', label: t('databases.emptyBucket') }];
     return arr.map((item) => {
       const id = String(item);
       const found = opts.find((o) => o.id === id);
@@ -154,25 +158,33 @@ function extractClientDimKeys(
       typeof raw === 'object' && raw !== null && 'start' in raw
         ? String((raw as { start?: unknown }).start ?? '')
         : String(raw);
-    if (!start) return [{ key: '__empty__', label: 'Empty' }];
-    return [bucketDateClient(start, dateBucket)];
+    if (!start) return [{ key: '__empty__', label: t('databases.emptyBucket') }];
+    return [bucketDateClient(start, dateBucket, t)];
   }
   if (prop.type === 'checkbox') {
-    return [{ key: raw ? 'true' : 'false', label: raw ? 'Checked' : 'Unchecked' }];
+    return [
+      {
+        key: raw ? 'true' : 'false',
+        label: raw ? t('databases.checked') : t('databases.unchecked'),
+      },
+    ];
   }
   if (prop.type === 'place') {
     if (typeof raw === 'object' && raw !== null && 'name' in raw) {
       const name = String((raw as { name?: unknown }).name ?? '').trim();
-      return name ? [{ key: name, label: name }] : [{ key: '__empty__', label: 'Empty' }];
+      return name
+        ? [{ key: name, label: name }]
+        : [{ key: '__empty__', label: t('databases.emptyBucket') }];
     }
   }
   if (typeof raw === 'object' && raw !== null && 'value' in raw) {
     const v = (raw as { value?: unknown }).value;
-    if (v === null || v === undefined || v === '') return [{ key: '__empty__', label: 'Empty' }];
+    if (v === null || v === undefined || v === '')
+      return [{ key: '__empty__', label: t('databases.emptyBucket') }];
     return [{ key: String(v), label: String(v) }];
   }
   const s = String(raw).trim();
-  return s ? [{ key: s, label: s }] : [{ key: '__empty__', label: 'Empty' }];
+  return s ? [{ key: s, label: s }] : [{ key: '__empty__', label: t('databases.emptyBucket') }];
 }
 
 function extractClientNumber(er: EvaluatedRow, prop: ClientPropertyDef | null): number | null {
@@ -240,6 +252,7 @@ export function ChartView({
   onOpenRow,
   compact = false,
 }: ChartViewProps) {
+  const { t } = useI18n();
   const [showConfig, setShowConfig] = useState(false);
   const [drillBucketKey, setDrillBucketKey] = useState<string | null>(null);
   const cfg: ChartViewSettings = {
@@ -308,7 +321,7 @@ export function ChartView({
         key: defaultSeriesKey,
         label:
           cfg.aggregation === 'count'
-            ? 'Count'
+            ? t('databases.count')
             : `${cfg.aggregation.toUpperCase()}(${yProp?.name ?? ''})`,
       });
     }
@@ -325,9 +338,9 @@ export function ChartView({
     >();
 
     for (const er of rows) {
-      const xDims = extractClientDimKeys(er, xProp, cfg.dateBucket);
+      const xDims = extractClientDimKeys(er, xProp, cfg.dateBucket, t);
       const sDims = groupProp
-        ? extractClientDimKeys(er, groupProp, cfg.dateBucket)
+        ? extractClientDimKeys(er, groupProp, cfg.dateBucket, t)
         : [{ key: defaultSeriesKey, label: seriesMap.get(defaultSeriesKey)!.label }];
       const num = extractClientNumber(er, yProp);
 
@@ -407,6 +420,7 @@ export function ChartView({
     rows,
     xProp,
     yProp,
+    t,
   ]);
 
   const drillRows = drillBucketKey ? (rowsByBucketKey.get(drillBucketKey) ?? []) : [];
@@ -415,11 +429,11 @@ export function ChartView({
     : '';
 
   const colors = CHART_PALETTES[cfg.palette] ?? CHART_PALETTES.colorful;
-  const resolvedXAxisLabel = cfg.xAxisLabel.trim() || xProp?.name || 'Category';
+  const resolvedXAxisLabel = cfg.xAxisLabel.trim() || xProp?.name || t('databases.category');
   const resolvedYAxisLabel =
     cfg.yAxisLabel.trim() ||
     (cfg.aggregation === 'count'
-      ? 'Count'
+      ? t('databases.count')
       : `${cfg.aggregation.toUpperCase()} (${yProp?.name ?? ''})`);
 
   return (
@@ -438,10 +452,10 @@ export function ChartView({
         >
           {(
             [
-              { type: 'vertical_bar', label: 'Vertical Bar', icon: BarChart3 },
-              { type: 'horizontal_bar', label: 'Horizontal Bar', icon: BarChart3 },
-              { type: 'line', label: 'Line', icon: LineChartIcon },
-              { type: 'donut', label: 'Donut', icon: PieChartIcon },
+              { type: 'vertical_bar', label: t('databases.verticalBar'), icon: BarChart3 },
+              { type: 'horizontal_bar', label: t('databases.horizontalBar'), icon: BarChart3 },
+              { type: 'line', label: t('databases.line'), icon: LineChartIcon },
+              { type: 'donut', label: t('databases.donut'), icon: PieChartIcon },
             ] as { type: ChartType; label: string; icon: typeof BarChart3 }[]
           ).map((item) => {
             const Icon = item.icon;
@@ -482,7 +496,7 @@ export function ChartView({
           }}
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
-          <span>{showConfig ? 'Done' : 'Edit chart'}</span>
+          <span>{showConfig ? t('editor.done') : t('databases.editChart')}</span>
         </button>
       </div>
 
@@ -507,7 +521,7 @@ export function ChartView({
               className="flex h-full items-center justify-center text-sm"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              No matching rows to plot.
+              {t('databases.noMatchingRowsToPlot')}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -766,7 +780,7 @@ export function ChartView({
                 {grandTotal}
               </span>
               <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Total
+                {t('hosting.total')}
               </span>
             </div>
           )}
@@ -786,10 +800,10 @@ export function ChartView({
               className="flex items-center justify-between border-b pb-1.5"
               style={{ borderColor: 'var(--yesson-border)' }}
             >
-              <span className="font-semibold">Edit chart</span>
+              <span className="font-semibold">{t('databases.editChart')}</span>
               <button
                 type="button"
-                aria-label="Close chart options"
+                aria-label={t('databases.closeChartOptions')}
                 onClick={() => setShowConfig(false)}
                 className="rounded p-0.5 yesson-hover cursor-pointer"
                 style={{ color: 'var(--yesson-text-muted)' }}
@@ -803,11 +817,11 @@ export function ChartView({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                X-Axis / Group
+                {t('databases.xAxisGroup')}
               </div>
               <Select
                 data-testid="chart-x-property-select"
-                ariaLabel="X-Axis property"
+                ariaLabel={t('databases.xAxisProperty')}
                 value={xProp?.id ?? ''}
                 onValueChange={(val) => updateChart({ xPropertyId: val || null })}
                 options={collection.properties.map((p) => ({ value: p.id, label: p.name }))}
@@ -820,19 +834,19 @@ export function ChartView({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Aggregation
+                {t('databases.aggregation')}
               </div>
               <Select
                 data-testid="chart-aggregation-select"
-                ariaLabel="Aggregation"
+                ariaLabel={t('databases.aggregation')}
                 value={cfg.aggregation}
                 onValueChange={(val) => updateChart({ aggregation: val as ChartAggregationFn })}
                 options={[
-                  { value: 'count', label: 'Count' },
-                  { value: 'sum', label: 'Sum' },
-                  { value: 'avg', label: 'Average' },
-                  { value: 'min', label: 'Min' },
-                  { value: 'max', label: 'Max' },
+                  { value: 'count', label: t('databases.count') },
+                  { value: 'sum', label: t('databases.calculation.sum') },
+                  { value: 'avg', label: t('databases.calculation.average') },
+                  { value: 'min', label: t('databases.calculation.min') },
+                  { value: 'max', label: t('databases.calculation.max') },
                 ]}
                 className="w-full"
               />
@@ -844,11 +858,11 @@ export function ChartView({
                   className="text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Y-Axis Property
+                  {t('databases.yAxisProperty')}
                 </div>
                 <Select
                   data-testid="chart-y-property-select"
-                  ariaLabel="Y-Axis property"
+                  ariaLabel={t('databases.yAxisProperty2')}
                   value={yProp?.id ?? ''}
                   onValueChange={(val) => updateChart({ yPropertyId: val || null })}
                   options={numericProps.map((p) => ({ value: p.id, label: p.name }))}
@@ -863,17 +877,17 @@ export function ChartView({
                   className="text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Stacked / Series By
+                  {t('databases.stackedSeriesBy')}
                 </div>
                 <Select
                   data-testid="chart-stack-select"
-                  ariaLabel="Stacked series"
+                  ariaLabel={t('databases.stackedSeries')}
                   value={cfg.groupByPropertyId ?? '__none__'}
                   onValueChange={(val) =>
                     updateChart({ groupByPropertyId: val === '__none__' ? null : val })
                   }
                   options={[
-                    { value: '__none__', label: 'None (single series)' },
+                    { value: '__none__', label: t('databases.noneSingleSeries') },
                     ...collection.properties
                       .filter((p) => p.id !== xProp?.id)
                       .map((p) => ({ value: p.id, label: p.name })),
@@ -889,19 +903,19 @@ export function ChartView({
                   className="text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Date Bucket
+                  {t('databases.dateBucket')}
                 </div>
                 <Select
                   data-testid="chart-date-bucket-select"
-                  ariaLabel="Date bucket"
+                  ariaLabel={t('databases.dateBucket2')}
                   value={cfg.dateBucket}
                   onValueChange={(val) => updateChart({ dateBucket: val as ChartDateBucket })}
                   options={[
-                    { value: 'day', label: 'Day' },
-                    { value: 'week', label: 'Week' },
-                    { value: 'month', label: 'Month' },
-                    { value: 'quarter', label: 'Quarter' },
-                    { value: 'year', label: 'Year' },
+                    { value: 'day', label: t('databases.day') },
+                    { value: 'week', label: t('databases.week') },
+                    { value: 'month', label: t('databases.month') },
+                    { value: 'quarter', label: t('databases.quarter') },
+                    { value: 'year', label: t('databases.year') },
                   ]}
                   className="w-full"
                 />
@@ -913,18 +927,18 @@ export function ChartView({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Sort
+                {t('databases.sort')}
               </div>
               <Select
                 data-testid="chart-sort-select"
-                ariaLabel="Sort"
+                ariaLabel={t('databases.sort')}
                 value={cfg.sortBy}
                 onValueChange={(val) => updateChart({ sortBy: val as ChartSortBy })}
                 options={[
-                  { value: 'x_asc', label: 'X Ascending' },
-                  { value: 'x_desc', label: 'X Descending' },
-                  { value: 'y_desc', label: 'Y High → Low' },
-                  { value: 'y_asc', label: 'Y Low → High' },
+                  { value: 'x_asc', label: t('databases.xAscending') },
+                  { value: 'x_desc', label: t('databases.xDescending') },
+                  { value: 'y_desc', label: t('databases.yHighLow') },
+                  { value: 'y_asc', label: t('databases.yLowHigh') },
                 ]}
                 className="w-full"
               />
@@ -935,20 +949,20 @@ export function ChartView({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Color Palette
+                {t('databases.colorPalette')}
               </div>
               <Select
                 data-testid="chart-palette-select"
-                ariaLabel="Color palette"
+                ariaLabel={t('databases.colorPalette2')}
                 value={cfg.palette}
                 onValueChange={(val) => updateChart({ palette: val as ChartColorPalette })}
                 options={[
-                  { value: 'colorful', label: 'Notion 10-Hue' },
-                  { value: 'default', label: 'Default Blue' },
-                  { value: 'ocean', label: 'Ocean' },
-                  { value: 'sunset', label: 'Sunset' },
-                  { value: 'forest', label: 'Forest' },
-                  { value: 'monochrome', label: 'Monochrome' },
+                  { value: 'colorful', label: t('databases.notion10Hue') },
+                  { value: 'default', label: t('databases.defaultBlue') },
+                  { value: 'ocean', label: t('page.ocean') },
+                  { value: 'sunset', label: t('databases.sunset') },
+                  { value: 'forest', label: t('page.forest') },
+                  { value: 'monochrome', label: t('databases.monochrome') },
                 ]}
                 className="w-full"
               />
@@ -959,13 +973,13 @@ export function ChartView({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                X-Axis Label
+                {t('databases.xAxisLabel')}
               </div>
               <input
                 type="text"
                 data-testid="chart-x-label-input"
                 value={cfg.xAxisLabel}
-                placeholder={xProp?.name ?? 'Category'}
+                placeholder={xProp?.name ?? t('databases.category')}
                 onChange={(e) => updateChart({ xAxisLabel: e.target.value })}
                 className="h-7 w-full rounded-[6px] border px-2 text-xs"
                 style={{
@@ -981,7 +995,7 @@ export function ChartView({
                 className="text-[11px] font-medium"
                 style={{ color: 'var(--yesson-text-muted)' }}
               >
-                Y-Axis Label
+                {t('databases.yAxisLabel')}
               </div>
               <input
                 type="text"
@@ -1003,28 +1017,28 @@ export function ChartView({
               style={{ borderColor: 'var(--yesson-border)' }}
             >
               <div className="flex items-center justify-between">
-                <span>Data labels</span>
+                <span>{t('databases.dataLabels')}</span>
                 <Switch
                   data-testid="chart-show-data-labels"
-                  ariaLabel="Data labels"
+                  ariaLabel={t('databases.dataLabels')}
                   checked={cfg.showDataLabels}
                   onCheckedChange={(checked) => updateChart({ showDataLabels: checked })}
                 />
               </div>
               <div className="flex items-center justify-between">
-                <span>Axis labels</span>
+                <span>{t('databases.axisLabels')}</span>
                 <Switch
                   data-testid="chart-show-axis-labels"
-                  ariaLabel="Axis labels"
+                  ariaLabel={t('databases.axisLabels')}
                   checked={cfg.showAxisLabels}
                   onCheckedChange={(checked) => updateChart({ showAxisLabels: checked })}
                 />
               </div>
               <div className="flex items-center justify-between">
-                <span>Legend</span>
+                <span>{t('databases.legend')}</span>
                 <Switch
                   data-testid="chart-show-legend"
-                  ariaLabel="Legend"
+                  ariaLabel={t('databases.legend')}
                   checked={cfg.showLegend}
                   onCheckedChange={(checked) => updateChart({ showLegend: checked })}
                 />
@@ -1071,7 +1085,7 @@ export function ChartView({
                 }}
               >
                 {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
-                {er.row.title || 'Untitled'}
+                {er.row.title || t('common.untitled')}
               </button>
             ))}
           </div>

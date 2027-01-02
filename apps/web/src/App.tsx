@@ -248,7 +248,7 @@ export function App() {
           color: 'var(--yesson-text-muted)',
         }}
       >
-        Loading workspace...
+        {t('common.loadingWorkspace')}
       </div>
     );
   }

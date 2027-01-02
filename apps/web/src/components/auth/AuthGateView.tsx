@@ -31,6 +31,7 @@ import {
   verifyRecoveryCode,
   verifyTotp,
 } from '../../lib/auth';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 import { discoverSso, initiateSso } from '../../lib/security';
 
 export type AuthGateMode = 'sign_in' | 'sign_up' | 'forgot_password' | 'reset_password' | 'sso';
@@ -61,6 +62,7 @@ export function AuthGateView({
   onMfaVerified,
   onSignOut,
 }: AuthGateViewProps) {
+  const { t, tSource } = useI18n();
   const idPrefix = useId();
   const [mode, setMode] = useState<AuthGateMode>(() =>
     initialResetToken ? 'reset_password' : 'sign_in',
@@ -108,7 +110,7 @@ export function AuthGateView({
     e.preventDefault();
     clearFeedback();
     if (!email.trim() || !password) {
-      setError('Enter your email address and password.');
+      setError(t('auth.enterYourEmailAddressAndPassword'));
       return;
     }
     setSubmitting(true);
@@ -134,7 +136,7 @@ export function AuthGateView({
           .then((res) => setSsoResult(res))
           .catch(() => {});
       } else {
-        setError(err instanceof Error ? err.message : 'Sign-in failed.');
+        setError(err instanceof Error ? err.message : t('auth.signInFailed'));
       }
     } finally {
       setSubmitting(false);
@@ -145,15 +147,15 @@ export function AuthGateView({
     e.preventDefault();
     clearFeedback();
     if (!name.trim()) {
-      setError('Enter your full name.');
+      setError(t('auth.enterYourFullName'));
       return;
     }
     if (!email.trim() || !email.includes('@')) {
-      setError('Enter a valid email address.');
+      setError(t('auth.enterAValidEmailAddress'));
       return;
     }
     if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
+      setError(t('auth.passwordMustBeAtLeast8'));
       return;
     }
     setSubmitting(true);
@@ -165,7 +167,7 @@ export function AuthGateView({
       });
       await onAuthSessionEstablished(session);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create account.');
+      setError(err instanceof Error ? err.message : t('auth.couldNotCreateAccount'));
     } finally {
       setSubmitting(false);
     }
@@ -175,7 +177,7 @@ export function AuthGateView({
     e.preventDefault();
     clearFeedback();
     if (!resetEmail.trim() || !resetEmail.includes('@')) {
-      setError('Enter a valid account email address.');
+      setError(t('auth.enterAValidAccountEmailAddress'));
       return;
     }
     setSubmitting(true);
@@ -187,11 +189,9 @@ export function AuthGateView({
         ...(redirectTo ? { redirect_to: redirectTo } : {}),
       });
       setResetRequested(true);
-      setNotice(
-        'If an account exists for that email, a password reset link has been sent. You can also paste your reset token below.',
-      );
+      setNotice(t('auth.ifAnAccountExistsForThat'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Password reset request failed.');
+      setError(err instanceof Error ? err.message : t('auth.passwordResetRequestFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -201,11 +201,11 @@ export function AuthGateView({
     e.preventDefault();
     clearFeedback();
     if (!resetToken.trim()) {
-      setError('Enter the password reset token.');
+      setError(t('auth.enterThePasswordResetToken'));
       return;
     }
     if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters long.');
+      setError(t('auth.newPasswordMustBeAtLeast'));
       return;
     }
     setSubmitting(true);
@@ -214,12 +214,12 @@ export function AuthGateView({
         token: resetToken.trim(),
         new_password: newPassword,
       });
-      setNotice('Password updated. Sign in with your new password.');
+      setNotice(t('auth.passwordUpdatedSignInWithYour'));
       setResetToken('');
       setNewPassword('');
       setMode('sign_in');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid or expired reset token.');
+      setError(err instanceof Error ? err.message : t('auth.invalidOrExpiredResetToken'));
     } finally {
       setSubmitting(false);
     }
@@ -230,7 +230,7 @@ export function AuthGateView({
     clearFeedback();
     const normalized = ssoEmail.trim().toLowerCase();
     if (!normalized || !normalized.includes('@')) {
-      setError('Enter your work email address to look up SSO providers.');
+      setError(t('auth.enterYourWorkEmailAddressTo'));
       return;
     }
     setSsoBusy(true);
@@ -241,10 +241,10 @@ export function AuthGateView({
         setShowBreakGlassOption(true);
       }
       if (res.providers.length === 0) {
-        setNotice('No SAML 2.0 or OIDC SSO provider is configured for that email domain.');
+        setNotice(t('auth.noSaml20OrOidc'));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'SSO discovery failed.');
+      setError(err instanceof Error ? err.message : t('auth.ssoDiscoveryFailed'));
     } finally {
       setSsoBusy(false);
     }
@@ -263,7 +263,7 @@ export function AuthGateView({
         window.location.assign(res.redirect_url);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to initiate SSO sign-in.');
+      setError(err instanceof Error ? err.message : t('auth.failedToInitiateSsoSignIn'));
       setInitiatingProviderId(null);
     }
   };
@@ -272,7 +272,7 @@ export function AuthGateView({
     e.preventDefault();
     clearFeedback();
     if (!totpCode.trim()) {
-      setError('Enter the 6-digit code from your authenticator app.');
+      setError(t('auth.enterThe6DigitCodeFrom'));
       return;
     }
     setSubmitting(true);
@@ -281,7 +281,7 @@ export function AuthGateView({
       setTotpCode('');
       await onMfaVerified();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid verification code.');
+      setError(err instanceof Error ? err.message : t('auth.invalidVerificationCode'));
     } finally {
       setSubmitting(false);
     }
@@ -291,7 +291,7 @@ export function AuthGateView({
     e.preventDefault();
     clearFeedback();
     if (!recoveryCode.trim()) {
-      setError('Enter one of your single-use recovery codes.');
+      setError(t('auth.enterOneOfYourSingleUse'));
       return;
     }
     setSubmitting(true);
@@ -300,7 +300,7 @@ export function AuthGateView({
       setRecoveryCode('');
       await onMfaVerified();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid or already-used recovery code.');
+      setError(err instanceof Error ? err.message : t('auth.invalidOrAlreadyUsedRecoveryCode'));
     } finally {
       setSubmitting(false);
     }
@@ -313,7 +313,7 @@ export function AuthGateView({
       await authenticateWithPasskey();
       await onMfaVerified();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Passkey verification failed.');
+      setError(err instanceof Error ? err.message : t('auth.passkeyVerificationFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -358,13 +358,17 @@ export function AuthGateView({
               onClick={onOpenHostingPortal}
             >
               <ShieldCheck size={14} aria-hidden="true" />
-              <span>Hosting Portal</span>
+              <span>{t('nav.hostingPortal')}</span>
             </button>
           )}
           <button
             type="button"
             data-testid="auth-theme-toggle"
-            aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
+            aria-label={
+              resolvedTheme === 'dark'
+                ? t('common.switchToLightTheme')
+                : t('common.switchToDarkTheme')
+            }
             className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs yesson-hover cursor-pointer"
             style={{
               borderColor: 'var(--yesson-control-border)',
@@ -373,7 +377,7 @@ export function AuthGateView({
             onClick={onToggleTheme}
           >
             {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            <span>{resolvedTheme === 'dark' ? 'Light' : 'Dark'}</span>
+            <span>{resolvedTheme === 'dark' ? t('common.light') : t('common.dark')}</span>
           </button>
         </div>
       </header>
@@ -399,16 +403,20 @@ export function AuthGateView({
                   }}
                 >
                   <ShieldCheck size={12} aria-hidden="true" />
-                  <span>Two-step verification</span>
+                  <span>{t('auth.twoStepVerification')}</span>
                 </div>
-                <h1 className="text-xl font-semibold tracking-tight">Verify your identity</h1>
+                <h1 className="text-xl font-semibold tracking-tight">
+                  {t('auth.verifyYourIdentity')}
+                </h1>
                 <p
                   className="text-xs leading-relaxed"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
                   {pendingUser?.email
-                    ? `Complete second-factor verification for ${pendingUser.email} to unlock your workspace.`
-                    : 'Complete second-factor verification to unlock your workspace.'}
+                    ? t('auth.completeSecondFactorVerificationForEmail', {
+                        email: pendingUser.email,
+                      })
+                    : t('auth.completeSecondFactorVerificationToUnlock')}
                 </p>
               </div>
 
@@ -424,13 +432,13 @@ export function AuthGateView({
                   }}
                 >
                   <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                  <span>{error}</span>
+                  <span>{tSource(error)}</span>
                 </div>
               )}
 
               <div
                 role="tablist"
-                aria-label="Verification method"
+                aria-label={t('auth.verificationMethod')}
                 className="grid grid-cols-3 gap-1 rounded-lg border p-1 text-xs"
                 style={{
                   borderColor: 'var(--yesson-border)',
@@ -458,7 +466,7 @@ export function AuthGateView({
                     setMfaTab('totp');
                   }}
                 >
-                  Authenticator
+                  {t('auth.authenticator')}
                 </button>
                 <button
                   type="button"
@@ -481,7 +489,7 @@ export function AuthGateView({
                     setMfaTab('recovery');
                   }}
                 >
-                  Recovery code
+                  {t('auth.recoveryCode')}
                 </button>
                 <button
                   type="button"
@@ -504,7 +512,7 @@ export function AuthGateView({
                     setMfaTab('passkey');
                   }}
                 >
-                  Passkey
+                  {t('auth.passkey')}
                 </button>
               </div>
 
@@ -512,7 +520,7 @@ export function AuthGateView({
                 <form onSubmit={(e) => void handleMfaTotpSubmit(e)} className="space-y-3">
                   <div className="space-y-1">
                     <label htmlFor={`${idPrefix}-mfa-totp`} className="block text-xs font-medium">
-                      6-digit authenticator code
+                      {t('auth.6DigitAuthenticatorCode')}
                     </label>
                     <input
                       id={`${idPrefix}-mfa-totp`}
@@ -540,7 +548,7 @@ export function AuthGateView({
                     disabled={submitting}
                     className="w-full justify-center"
                   >
-                    {submitting ? 'Verifying...' : 'Verify authenticator code'}
+                    {submitting ? t('auth.verifying') : t('auth.verifyAuthenticatorCode')}
                   </Button>
                 </form>
               )}
@@ -552,7 +560,7 @@ export function AuthGateView({
                       htmlFor={`${idPrefix}-mfa-recovery`}
                       className="block text-xs font-medium"
                     >
-                      Single-use recovery code
+                      {t('auth.singleUseRecoveryCode')}
                     </label>
                     <input
                       id={`${idPrefix}-mfa-recovery`}
@@ -571,7 +579,9 @@ export function AuthGateView({
                     />
                     {mfaStatus && (
                       <p className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                        {mfaStatus.recovery_codes_remaining} unused recovery codes remaining.
+                        {t('auth.recoveryCodesRemainingUnusedRecoveryCodes', {
+                          recovery_codes_remaining: mfaStatus.recovery_codes_remaining,
+                        })}
                       </p>
                     )}
                   </div>
@@ -583,7 +593,7 @@ export function AuthGateView({
                     disabled={submitting}
                     className="w-full justify-center"
                   >
-                    {submitting ? 'Verifying...' : 'Verify recovery code'}
+                    {submitting ? t('auth.verifying') : t('auth.verifyRecoveryCode')}
                   </Button>
                 </form>
               )}
@@ -595,8 +605,8 @@ export function AuthGateView({
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
                     {mfaStatus && mfaStatus.passkey_count > 0
-                      ? 'Use your registered security key or device biometrics to verify this session.'
-                      : 'No passkeys are registered on this account yet. Use your authenticator app or a recovery code.'}
+                      ? t('auth.useYourRegisteredSecurityKeyOr')
+                      : t('auth.noPasskeysAreRegisteredOnThis')}
                   </p>
                   <Button
                     type="button"
@@ -612,7 +622,9 @@ export function AuthGateView({
                     onClick={() => void handleMfaPasskeyVerify()}
                   >
                     <Fingerprint size={15} aria-hidden="true" />
-                    <span>{submitting ? 'Waiting for passkey...' : 'Verify with passkey'}</span>
+                    <span>
+                      {submitting ? t('auth.waitingForPasskey') : t('auth.verifyWithPasskey')}
+                    </span>
                   </Button>
                 </div>
               )}
@@ -629,7 +641,7 @@ export function AuthGateView({
                   onClick={() => void onSignOut()}
                 >
                   <LogOut size={12} aria-hidden="true" />
-                  <span>Sign out and use another account</span>
+                  <span>{t('auth.signOutAndUseAnotherAccount')}</span>
                 </button>
               </div>
             </div>
@@ -638,26 +650,21 @@ export function AuthGateView({
               {/* Header & Mode Title */}
               <div className="space-y-1">
                 <h1 className="text-xl font-semibold tracking-tight">
-                  {mode === 'sign_in' && 'Sign in to Yesson'}
-                  {mode === 'sign_up' && 'Create your Yesson account'}
-                  {mode === 'forgot_password' && 'Reset your password'}
-                  {mode === 'reset_password' && 'Choose a new password'}
-                  {mode === 'sso' && 'Sign in with SSO'}
+                  {mode === 'sign_in' && t('auth.signInToYesson')}
+                  {mode === 'sign_up' && t('auth.createYourYessonAccount')}
+                  {mode === 'forgot_password' && t('auth.resetYourPassword')}
+                  {mode === 'reset_password' && t('auth.chooseANewPassword')}
+                  {mode === 'sso' && t('auth.signInWithSso')}
                 </h1>
                 <p
                   className="text-xs leading-relaxed"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  {mode === 'sign_in' &&
-                    'Enter your email and password, or continue with workspace SSO.'}
-                  {mode === 'sign_up' &&
-                    'Create an account to collaborate in your self-hosted workspace.'}
-                  {mode === 'forgot_password' &&
-                    'Enter your account email to request a single-use password reset token.'}
-                  {mode === 'reset_password' &&
-                    'Paste your password reset token and choose a new password.'}
-                  {mode === 'sso' &&
-                    'Enter your work email to discover your workspace SAML 2.0 or OIDC provider.'}
+                  {mode === 'sign_in' && t('auth.enterYourEmailAndPasswordOr')}
+                  {mode === 'sign_up' && t('auth.createAnAccountToCollaborateIn')}
+                  {mode === 'forgot_password' && t('auth.enterYourAccountEmailToRequest')}
+                  {mode === 'reset_password' && t('auth.pasteYourPasswordResetTokenAnd')}
+                  {mode === 'sso' && t('auth.enterYourWorkEmailToDiscover')}
                 </p>
               </div>
 
@@ -665,7 +672,7 @@ export function AuthGateView({
               {(mode === 'sign_in' || mode === 'sign_up' || mode === 'sso') && (
                 <div
                   role="tablist"
-                  aria-label="Authentication mode"
+                  aria-label={t('auth.authenticationMode')}
                   className="grid grid-cols-3 gap-1 rounded-lg border p-1 text-xs"
                   style={{
                     borderColor: 'var(--yesson-border)',
@@ -674,8 +681,8 @@ export function AuthGateView({
                 >
                   {(
                     [
-                      ['sign_in', 'Sign in', 'auth-mode-signin'],
-                      ['sign_up', 'Sign up', 'auth-mode-signup'],
+                      ['sign_in', t('auth.signIn'), 'auth-mode-signin'],
+                      ['sign_up', t('auth.signUp'), 'auth-mode-signup'],
                       ['sso', 'SSO', 'auth-mode-sso'],
                     ] as const
                   ).map(([tabId, label, testId]) => {
@@ -719,7 +726,7 @@ export function AuthGateView({
                   }}
                 >
                   <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                  <span>{error}</span>
+                  <span>{tSource(error)}</span>
                 </div>
               )}
 
@@ -751,7 +758,7 @@ export function AuthGateView({
                       htmlFor={`${idPrefix}-signin-email`}
                       className="block text-xs font-medium"
                     >
-                      Email
+                      {t('databases.propertyType.email')}
                     </label>
                     <input
                       id={`${idPrefix}-signin-email`}
@@ -761,7 +768,7 @@ export function AuthGateView({
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@company.com"
+                      placeholder={t('auth.nameCompanyCom')}
                       className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                       style={{
                         borderColor: 'var(--yesson-control-border)',
@@ -777,7 +784,7 @@ export function AuthGateView({
                         htmlFor={`${idPrefix}-signin-password`}
                         className="block text-xs font-medium"
                       >
-                        Password
+                        {t('auth.password')}
                       </label>
                       <button
                         type="button"
@@ -791,7 +798,7 @@ export function AuthGateView({
                           setMode('forgot_password');
                         }}
                       >
-                        Forgot password?
+                        {t('auth.forgotPassword')}
                       </button>
                     </div>
                     <input
@@ -802,7 +809,7 @@ export function AuthGateView({
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
+                      placeholder={t('auth.enterYourPassword')}
                       className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                       style={{
                         borderColor: 'var(--yesson-control-border)',
@@ -829,14 +836,14 @@ export function AuthGateView({
                         onClick={() => setShowBreakGlassOption((v) => !v)}
                       >
                         <ShieldAlert size={12} aria-hidden="true" />
-                        <span>Workspace owner break-glass recovery</span>
+                        <span>{t('auth.workspaceOwnerBreakGlassRecovery')}</span>
                       </button>
                       {showBreakGlassOption && (
                         <Switch
                           data-testid="auth-break-glass-toggle"
                           checked={breakGlass}
                           onCheckedChange={setBreakGlass}
-                          aria-label="Enable owner break-glass sign-in"
+                          aria-label={t('auth.enableOwnerBreakGlassSignIn')}
                         />
                       )}
                     </div>
@@ -845,9 +852,7 @@ export function AuthGateView({
                         className="text-[11px] leading-relaxed"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        Allows a Workspace Owner to sign in with email and password when SSO is
-                        enforced and the identity provider is unavailable. All break-glass logins
-                        are recorded in the immutable audit log.
+                        {t('auth.allowsAWorkspaceOwnerToSign')}
                       </p>
                     )}
                   </div>
@@ -860,7 +865,7 @@ export function AuthGateView({
                     disabled={submitting}
                     className="w-full justify-center"
                   >
-                    {submitting ? 'Signing in...' : 'Sign in'}
+                    {submitting ? t('auth.signingIn') : t('auth.signIn')}
                   </Button>
                 </form>
               )}
@@ -877,7 +882,7 @@ export function AuthGateView({
                       htmlFor={`${idPrefix}-signup-name`}
                       className="block text-xs font-medium"
                     >
-                      Full name
+                      {t('auth.fullName')}
                     </label>
                     <input
                       id={`${idPrefix}-signup-name`}
@@ -887,7 +892,7 @@ export function AuthGateView({
                       required
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Alex Morgan"
+                      placeholder={t('auth.alexMorgan')}
                       className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                       style={{
                         borderColor: 'var(--yesson-control-border)',
@@ -902,7 +907,7 @@ export function AuthGateView({
                       htmlFor={`${idPrefix}-signup-email`}
                       className="block text-xs font-medium"
                     >
-                      Email
+                      {t('databases.propertyType.email')}
                     </label>
                     <input
                       id={`${idPrefix}-signup-email`}
@@ -912,7 +917,7 @@ export function AuthGateView({
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@company.com"
+                      placeholder={t('auth.nameCompanyCom')}
                       className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                       style={{
                         borderColor: 'var(--yesson-control-border)',
@@ -927,7 +932,7 @@ export function AuthGateView({
                       htmlFor={`${idPrefix}-signup-password`}
                       className="block text-xs font-medium"
                     >
-                      Password
+                      {t('auth.password')}
                     </label>
                     <input
                       id={`${idPrefix}-signup-password`}
@@ -938,7 +943,7 @@ export function AuthGateView({
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Minimum 8 characters"
+                      placeholder={t('auth.minimum8Characters')}
                       className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                       style={{
                         borderColor: 'var(--yesson-control-border)',
@@ -956,7 +961,7 @@ export function AuthGateView({
                     disabled={submitting}
                     className="w-full justify-center"
                   >
-                    {submitting ? 'Creating account...' : 'Create account'}
+                    {submitting ? t('auth.creatingAccount') : t('auth.createAccount')}
                   </Button>
                 </form>
               )}
@@ -974,7 +979,7 @@ export function AuthGateView({
                         htmlFor={`${idPrefix}-sso-email`}
                         className="block text-xs font-medium"
                       >
-                        Work email
+                        {t('auth.workEmail')}
                       </label>
                       <input
                         id={`${idPrefix}-sso-email`}
@@ -984,7 +989,7 @@ export function AuthGateView({
                         required
                         value={ssoEmail}
                         onChange={(e) => setSsoEmail(e.target.value)}
-                        placeholder="you@company.com"
+                        placeholder={t('auth.youCompanyCom')}
                         className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                         style={{
                           borderColor: 'var(--yesson-control-border)',
@@ -1002,7 +1007,7 @@ export function AuthGateView({
                       className="w-full justify-center"
                     >
                       <Building2 size={14} aria-hidden="true" />
-                      <span>{ssoBusy ? 'Discovering SSO...' : 'Continue with SSO'}</span>
+                      <span>{ssoBusy ? t('auth.discoveringSso') : t('auth.continueWithSso')}</span>
                     </Button>
                   </form>
 
@@ -1018,7 +1023,7 @@ export function AuthGateView({
                             color: 'var(--yesson-text-muted)',
                           }}
                         >
-                          SSO is enforced for this workspace.
+                          {t('auth.ssoIsEnforcedForThisWorkspace')}
                         </div>
                       )}
 
@@ -1035,8 +1040,8 @@ export function AuthGateView({
                         >
                           <span className="truncate font-medium">
                             {initiatingProviderId === provider.id
-                              ? `Redirecting to ${provider.name}...`
-                              : `Continue with ${provider.name}`}
+                              ? t('auth.redirectingToName', { name: provider.name })
+                              : t('auth.continueWithName', { name: provider.name })}
                           </span>
                           <span
                             className="rounded border px-1.5 py-0.5 text-[10px] uppercase font-mono"
@@ -1067,7 +1072,7 @@ export function AuthGateView({
                             setMode('sign_in');
                           }}
                         >
-                          Use Workspace Owner break-glass sign-in
+                          {t('auth.useWorkspaceOwnerBreakGlassSign')}
                         </button>
                       )}
                     </div>
@@ -1088,7 +1093,7 @@ export function AuthGateView({
                         htmlFor={`${idPrefix}-reset-email`}
                         className="block text-xs font-medium"
                       >
-                        Account email
+                        {t('auth.accountEmail')}
                       </label>
                       <input
                         id={`${idPrefix}-reset-email`}
@@ -1098,7 +1103,7 @@ export function AuthGateView({
                         required
                         value={resetEmail}
                         onChange={(e) => setResetEmail(e.target.value)}
-                        placeholder="name@company.com"
+                        placeholder={t('auth.nameCompanyCom')}
                         className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                         style={{
                           borderColor: 'var(--yesson-control-border)',
@@ -1117,7 +1122,7 @@ export function AuthGateView({
                     >
                       <Mail size={14} aria-hidden="true" />
                       <span>
-                        {submitting ? 'Sending reset link...' : 'Send password reset link'}
+                        {submitting ? t('auth.sendingResetLink') : t('auth.sendPasswordResetLink')}
                       </span>
                     </Button>
                   </form>
@@ -1134,7 +1139,7 @@ export function AuthGateView({
                       }}
                     >
                       <ArrowLeft size={12} aria-hidden="true" />
-                      <span>Back to sign in</span>
+                      <span>{t('auth.backToSignIn')}</span>
                     </button>
                     <button
                       type="button"
@@ -1146,7 +1151,7 @@ export function AuthGateView({
                         setMode('reset_password');
                       }}
                     >
-                      {resetRequested ? 'Enter reset token' : 'I have a reset token'}
+                      {resetRequested ? t('auth.enterResetToken') : t('auth.iHaveAResetToken')}
                     </button>
                   </div>
                 </div>
@@ -1165,7 +1170,7 @@ export function AuthGateView({
                         htmlFor={`${idPrefix}-reset-token`}
                         className="block text-xs font-medium"
                       >
-                        Reset token
+                        {t('auth.resetToken')}
                       </label>
                       <input
                         id={`${idPrefix}-reset-token`}
@@ -1174,7 +1179,7 @@ export function AuthGateView({
                         required
                         value={resetToken}
                         onChange={(e) => setResetToken(e.target.value)}
-                        placeholder="Paste token from reset email"
+                        placeholder={t('auth.pasteTokenFromResetEmail')}
                         className="w-full rounded-md border px-3 py-2 font-mono text-xs outline-none"
                         style={{
                           borderColor: 'var(--yesson-control-border)',
@@ -1188,7 +1193,7 @@ export function AuthGateView({
                         htmlFor={`${idPrefix}-new-password`}
                         className="block text-xs font-medium"
                       >
-                        New password
+                        {t('auth.newPassword')}
                       </label>
                       <input
                         id={`${idPrefix}-new-password`}
@@ -1199,7 +1204,7 @@ export function AuthGateView({
                         required
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="Minimum 8 characters"
+                        placeholder={t('auth.minimum8Characters')}
                         className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                         style={{
                           borderColor: 'var(--yesson-control-border)',
@@ -1217,7 +1222,9 @@ export function AuthGateView({
                       className="w-full justify-center"
                     >
                       <KeyRound size={14} aria-hidden="true" />
-                      <span>{submitting ? 'Updating password...' : 'Set new password'}</span>
+                      <span>
+                        {submitting ? t('auth.updatingPassword') : t('auth.setNewPassword')}
+                      </span>
                     </Button>
                   </form>
 
@@ -1232,7 +1239,7 @@ export function AuthGateView({
                     }}
                   >
                     <ArrowLeft size={12} aria-hidden="true" />
-                    <span>Back to sign in</span>
+                    <span>{t('auth.backToSignIn')}</span>
                   </button>
                 </div>
               )}

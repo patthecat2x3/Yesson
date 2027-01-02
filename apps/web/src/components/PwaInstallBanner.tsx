@@ -1,4 +1,5 @@
 import { Download, Share, X } from 'lucide-react';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface PwaInstallBannerProps {
   canPromptInstall: boolean;
@@ -20,13 +21,14 @@ export function PwaInstallBanner({
   onInstall,
   onDismiss,
 }: PwaInstallBannerProps) {
+  const { t } = useI18n();
   if (!canPromptInstall && !isIosInstallHint) return null;
 
   return (
     <div
       data-testid="pwa-install-banner"
       role="region"
-      aria-label="Install Yesson app"
+      aria-label={t('desktop.installYessonApp')}
       className={`fixed z-40 flex items-center justify-between gap-3 rounded-[10px] border px-3 py-2 text-xs shadow-lg ${
         isMobile
           ? 'left-3 right-3 bottom-[calc(64px+env(safe-area-inset-bottom,0px))]'
@@ -42,13 +44,14 @@ export function PwaInstallBanner({
       <div className="flex min-w-0 items-center gap-2.5">
         <img src="/yesson-icon.svg" alt="Yesson" className="h-7 w-7 shrink-0 rounded-[7px]" />
         <div className="min-w-0">
-          <div className="truncate text-[12.5px] font-medium">Install Yesson</div>
+          <div className="truncate text-[12.5px] font-medium">{t('desktop.installYesson')}</div>
           <div className="truncate text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
             {canPromptInstall ? (
-              'Launch full-screen with offline access'
+              t('desktop.launchFullScreenWithOfflineAccess')
             ) : (
               <span className="inline-flex items-center gap-1">
-                Tap <Share size={11} className="inline" /> then &ldquo;Add to Home Screen&rdquo;
+                {t('desktop.tap')} <Share size={11} className="inline" />{' '}
+                {t('desktop.thenAddToHomeScreen')}
               </span>
             )}
           </div>
@@ -68,13 +71,13 @@ export function PwaInstallBanner({
             }}
           >
             <Download size={12} />
-            <span>Install</span>
+            <span>{t('desktop.install')}</span>
           </button>
         )}
         <button
           type="button"
           data-testid="pwa-install-dismiss"
-          aria-label="Dismiss install prompt"
+          aria-label={t('desktop.dismissInstallPrompt')}
           onClick={onDismiss}
           className="flex h-7 w-7 items-center justify-center rounded-[6px] yesson-hover cursor-pointer"
           style={{ color: 'var(--yesson-text-muted)' }}

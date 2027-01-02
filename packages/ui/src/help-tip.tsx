@@ -3,6 +3,7 @@ import { type OverlayAlign, type OverlaySide } from './overlay.js';
 import { Popover } from './popover.js';
 import { Tooltip } from './tooltip.js';
 import { cn } from './utils.js';
+import { useUiLabels } from './labels.js';
 
 export interface HelpTipProps {
   /** Compact 1-sentence hint (tooltip mode) or custom body (popover mode). */
@@ -55,12 +56,14 @@ export function HelpTip({
   mode,
   side,
   align = 'start',
-  ariaLabel = 'More information',
+  ariaLabel: ariaLabelProp,
   className,
   popoverClassName,
   'data-testid': testId,
   popoverTestId,
 }: HelpTipProps) {
+  const labels = useUiLabels();
+  const ariaLabel = ariaLabelProp ?? labels.moreInformation;
   const resolvedMode =
     mode ?? (title !== undefined || (items && items.length > 0) ? 'popover' : 'tooltip');
   const [open, setOpen] = useState(false);

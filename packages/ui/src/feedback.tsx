@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { cn } from './utils.js';
+import { useUiLabels } from './labels.js';
 
 export type BadgeVariant = 'neutral' | 'ok' | 'warn' | 'critical' | 'info' | 'accent';
 
@@ -260,11 +261,12 @@ export interface CodeBlockProps {
 export function CodeBlock({
   code,
   label,
-  copyLabel = 'Copy',
-  copiedLabel = 'Copied',
+  copyLabel,
+  copiedLabel,
   className,
   'data-testid': testId,
 }: CodeBlockProps) {
+  const labels = useUiLabels();
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -291,7 +293,7 @@ export function CodeBlock({
           className="truncate text-[11px] font-medium"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
-          {label ?? 'Command'}
+          {label ?? labels.command}
         </span>
         <button
           type="button"
@@ -299,7 +301,7 @@ export function CodeBlock({
           className="inline-flex h-6 shrink-0 items-center rounded-[var(--yesson-radius-xs,4px)] px-2 text-[11px] font-medium yesson-hover cursor-pointer"
           style={{ color: copied ? 'var(--yesson-status-ok-fg)' : 'var(--yesson-text-muted)' }}
         >
-          {copied ? copiedLabel : copyLabel}
+          {copied ? (copiedLabel ?? labels.copied) : (copyLabel ?? labels.copy)}
         </button>
       </div>
       <pre

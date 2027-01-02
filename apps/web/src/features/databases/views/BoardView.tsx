@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useResponsiveViewport } from '../../../hooks/useResponsiveViewport';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { PropertyEditor } from '../PropertyEditor';
 import { computeColumnCalculation, groupEvaluatedRows } from '../query-client';
@@ -24,6 +25,7 @@ import {
   getSelectOptions,
   OPTION_COLOR_CLASSES,
 } from '../types';
+import { groupLabel } from './group-label';
 
 export interface BoardViewProps {
   collection: ClientCollection;
@@ -134,6 +136,7 @@ export function BoardView({
   onOpenRelatedRow,
   onEditFormula,
 }: BoardViewProps) {
+  const { t } = useI18n();
   const [draggedRowId, setDraggedRowId] = useState<string | null>(null);
   const [draggedColKey, setDraggedColKey] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
@@ -306,7 +309,7 @@ export function BoardView({
         >
           <button
             type="button"
-            aria-label="Rename card"
+            aria-label={t('databases.renameCard')}
             onClick={() => {
               setTitleDraft(row.title);
               setEditingTitleRowId(row.id);
@@ -321,7 +324,7 @@ export function BoardView({
               cardMenuRefs.current[row.id] = el;
             }}
             type="button"
-            aria-label="Card actions"
+            aria-label={t('databases.cardActions')}
             onClick={() => setCardMenuRowId((prev) => (prev === row.id ? null : row.id))}
             className="rounded p-1 yesson-hover cursor-pointer"
             style={{ color: 'var(--yesson-text-muted)' }}
@@ -391,7 +394,7 @@ export function BoardView({
               }}
             />
           ) : (
-            <span className="truncate">{row.title || 'Untitled'}</span>
+            <span className="truncate">{row.title || t('common.untitled')}</span>
           )}
         </div>
 
@@ -478,7 +481,7 @@ export function BoardView({
                     ? `var(--yesson-bg-${col.color})`
                     : 'var(--yesson-bg-subtle)',
               }}
-              title={`Expand ${col.label}`}
+              title={t('databases.expandLabel', { label: groupLabel(col, t) })}
             >
               <ChevronRight className="h-3.5 w-3.5" style={{ color: 'var(--yesson-text-muted)' }} />
               <span
@@ -489,7 +492,7 @@ export function BoardView({
                 }
                 style={{ color: 'var(--yesson-text)' }}
               >
-                {col.label}
+                {groupLabel(col, t)}
               </span>
               <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                 {colRows.length}
@@ -537,7 +540,7 @@ export function BoardView({
               <div className="flex min-w-0 items-center gap-1.5">
                 <button
                   type="button"
-                  aria-label={`Collapse ${col.label}`}
+                  aria-label={t('databases.collapseLabel', { label: groupLabel(col, t) })}
                   onClick={() => setCollapsedCols((prev) => ({ ...prev, [col.key]: true }))}
                   className="rounded p-0.5 yesson-hover cursor-pointer"
                   style={{ color: 'var(--yesson-text-muted)' }}
@@ -548,7 +551,7 @@ export function BoardView({
                   className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${colorCls.bg} ${colorCls.text}`}
                 >
                   <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
-                  {col.label}
+                  {groupLabel(col, t)}
                 </span>
               </div>
               {summaryVal !== null && (
@@ -586,7 +589,7 @@ export function BoardView({
               style={{ color: 'var(--yesson-text-muted)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>New</span>
+              <span>{t('databases.new')}</span>
             </button>
           </div>
         );
@@ -608,7 +611,7 @@ export function BoardView({
                 data-testid="board-add-group-input"
                 value={newGroupName}
                 onChange={(e) => setNewGroupName(e.target.value)}
-                placeholder="Group name…"
+                placeholder={t('databases.groupName')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && newGroupName.trim() && groupProp) {
                     onAddSelectOption(groupProp.id, newGroupName.trim(), 'blue');
@@ -632,7 +635,7 @@ export function BoardView({
                   className="rounded px-2 py-1 text-xs yesson-hover cursor-pointer"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -649,7 +652,7 @@ export function BoardView({
                     color: 'var(--yesson-accent-fg)',
                   }}
                 >
-                  Add
+                  {t('home.add')}
                 </button>
               </div>
             </div>
@@ -665,7 +668,7 @@ export function BoardView({
               }}
             >
               <Plus className="h-3.5 w-3.5" />
-              Add a group
+              {t('databases.addAGroup')}
             </button>
           )}
         </div>
@@ -702,7 +705,7 @@ export function BoardView({
                     <ChevronDown className="h-3.5 w-3.5" />
                   )}
                   <span className={`rounded px-2 py-0.5 ${laneColor.bg} ${laneColor.text}`}>
-                    {lane.label}
+                    {groupLabel(lane, t)}
                   </span>
                   <span className="font-mono" style={{ color: 'var(--yesson-text-muted)' }}>
                     {lane.rows.length}
@@ -734,7 +737,7 @@ export function BoardView({
               setCardMenuRowId(null);
             }}
           >
-            Open in peek
+            {t('databases.openInPeek')}
           </DropdownMenuItem>
           {onDuplicateRow && (
             <DropdownMenuItem
@@ -744,7 +747,7 @@ export function BoardView({
                 setCardMenuRowId(null);
               }}
             >
-              Duplicate
+              {t('common.duplicate')}
             </DropdownMenuItem>
           )}
           {onDeleteRow && (
@@ -756,7 +759,7 @@ export function BoardView({
                 setCardMenuRowId(null);
               }}
             >
-              Delete
+              {t('databases.delete')}
             </DropdownMenuItem>
           )}
         </DropdownMenu>

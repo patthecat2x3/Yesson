@@ -10,6 +10,8 @@ import {
   type EvaluatedRow,
   type MapViewSettings,
 } from '../types';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
+import type { Translate } from '../../../lib/i18n/types';
 
 export interface MapViewProps {
   collection: ClientCollection;
@@ -37,7 +39,11 @@ interface MapCluster {
   pins: PlottedPin[];
 }
 
-function parsePlacePin(er: EvaluatedRow, placePropId: string | null): PlottedPin | null {
+function parsePlacePin(
+  er: EvaluatedRow,
+  placePropId: string | null,
+  t: Translate,
+): PlottedPin | null {
   if (!placePropId) return null;
   const raw = er.row.properties[placePropId];
   if (!raw || typeof raw !== 'object') return null;
@@ -53,7 +59,7 @@ function parsePlacePin(er: EvaluatedRow, placePropId: string | null): PlottedPin
   if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
   return {
     rowId: er.row.id,
-    title: er.row.title || 'Untitled',
+    title: er.row.title || t('common.untitled'),
     icon: er.row.icon,
     placeName:
       typeof obj.name === 'string' && obj.name.trim()
@@ -138,6 +144,9 @@ export function MapView({
   onUpdateView,
   onOpenRow,
 }: MapViewProps) {
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const cfg: MapViewSettings = {
     ...DEFAULT_MAP_VIEW_SETTINGS,
     ...(view.settings.map ?? {}),
@@ -155,11 +164,11 @@ export function MapView({
     if (!activePlaceProp) return [];
     const out: PlottedPin[] = [];
     for (const er of rows) {
-      const pin = parsePlacePin(er, activePlaceProp.id);
+      const pin = parsePlacePin(er, activePlaceProp.id, t);
       if (pin) out.push(pin);
     }
     return out;
-  }, [activePlaceProp, rows]);
+  }, [activePlaceProp, rows, t]);
 
   const [zoom, setZoom] = useState(2);
   const [selectedPin, setSelectedPin] = useState<PlottedPin | null>(null);
@@ -199,6 +208,10 @@ export function MapView({
         style: OSM_RASTER_STYLE,
         center: firstPin ? [firstPin.longitude, firstPin.latitude] : [0, 20],
         zoom: 2,
+        locale: {
+          'AttributionControl.ToggleAttribution': tRef.current('databases.toggleAttribution'),
+          'Map.Title': tRef.current('databases.map'),
+        },
       });
       map.on('zoomend', () => {
         if (map) setZoom(Math.round(map.getZoom()));
@@ -248,7 +261,7 @@ export function MapView({
         el.style.color = 'var(--yesson-accent-fg)';
         el.style.borderColor = 'var(--yesson-bg)';
         el.textContent = String(cluster.pins.length);
-        el.title = `${cluster.pins.length} locations — click to zoom in`;
+        el.title = t('databases.countLocationsClickToZoomIn', { count: cluster.pins.length });
         el.addEventListener('click', (e) => {
           e.stopPropagation();
           const nextZoom = Math.min(14, Math.round(map.getZoom()) + 3);
@@ -277,7 +290,7 @@ export function MapView({
         .addTo(map);
       markersRef.current.push(marker);
     }
-  }, [cfg.showLabels, clusters, webglFallback]);
+  }, [cfg.showLabels, clusters, webglFallback, t]);
 
   const fitAllPins = () => {
     const map = mapRef.current;
@@ -320,10 +333,9 @@ export function MapView({
         className="flex flex-col items-center justify-center gap-3 p-10 text-center"
       >
         <MapPin className="h-8 w-8" style={{ color: 'var(--yesson-danger)' }} />
-        <div className="text-sm font-semibold">No Place property yet</div>
+        <div className="text-sm font-semibold">{t('databases.noPlacePropertyYet')}</div>
         <p className="max-w-sm text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-          Add a Place property with coordinates to plot your database rows on an OpenStreetMap /
-          MapLibre GL map.
+          {t('databases.addAPlacePropertyWithCoordinates')}
         </p>
         <button
           type="button"
@@ -336,7 +348,7 @@ export function MapView({
           }}
         >
           <Plus className="h-3.5 w-3.5" />
-          <span>Add Place property</span>
+          <span>{t('databases.addPlaceProperty')}</span>
         </button>
       </div>
     );
@@ -348,10 +360,10 @@ export function MapView({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex items-center gap-1.5">
-            <span style={{ color: 'var(--yesson-text-muted)' }}>Location:</span>
+            <span style={{ color: 'var(--yesson-text-muted)' }}>{t('databases.location2')}</span>
             <Select
               data-testid="map-place-property-select"
-              ariaLabel="Location property"
+              ariaLabel={t('databases.locationProperty')}
               value={activePlaceProp.id}
               onValueChange={(val) => updateMap({ placePropertyId: val })}
               options={placeProperties.map((p) => ({ value: p.id, label: p.name }))}
@@ -364,23 +376,23 @@ export function MapView({
           >
             <Switch
               data-testid="map-cluster-toggle"
-              ariaLabel="Cluster markers"
+              ariaLabel={t('databases.clusterMarkers')}
               checked={cfg.clusterMarkers}
               onCheckedChange={(checked) => updateMap({ clusterMarkers: checked })}
             />
             <Layers className="h-3.5 w-3.5" />
-            <span>Cluster</span>
+            <span>{t('databases.cluster')}</span>
           </label>
           <label
             className="inline-flex items-center gap-1.5"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <Switch
-              ariaLabel="Pin labels"
+              ariaLabel={t('databases.pinLabels')}
               checked={cfg.showLabels}
               onCheckedChange={(checked) => updateMap({ showLabels: checked })}
             />
-            <span>Labels</span>
+            <span>{t('databases.labels')}</span>
           </label>
         </div>
 
@@ -390,7 +402,7 @@ export function MapView({
             className="text-[11px]"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            {pins.length} plotted / {rows.length} rows
+            {t('databases.countPlottedCount2Rows', { count: pins.length, count2: rows.length })}
           </span>
           <span
             data-testid="map-zoom-level"
@@ -399,36 +411,36 @@ export function MapView({
           >
             z{zoom}
           </span>
-          <Tooltip content="Fit all pins" side="top">
+          <Tooltip content={t('databases.fitAllPins')} side="top">
             <button
               type="button"
               data-testid="map-fit-bounds-btn"
               onClick={fitAllPins}
-              aria-label="Fit all pins"
+              aria-label={t('databases.fitAllPins')}
               className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
               style={{ borderColor: 'var(--yesson-border)' }}
             >
               <Compass className="h-3.5 w-3.5" />
             </button>
           </Tooltip>
-          <Tooltip content="Zoom in" side="top">
+          <Tooltip content={t('graph.zoomIn')} side="top">
             <button
               type="button"
               data-testid="map-zoom-in"
               onClick={handleZoomIn}
-              aria-label="Zoom in"
+              aria-label={t('graph.zoomIn')}
               className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
               style={{ borderColor: 'var(--yesson-border)' }}
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
           </Tooltip>
-          <Tooltip content="Zoom out" side="top">
+          <Tooltip content={t('graph.zoomOut')} side="top">
             <button
               type="button"
               data-testid="map-zoom-out"
               onClick={handleZoomOut}
-              aria-label="Zoom out"
+              aria-label={t('graph.zoomOut')}
               className="rounded-[5px] border p-1 yesson-hover cursor-pointer"
               style={{ borderColor: 'var(--yesson-border)' }}
             >
@@ -544,12 +556,12 @@ export function MapView({
                 color: 'var(--yesson-accent-fg)',
               }}
             >
-              Open page
+              {t('inbox.openPage')}
             </button>
             <button
               type="button"
               data-testid="map-pin-preview-close"
-              aria-label="Close pin preview"
+              aria-label={t('databases.closePinPreview')}
               onClick={() => setSelectedPin(null)}
               className="rounded p-1 yesson-hover cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}

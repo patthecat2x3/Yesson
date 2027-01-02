@@ -17,6 +17,8 @@ export {
   type TruncatedBreadcrumbs,
 } from './utils.js';
 
+export { DEFAULT_UI_LABELS, type UiLabels, UiLabelsProvider, useUiLabels } from './labels.js';
+
 export {
   type AnchoredPositionResult,
   computeAnchoredPosition,

@@ -24,6 +24,7 @@ import {
   searchPublicSubtreeApi,
 } from '../lib/publish';
 import { type WorkspacePageRecord, iconToShortString } from '../types/page';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface PublicPageViewProps {
   slug: string;
@@ -66,6 +67,7 @@ export function PublicPageView({
   onDuplicateLocally,
   onExitPublicView,
 }: PublicPageViewProps) {
+  const { t, tSource } = useI18n();
   const searchPopoverId = useId();
   const [viewedPageId, setViewedPageId] = useState<string | null>(initialPageId);
   const [serverData, setServerData] = useState<PublicPageViewResponse | null>(null);
@@ -95,13 +97,13 @@ export function PublicPageView({
 
     // Enforce expiration
     if (localRecord.expires_at && new Date(localRecord.expires_at).getTime() <= Date.now()) {
-      return { error: 'This public page link has expired.' } as const;
+      return { error: t('publicPage.thisPublicPageLinkHasExpired') } as const;
     }
 
     // Enforce workspace Disable public page sharing policy
     const wsPolicy = securityPoliciesByWorkspace[localRecord.workspace_id];
     if (wsPolicy?.disable_public_page_sharing) {
-      return { error: 'Public page not found.' } as const;
+      return { error: t('publicPage.publicPageNotFound') } as const;
     }
 
     const activePages = pages.filter((p) => !p.deletedAt);
@@ -129,7 +131,7 @@ export function PublicPageView({
     const targetId = viewedPageId ?? rootPage.id;
     const targetPage = subtreeMap.get(targetId);
     if (!targetPage) {
-      return { error: 'Public page not found.' } as const;
+      return { error: t('publicPage.publicPageNotFound') } as const;
     }
 
     // Breadcrumbs strictly from rootPage down to targetPage
@@ -215,6 +217,7 @@ export function PublicPageView({
     securityPoliciesByWorkspace,
     currentUserId,
     restrictedPageIds,
+    t,
   ]);
 
   // Fetch from server when connected to a live server or when no local record matches
@@ -235,7 +238,7 @@ export function PublicPageView({
         if (!cancelled) {
           setServerData(null);
           if (!localRecord) {
-            setServerError(err instanceof Error ? err.message : 'Public page not found.');
+            setServerError(err instanceof Error ? err.message : t('publicPage.publicPageNotFound'));
           }
         }
       })
@@ -245,7 +248,7 @@ export function PublicPageView({
     return () => {
       cancelled = true;
     };
-  }, [slug, viewedPageId, currentUserId, localRecord, preferServerFetch]);
+  }, [slug, viewedPageId, currentUserId, localRecord, preferServerFetch, t]);
 
   const activeData: PublicPageViewResponse | null =
     preferServerFetch && serverData
@@ -341,15 +344,17 @@ export function PublicPageView({
         activeData.publish.include_subpages,
       );
       if (newId) {
-        setDuplicateStatus('Duplicated template into your workspace.');
+        setDuplicateStatus(t('publicPage.duplicatedTemplateIntoYourWorkspace'));
         return;
       }
     }
     try {
       await duplicatePublicPageApi(slug, activeWorkspaceId, currentUserId);
-      setDuplicateStatus('Duplicated template into your workspace.');
+      setDuplicateStatus(t('publicPage.duplicatedTemplateIntoYourWorkspace'));
     } catch (err) {
-      setDuplicateStatus(err instanceof Error ? err.message : 'Unable to duplicate page');
+      setDuplicateStatus(
+        err instanceof Error ? err.message : t('publicPage.unableToDuplicatePage'),
+      );
     }
   };
 
@@ -387,7 +392,7 @@ export function PublicPageView({
           <Globe size={15} className="shrink-0 opacity-70" />
           {headerConfig.show_breadcrumbs && activeData ? (
             <nav
-              aria-label="Published page breadcrumbs"
+              aria-label={t('publicPage.publishedPageBreadcrumbs')}
               data-testid="public-breadcrumbs"
               className="flex min-w-0 items-center gap-1 overflow-hidden"
             >
@@ -408,7 +413,7 @@ export function PublicPageView({
             </nav>
           ) : (
             <span className="truncate font-medium">
-              {activeData?.page.title ?? 'Published Page'}
+              {activeData?.page.title ?? t('publicPage.publishedPage')}
             </span>
           )}
         </div>
@@ -427,14 +432,14 @@ export function PublicPageView({
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
                 <Search size={13} />
-                <span>Search</span>
+                <span>{t('common.search')}</span>
               </button>
 
               {searchOpen && (
                 <div
                   id={searchPopoverId}
                   role="dialog"
-                  aria-label="Search published pages"
+                  aria-label={t('publicPage.searchPublishedPages')}
                   data-testid="public-search-popover"
                   className="absolute right-0 top-9 z-30 w-80 rounded-lg border p-2.5 shadow-lg space-y-2"
                   style={{
@@ -449,17 +454,17 @@ export function PublicPageView({
                     <Search size={13} className="opacity-65" aria-hidden="true" />
                     <input
                       type="text"
-                      aria-label="Search published pages"
+                      aria-label={t('publicPage.searchPublishedPages')}
                       autoFocus
                       data-testid="public-search-input"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search published pages..."
+                      placeholder={t('publicPage.searchPublishedPages2')}
                       className="w-full bg-transparent text-[12.5px] outline-none"
                     />
                     <button
                       type="button"
-                      aria-label="Close search"
+                      aria-label={t('common.closeSearch')}
                       onClick={() => setSearchOpen(false)}
                       className="opacity-70 hover:opacity-100 cursor-pointer"
                     >
@@ -476,14 +481,14 @@ export function PublicPageView({
                         className="px-2 py-2 text-[11.5px]"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        Searches strictly within this published subtree.
+                        {t('publicPage.searchesStrictlyWithinThisPublishedSubtree')}
                       </div>
                     ) : searchHits.length === 0 ? (
                       <div
                         className="px-2 py-2 text-[11.5px]"
                         style={{ color: 'var(--yesson-text-muted)' }}
                       >
-                        No matching published pages.
+                        {t('publicPage.noMatchingPublishedPages')}
                       </div>
                     ) : (
                       searchHits.map((hit) => (
@@ -517,14 +522,14 @@ export function PublicPageView({
               onClick={() => void handleDuplicate()}
             >
               <Copy size={13} className="mr-1.5" />
-              Duplicate
+              {t('common.duplicate')}
             </Button>
           )}
 
           {activeData?.viewer_capabilities.can_edit && (
             <Button variant="secondary" data-testid="public-edit-btn" onClick={onExitPublicView}>
               <Pencil size={13} className="mr-1.5" />
-              Edit
+              {t('databases.edit')}
             </Button>
           )}
 
@@ -535,7 +540,7 @@ export function PublicPageView({
             className="rounded-md border px-2.5 py-1 text-[12px] yesson-hover cursor-pointer"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
-            Back to workspace
+            {t('common.backToWorkspace')}
           </button>
         </div>
       </header>
@@ -543,7 +548,7 @@ export function PublicPageView({
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
         {loading ? (
           <div className="text-center text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
-            Loading published page…
+            {t('publicPage.loadingPublishedPage')}
           </div>
         ) : activeError || !activeData ? (
           <div
@@ -555,9 +560,9 @@ export function PublicPageView({
             }}
           >
             <Globe size={28} className="mx-auto opacity-50" />
-            <h1 className="text-base font-semibold">Page unavailable</h1>
+            <h1 className="text-base font-semibold">{t('publicPage.pageUnavailable')}</h1>
             <p className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-              {activeError ?? 'This public page does not exist or is no longer published.'}
+              {activeError ? tSource(activeError) : t('publicPage.thisPublicPageDoesNotExist')}
             </p>
           </div>
         ) : (
@@ -601,7 +606,7 @@ export function PublicPageView({
                   className="text-xs font-semibold uppercase tracking-wider"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Sub-pages
+                  {t('publicPage.subPages')}
                 </div>
                 <div className="space-y-1">
                   {activeData.children.map((child) => (
@@ -634,7 +639,7 @@ export function PublicPageView({
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
                   <MessageSquare size={13} />
-                  Comments
+                  {t('common.comments')}
                 </div>
                 {commentsList.map((c) => (
                   <div
@@ -648,10 +653,10 @@ export function PublicPageView({
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    aria-label="Add a comment"
+                    aria-label={t('publicPage.addAComment')}
                     value={commentInput}
                     onChange={(e) => setCommentInput(e.target.value)}
-                    placeholder="Add a comment..."
+                    placeholder={t('publicPage.addAComment2')}
                     className="flex-1 rounded-md border bg-transparent px-3 py-1.5 text-xs outline-none"
                     style={{ borderColor: 'var(--yesson-border)' }}
                   />
@@ -667,7 +672,7 @@ export function PublicPageView({
                       setCommentInput('');
                     }}
                   >
-                    Post
+                    {t('comments.post')}
                   </Button>
                 </div>
               </section>

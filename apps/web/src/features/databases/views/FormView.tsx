@@ -37,6 +37,7 @@ import {
   getSelectOptions,
   PROPERTY_TYPE_LABELS,
 } from '../types';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
 
 export interface FormViewProps {
   collection: ClientCollection;
@@ -115,6 +116,7 @@ export function FormSubmissionRunner({
   onSubmit,
   standalone = false,
 }: FormSubmissionRunnerProps) {
+  const { t } = useI18n();
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -152,7 +154,7 @@ export function FormSubmissionRunner({
       if (!prop) continue;
       const val = answers[prop.id];
       if (q.required && isEmptyAnswer(prop.type, val)) {
-        nextErrors[prop.id] = `"${q.label}" is required.`;
+        nextErrors[prop.id] = t('databases.labelIsRequired', { label: q.label });
         continue;
       }
       if (val === undefined || val === '') continue;
@@ -162,7 +164,7 @@ export function FormSubmissionRunner({
       } else if (prop.type === 'number') {
         const num = Number(val);
         if (!Number.isFinite(num)) {
-          nextErrors[prop.id] = `"${q.label}" must be a valid number.`;
+          nextErrors[prop.id] = t('databases.labelMustBeAValidNumber', { label: q.label });
           continue;
         }
         rowProps[prop.id] = num;
@@ -202,7 +204,7 @@ export function FormSubmissionRunner({
         <Lock className="mx-auto mb-2 h-6 w-6 opacity-55" />
         <h2 className="text-lg font-semibold">{form.title}</h2>
         <p className="mt-1 text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
-          This form is currently closed and no longer accepting responses.
+          {t('databases.thisFormIsCurrentlyClosedAnd')}
         </p>
       </div>
     );
@@ -223,13 +225,13 @@ export function FormSubmissionRunner({
           className="mx-auto mb-3 h-10 w-10"
           style={{ color: 'var(--yesson-status-ok-fg)' }}
         />
-        <h2 className="text-lg font-semibold">Response submitted</h2>
+        <h2 className="text-lg font-semibold">{t('databases.responseSubmitted')}</h2>
         <p
           data-testid="form-confirmation-message"
           className="mt-2 text-sm"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
-          {form.confirmationMessage || 'Thanks! Your response has been recorded.'}
+          {form.confirmationMessage || t('databases.thanksYourResponseHasBeenRecorded')}
         </p>
         <button
           type="button"
@@ -238,7 +240,7 @@ export function FormSubmissionRunner({
           className="mt-5 rounded-lg border px-4 py-1.5 text-xs font-medium yesson-hover cursor-pointer"
           style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
         >
-          Submit another response
+          {t('databases.submitAnotherResponse')}
         </button>
       </div>
     );
@@ -271,12 +273,12 @@ export function FormSubmissionRunner({
             {form.isPublic ? (
               <>
                 <Globe className="h-3 w-3" style={{ color: 'var(--yesson-status-ok-fg)' }} />
-                Public Form
+                {t('databases.publicForm')}
               </>
             ) : (
               <>
                 <Lock className="h-3 w-3" style={{ color: 'var(--yesson-status-warn-fg)' }} />
-                Internal Form
+                {t('databases.internalForm')}
               </>
             )}
           </span>
@@ -287,7 +289,7 @@ export function FormSubmissionRunner({
           style={{ color: 'var(--yesson-text)' }}
         >
           {form.icon && <span>{form.icon}</span>}
-          <span>{form.title || 'Untitled Form'}</span>
+          <span>{form.title || t('databases.untitledForm')}</span>
         </h1>
         {form.description && (
           <p className="mt-1 text-sm" style={{ color: 'var(--yesson-text-muted)' }}>
@@ -338,7 +340,7 @@ export function FormSubmissionRunner({
                   data-testid={`form-input-${prop.id}`}
                   value={typeof val === 'string' ? val : ''}
                   onValueChange={(nextVal) => setAnswer(prop.id, nextVal || null)}
-                  placeholder="Select an option..."
+                  placeholder={t('databases.selectAnOption')}
                   options={options.map((opt) => ({ value: opt.id, label: opt.name }))}
                   className="h-9 w-full text-sm"
                 />
@@ -384,7 +386,7 @@ export function FormSubmissionRunner({
                 data-testid={`form-input-${prop.id}`}
                 checked={Boolean(val)}
                 onCheckedChange={(checked) => setAnswer(prop.id, checked)}
-                label="Yes"
+                label={t('hosting.yes')}
               />
             ) : prop.type === 'date' ? (
               <input
@@ -406,7 +408,7 @@ export function FormSubmissionRunner({
                 data-testid={`form-input-${prop.id}`}
                 value={val === undefined || val === null ? '' : String(val)}
                 onChange={(e) => setAnswer(prop.id, e.target.value)}
-                placeholder="Enter a number..."
+                placeholder={t('databases.enterANumber')}
                 className="yesson-input-shell rounded-lg border px-3 py-2 text-sm outline-none"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
@@ -424,7 +426,7 @@ export function FormSubmissionRunner({
                   }}
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  <span>Attach file</span>
+                  <span>{t('comments.attachFile')}</span>
                   <input
                     type="file"
                     data-testid={`form-file-input-${prop.id}`}
@@ -480,7 +482,7 @@ export function FormSubmissionRunner({
                 onChange={(e) =>
                   setAnswer(prop.id, e.target.value.trim() ? { name: e.target.value } : null)
                 }
-                placeholder="Location name..."
+                placeholder={t('databases.locationName')}
                 className="yesson-input-shell rounded-lg border px-3 py-2 text-sm outline-none"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
@@ -495,7 +497,7 @@ export function FormSubmissionRunner({
                 data-testid={`form-input-${prop.id}`}
                 value={typeof val === 'string' ? val : ''}
                 onChange={(e) => setAnswer(prop.id, e.target.value)}
-                placeholder={`Enter ${q.label.toLowerCase()}…`}
+                placeholder={t('databases.enterLabel', { label: q.label.toLowerCase() })}
                 className="rounded-lg border px-3 py-2 text-sm focus:border-[#2383e2] focus:outline-none"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
@@ -509,7 +511,7 @@ export function FormSubmissionRunner({
                 data-testid={`form-input-${prop.id}`}
                 value={typeof val === 'string' ? val : ''}
                 onChange={(e) => setAnswer(prop.id, e.target.value)}
-                placeholder={`Enter ${q.label.toLowerCase()}...`}
+                placeholder={t('databases.enterLabel2', { label: q.label.toLowerCase() })}
                 className="rounded-lg border px-3 py-2 text-sm focus:border-[#2383e2] focus:outline-none"
                 style={{
                   backgroundColor: 'var(--yesson-bg)',
@@ -543,7 +545,7 @@ export function FormSubmissionRunner({
           }}
         >
           <Send className="h-4 w-4" />
-          <span>Submit</span>
+          <span>{t('page.submit')}</span>
         </button>
       </div>
     </form>
@@ -560,6 +562,7 @@ export function FormView({
   onSubmitFormRow,
   onOpenFormUrl,
 }: FormViewProps) {
+  const { t, tSource } = useI18n();
   const [mode, setMode] = useState<'build' | 'preview'>('build');
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -703,7 +706,7 @@ export function FormView({
                 : { color: 'var(--yesson-text-muted)' }
             }
           >
-            Build
+            {t('databases.build')}
           </button>
           <button
             type="button"
@@ -717,7 +720,7 @@ export function FormView({
             }
           >
             <Eye className="h-3.5 w-3.5" />
-            <span>Preview</span>
+            <span>{t('history.preview')}</span>
           </button>
         </div>
 
@@ -735,7 +738,7 @@ export function FormView({
             }}
           >
             <Share2 className="h-3.5 w-3.5" />
-            <span>Share form</span>
+            <span>{t('databases.shareForm')}</span>
           </button>
 
           <Popover
@@ -754,20 +757,20 @@ export function FormView({
                 ) : (
                   <Lock className="h-3.5 w-3.5" />
                 )}
-                {cfg.isPublic ? 'Anyone with the link' : 'Workspace only'}
+                {cfg.isPublic ? t('databases.anyoneWithTheLink') : t('databases.workspaceOnly')}
               </span>
               <Switch
                 data-testid="form-toggle-public"
-                ariaLabel="Public link"
+                ariaLabel={t('databases.publicLink')}
                 checked={cfg.isPublic}
                 onCheckedChange={(checked) => updateForm({ isPublic: checked })}
               />
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span>Accepting responses</span>
+              <span>{t('databases.acceptingResponses')}</span>
               <Switch
                 data-testid="form-accept-responses-toggle"
-                ariaLabel="Accepting responses"
+                ariaLabel={t('databases.acceptingResponses')}
                 checked={cfg.acceptResponses}
                 onCheckedChange={(checked) => updateForm({ acceptResponses: checked })}
               />
@@ -798,7 +801,7 @@ export function FormView({
                 ) : (
                   <Copy className="h-3.5 w-3.5" />
                 )}
-                <span>{copiedUrl ? 'Copied' : 'Copy'}</span>
+                <span>{copiedUrl ? t('common.copied') : t('common.copy')}</span>
               </button>
             </div>
           </Popover>
@@ -815,7 +818,7 @@ export function FormView({
               }}
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              <span>Open form URL</span>
+              <span>{t('databases.openFormUrl')}</span>
             </button>
           )}
         </div>
@@ -854,7 +857,7 @@ export function FormView({
                     color: 'var(--yesson-accent-fg)',
                   }}
                 >
-                  Remove cover
+                  {t('databases.removeCover')}
                 </button>
               </div>
             )}
@@ -870,7 +873,7 @@ export function FormView({
                     className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 yesson-hover cursor-pointer"
                   >
                     <Smile className="h-3.5 w-3.5" />
-                    Add icon
+                    {t('page.addIcon')}
                   </button>
                 )}
                 {!cfg.cover && (
@@ -883,16 +886,16 @@ export function FormView({
                     className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 yesson-hover cursor-pointer"
                   >
                     <ImageIcon className="h-3.5 w-3.5" />
-                    Add cover
+                    {t('page.addCover')}
                   </button>
                 )}
               </div>
               <div className="flex items-center gap-2">
                 {cfg.icon && (
-                  <Tooltip content="Remove icon" side="top">
+                  <Tooltip content={t('editor.removeIcon')} side="top">
                     <button
                       type="button"
-                      aria-label="Remove icon"
+                      aria-label={t('editor.removeIcon')}
                       onClick={() => updateForm({ icon: null })}
                       className="text-2xl leading-none cursor-pointer"
                     >
@@ -905,7 +908,7 @@ export function FormView({
                   data-testid="form-builder-title"
                   value={cfg.title}
                   onChange={(e) => updateForm({ title: e.target.value })}
-                  placeholder="Form title…"
+                  placeholder={t('databases.formTitle')}
                   className="w-full bg-transparent text-xl font-bold focus:outline-none"
                   style={{ color: 'var(--yesson-text)' }}
                 />
@@ -915,7 +918,7 @@ export function FormView({
                 data-testid="form-builder-description"
                 value={cfg.description}
                 onChange={(e) => updateForm({ description: e.target.value })}
-                placeholder="Add form description…"
+                placeholder={t('databases.addFormDescription')}
                 className="w-full bg-transparent text-xs focus:outline-none"
                 style={{ color: 'var(--yesson-text-muted)' }}
               />
@@ -951,7 +954,7 @@ export function FormView({
                     <div
                       className="mt-1 cursor-grab opacity-55 hover:opacity-100"
                       style={{ color: 'var(--yesson-text-muted)' }}
-                      title="Drag to reorder question"
+                      title={t('databases.dragToReorderQuestion')}
                     >
                       <GripVertical className="h-4 w-4" />
                     </div>
@@ -972,7 +975,7 @@ export function FormView({
                             color: 'var(--yesson-text-muted)',
                           }}
                         >
-                          {PROPERTY_TYPE_LABELS[prop.type]}
+                          {tSource(PROPERTY_TYPE_LABELS[prop.type])}
                         </span>
                       </div>
                       <input
@@ -980,7 +983,7 @@ export function FormView({
                         data-testid={`form-question-help-${prop.id}`}
                         value={q.help_text}
                         onChange={(e) => updateQuestion(q.id, { help_text: e.target.value })}
-                        placeholder="Add optional help text..."
+                        placeholder={t('databases.addOptionalHelpText')}
                         className="yesson-input-shell w-full rounded border px-2 py-1 text-xs outline-none"
                         style={{
                           borderColor: 'var(--yesson-border)',
@@ -996,17 +999,17 @@ export function FormView({
                           >
                             <Switch
                               data-testid={`form-question-required-${prop.id}`}
-                              ariaLabel={`Require ${q.label}`}
+                              ariaLabel={t('databases.requireLabel', { label: q.label })}
                               checked={q.required}
                               onCheckedChange={(checked) =>
                                 updateQuestion(q.id, { required: checked })
                               }
                             />
-                            <span>Required</span>
+                            <span>{t('databases.required')}</span>
                           </label>
                           {(prop.type === 'text' || prop.type === 'title') && (
                             <Select
-                              ariaLabel="Text field style"
+                              ariaLabel={t('databases.textFieldStyle')}
                               value={cfg.questionDisplay?.[q.id] ?? 'short_text'}
                               onValueChange={(val) =>
                                 updateForm({
@@ -1017,15 +1020,15 @@ export function FormView({
                                 })
                               }
                               options={[
-                                { value: 'short_text', label: 'Short text' },
-                                { value: 'long_text', label: 'Long text' },
+                                { value: 'short_text', label: t('databases.shortText') },
+                                { value: 'long_text', label: t('databases.longText') },
                               ]}
                               className="h-6 text-[11px]"
                             />
                           )}
                           {(prop.type === 'select' || prop.type === 'status') && (
                             <Select
-                              ariaLabel="Select field style"
+                              ariaLabel={t('databases.selectFieldStyle')}
                               value={cfg.questionDisplay?.[q.id] ?? 'dropdown'}
                               onValueChange={(val) =>
                                 updateForm({
@@ -1036,18 +1039,18 @@ export function FormView({
                                 })
                               }
                               options={[
-                                { value: 'dropdown', label: 'Dropdown' },
-                                { value: 'radio', label: 'Radio buttons' },
+                                { value: 'dropdown', label: t('databases.dropdown') },
+                                { value: 'radio', label: t('databases.radioButtons') },
                               ]}
                               className="h-6 text-[11px]"
                             />
                           )}
                         </div>
                         <div className="flex items-center gap-1">
-                          <Tooltip content="Move up" side="top">
+                          <Tooltip content={t('editor.moveUp')} side="top">
                             <button
                               type="button"
-                              aria-label="Move up"
+                              aria-label={t('editor.moveUp')}
                               disabled={idx === 0}
                               onClick={() => reorderQuestion(idx, idx - 1)}
                               className="rounded p-1 yesson-hover disabled:opacity-30 cursor-pointer"
@@ -1056,10 +1059,10 @@ export function FormView({
                               <ArrowUp className="h-3.5 w-3.5" />
                             </button>
                           </Tooltip>
-                          <Tooltip content="Move down" side="top">
+                          <Tooltip content={t('editor.moveDown')} side="top">
                             <button
                               type="button"
-                              aria-label="Move down"
+                              aria-label={t('editor.moveDown')}
                               disabled={idx === orderedQuestions.length - 1}
                               onClick={() => reorderQuestion(idx, idx + 1)}
                               className="rounded p-1 yesson-hover disabled:opacity-30 cursor-pointer"
@@ -1068,10 +1071,10 @@ export function FormView({
                               <ArrowDown className="h-3.5 w-3.5" />
                             </button>
                           </Tooltip>
-                          <Tooltip content="Remove question" side="top">
+                          <Tooltip content={t('databases.removeQuestion')} side="top">
                             <button
                               type="button"
-                              aria-label="Remove question"
+                              aria-label={t('databases.removeQuestion')}
                               data-testid={`form-question-remove-${prop.id}`}
                               onClick={() => removeQuestion(q.id)}
                               className="rounded p-1 yesson-hover cursor-pointer"
@@ -1103,7 +1106,7 @@ export function FormView({
                   className="text-[11px] font-medium"
                   style={{ color: 'var(--yesson-text-muted)' }}
                 >
-                  Add existing property:
+                  {t('databases.addExistingProperty')}
                 </span>
                 {unmappedEditableProps.map((prop) => (
                   <button
@@ -1131,7 +1134,7 @@ export function FormView({
                 data-testid="form-new-prop-name"
                 value={addPropName}
                 onChange={(e) => setAddPropName(e.target.value)}
-                placeholder="New question / property name..."
+                placeholder={t('databases.newQuestionPropertyName')}
                 className="yesson-input-shell flex-1 rounded border px-2 py-1 text-xs outline-none"
                 style={{
                   borderColor: 'var(--yesson-control-border)',
@@ -1141,12 +1144,12 @@ export function FormView({
               />
               <Select
                 data-testid="form-new-prop-type"
-                ariaLabel="New question property type"
+                ariaLabel={t('databases.newQuestionPropertyType')}
                 value={addPropType}
                 onValueChange={(val) => setAddPropType(val as PropertyType)}
                 options={PROPERTY_TYPES.filter(
-                  (t) => t !== 'title' && !READ_ONLY_PROPERTY_TYPES.has(t),
-                ).map((t) => ({ value: t, label: PROPERTY_TYPE_LABELS[t] }))}
+                  (type) => type !== 'title' && !READ_ONLY_PROPERTY_TYPES.has(type),
+                ).map((type) => ({ value: type, label: tSource(PROPERTY_TYPE_LABELS[type]) }))}
                 className="h-7"
               />
               <button
@@ -1165,7 +1168,7 @@ export function FormView({
                 }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Add question</span>
+                <span>{t('databases.addQuestion')}</span>
               </button>
             </div>
           </div>
@@ -1182,14 +1185,14 @@ export function FormView({
               className="mb-1 block text-xs font-semibold"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Submission confirmation message
+              {t('databases.submissionConfirmationMessage')}
             </label>
             <input
               type="text"
               data-testid="form-confirmation-input"
               value={cfg.confirmationMessage}
               onChange={(e) => updateForm({ confirmationMessage: e.target.value })}
-              placeholder="Thanks! Your response has been recorded."
+              placeholder={t('databases.thanksYourResponseHasBeenRecorded')}
               className="yesson-input-shell w-full rounded border px-2.5 py-1.5 text-xs outline-none"
               style={{
                 borderColor: 'var(--yesson-control-border)',

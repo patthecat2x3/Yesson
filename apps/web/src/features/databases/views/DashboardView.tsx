@@ -30,6 +30,7 @@ import {
 import { useMemo, useRef, useState } from 'react';
 import { formatNumber, formatPercent } from '../../../lib/i18n/formatters';
 import { useI18n } from '../../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../../lib/i18n/types';
 import { DEFAULT_FORMAT_PREFERENCES, type FormatPreferences } from '../../../lib/i18n/types';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { evaluateCollectionRows, evaluateFilterTree } from '../query-client';
@@ -105,13 +106,13 @@ const NOTION_ACCENT_COLORS: readonly PropertyOptionColor[] = [
   'gray',
 ];
 
-const KPI_AGGREGATION_LABELS: Record<DashboardKpiAggregation, string> = {
-  count: 'Count',
-  sum: 'Sum',
-  avg: 'Average',
-  min: 'Min',
-  max: 'Max',
-  percent_checked: '% Checked',
+const KPI_AGGREGATION_LABELS: Record<DashboardKpiAggregation, MessageKey> = {
+  count: 'databases.count',
+  sum: 'databases.calculation.sum',
+  avg: 'databases.calculation.average',
+  min: 'databases.calculation.min',
+  max: 'databases.calculation.max',
+  percent_checked: 'databases.checked2',
 };
 
 function extractFilterConditions(filter: DatabaseFilter | null | undefined): FilterCondition[] {
@@ -319,6 +320,7 @@ export function DashboardView({
   onOpenRelatedRow,
   onEditFormula,
 }: DashboardViewProps) {
+  const { t } = useI18n();
   const cfg: DashboardViewConfig = useMemo(() => {
     const raw = view.settings.dashboard;
     if (!raw) return DEFAULT_DASHBOARD_VIEW_SETTINGS;
@@ -584,7 +586,7 @@ export function DashboardView({
             style={{ color: 'var(--yesson-text-muted)' }}
           >
             <Filter className="h-3.5 w-3.5" />
-            <span>Dashboard filter</span>
+            <span>{t('databases.dashboardFilter')}</span>
           </span>
 
           {sharedConditions.map((cond, idx) => {
@@ -609,7 +611,7 @@ export function DashboardView({
                   data-testid={`dashboard-shared-filter-remove-${idx}`}
                   onClick={() => handleRemoveSharedFilter(idx)}
                   className="rounded-full p-0.5 hover:opacity-80 cursor-pointer"
-                  aria-label="Remove dashboard filter"
+                  aria-label={t('databases.removeDashboardFilter')}
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -630,7 +632,7 @@ export function DashboardView({
             }}
           >
             <Plus className="h-3 w-3" />
-            <span>Filter all widgets</span>
+            <span>{t('databases.filterAllWidgets')}</span>
           </button>
 
           {sharedConditions.length > 0 && (
@@ -641,7 +643,7 @@ export function DashboardView({
               className="text-xs underline-offset-2 hover:underline cursor-pointer"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Clear
+              {t('share.clear')}
             </button>
           )}
 
@@ -652,13 +654,15 @@ export function DashboardView({
             side="bottom"
             align="start"
             data-testid="dashboard-filter-popover"
-            ariaLabel="Add dashboard filter"
+            ariaLabel={t('databases.addDashboardFilter')}
             className="w-[300px] p-3"
           >
             <div className="flex flex-col gap-2">
-              <div className="text-xs font-semibold">Filter across all dashboard widgets</div>
+              <div className="text-xs font-semibold">
+                {t('databases.filterAcrossAllDashboardWidgets')}
+              </div>
               <Select
-                aria-label="Dashboard filter property"
+                aria-label={t('databases.dashboardFilterProperty')}
                 data-testid="dashboard-filter-property-select"
                 value={activeDraftProp?.id ?? ''}
                 onValueChange={(nextId) => {
@@ -675,7 +679,7 @@ export function DashboardView({
               />
 
               <Select
-                aria-label="Dashboard filter operator"
+                aria-label={t('databases.dashboardFilterOperator')}
                 data-testid="dashboard-filter-operator-select"
                 value={
                   availableOps.includes(draftFilterOp)
@@ -697,11 +701,11 @@ export function DashboardView({
                   activeDraftProp.type === 'select' ||
                   activeDraftProp.type === 'multi_select') ? (
                   <Select
-                    aria-label="Dashboard filter value"
+                    aria-label={t('databases.dashboardFilterValue')}
                     data-testid="dashboard-filter-value-input"
                     value={draftFilterVal}
                     onValueChange={setDraftFilterVal}
-                    placeholder="Select value..."
+                    placeholder={t('databases.selectValue')}
                     options={getSelectOptions(activeDraftProp).map((opt) => ({
                       value: opt.name,
                       label: opt.name,
@@ -710,13 +714,13 @@ export function DashboardView({
                   />
                 ) : activeDraftProp?.type === 'checkbox' ? (
                   <Select
-                    aria-label="Dashboard filter checkbox value"
+                    aria-label={t('databases.dashboardFilterCheckboxValue')}
                     data-testid="dashboard-filter-value-input"
                     value={draftFilterVal || 'true'}
                     onValueChange={setDraftFilterVal}
                     options={[
-                      { value: 'true', label: 'Checked' },
-                      { value: 'false', label: 'Unchecked' },
+                      { value: 'true', label: t('databases.checked') },
+                      { value: 'false', label: t('databases.unchecked') },
                     ]}
                     className="h-8 w-full text-xs"
                   />
@@ -726,7 +730,7 @@ export function DashboardView({
                     type={activeDraftProp?.type === 'number' ? 'number' : 'text'}
                     value={draftFilterVal}
                     onChange={(e) => setDraftFilterVal(e.target.value)}
-                    placeholder="Filter value..."
+                    placeholder={t('databases.filterValue')}
                     className="yesson-input-shell h-8 rounded-[6px] border px-2 text-xs outline-none"
                     style={{
                       borderColor: 'var(--yesson-control-border)',
@@ -746,7 +750,7 @@ export function DashboardView({
                   color: 'var(--yesson-accent-fg)',
                 }}
               >
-                Apply filter
+                {t('databases.applyFilter')}
               </button>
             </div>
           </Popover>
@@ -758,7 +762,7 @@ export function DashboardView({
             className="text-xs"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            {dashboardRows.length} matching {dashboardRows.length === 1 ? 'row' : 'rows'}
+            {t('databases.countMatchingCount', { count: dashboardRows.length })}
           </span>
 
           <button
@@ -774,7 +778,7 @@ export function DashboardView({
             }}
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Add widget</span>
+            <span>{t('databases.addWidget')}</span>
           </button>
 
           <Popover
@@ -784,14 +788,14 @@ export function DashboardView({
             side="bottom"
             align="end"
             data-testid="dashboard-add-widget-popover"
-            ariaLabel="Add dashboard widget"
+            ariaLabel={t('databases.addDashboardWidget')}
             className="w-[260px] p-2"
           >
             <div
               className="mb-1.5 px-2 text-[11px] font-semibold"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Add widget
+              {t('databases.addWidget')}
             </div>
             <button
               type="button"
@@ -804,9 +808,9 @@ export function DashboardView({
                 style={{ color: 'var(--yesson-status-info-fg)' }}
               />
               <div>
-                <div className="text-xs font-medium">KPI Metric Card</div>
+                <div className="text-xs font-medium">{t('databases.kpiMetricCard')}</div>
                 <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Count, sum, avg, min, max, or % checked
+                  {t('databases.countSumAvgMinMaxOr')}
                 </div>
               </div>
             </button>
@@ -821,9 +825,9 @@ export function DashboardView({
                 style={{ color: 'var(--yesson-status-ok-fg)' }}
               />
               <div>
-                <div className="text-xs font-medium">Chart Widget</div>
+                <div className="text-xs font-medium">{t('databases.chartWidget')}</div>
                 <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Bar, line, or donut chart synced live
+                  {t('databases.barLineOrDonutChartSynced')}
                 </div>
               </div>
             </button>
@@ -838,9 +842,9 @@ export function DashboardView({
                 style={{ color: 'var(--yesson-color-purple)' }}
               />
               <div>
-                <div className="text-xs font-medium">Embedded View</div>
+                <div className="text-xs font-medium">{t('databases.embeddedView')}</div>
                 <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  Table, Board, List, or Calendar slice
+                  {t('databases.tableBoardListOrCalendarSlice')}
                 </div>
               </div>
             </button>
@@ -855,9 +859,9 @@ export function DashboardView({
           style={{ borderColor: 'var(--yesson-border)' }}
         >
           <LayoutGrid className="h-6 w-6 opacity-50" />
-          <div className="text-sm font-medium">Empty Dashboard</div>
+          <div className="text-sm font-medium">{t('databases.emptyDashboard')}</div>
           <div className="text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-            Click &ldquo;+ Add widget&rdquo; to add KPI cards, charts, or embedded database views.
+            {t('databases.clickAddWidgetToAddKpi')}
           </div>
         </div>
       ) : (
@@ -922,7 +926,7 @@ export function DashboardView({
                         data-testid={`dashboard-widget-drag-${widget.id}`}
                         className="cursor-grab opacity-55 hover:opacity-100 transition-opacity"
                         style={{ color: 'var(--yesson-text-muted)' }}
-                        title="Drag to reorder widget"
+                        title={t('databases.dragToReorderWidget')}
                       >
                         <GripVertical className="h-3.5 w-3.5" />
                       </span>
@@ -933,38 +937,38 @@ export function DashboardView({
                   <div className="flex shrink-0 items-center gap-1">
                     {!collection.isLocked && (
                       <>
-                        <Tooltip content="Narrower" side="top">
+                        <Tooltip content={t('databases.narrower')} side="top">
                           <button
                             type="button"
                             data-testid={`dashboard-widget-shrink-${widget.id}`}
                             onClick={() => handleResizeWidget(widget, -2, 0)}
-                            aria-label="Narrower"
+                            aria-label={t('databases.narrower')}
                             className="rounded p-1 yesson-hover cursor-pointer"
                             style={{ color: 'var(--yesson-text-muted)' }}
                           >
                             <Minimize2 className="h-3 w-3" />
                           </button>
                         </Tooltip>
-                        <Tooltip content="Wider" side="top">
+                        <Tooltip content={t('databases.wider')} side="top">
                           <button
                             type="button"
                             data-testid={`dashboard-widget-expand-${widget.id}`}
                             onClick={() => handleResizeWidget(widget, 2, 0)}
-                            aria-label="Wider"
+                            aria-label={t('databases.wider')}
                             className="rounded p-1 yesson-hover cursor-pointer"
                             style={{ color: 'var(--yesson-text-muted)' }}
                           >
                             <Maximize2 className="h-3 w-3" />
                           </button>
                         </Tooltip>
-                        <Tooltip content="Configure widget" side="top">
+                        <Tooltip content={t('databases.configureWidget')} side="top">
                           <button
                             type="button"
                             data-testid={`dashboard-widget-settings-${widget.id}`}
                             onClick={() =>
                               setEditingWidgetId((prev) => (prev === widget.id ? null : widget.id))
                             }
-                            aria-label="Configure widget"
+                            aria-label={t('databases.configureWidget')}
                             className="rounded p-1 yesson-hover cursor-pointer"
                             style={{
                               color: isEditing
@@ -975,12 +979,12 @@ export function DashboardView({
                             <Settings2 className="h-3.5 w-3.5" />
                           </button>
                         </Tooltip>
-                        <Tooltip content="Remove widget" side="top">
+                        <Tooltip content={t('databases.removeWidget')} side="top">
                           <button
                             type="button"
                             data-testid={`dashboard-widget-delete-${widget.id}`}
                             onClick={() => handleDeleteWidget(widget.id)}
-                            aria-label="Remove widget"
+                            aria-label={t('databases.removeWidget')}
                             className="rounded p-1 yesson-hover cursor-pointer"
                             style={{ color: 'var(--yesson-danger)' }}
                           >
@@ -1011,7 +1015,7 @@ export function DashboardView({
                           title: e.target.value || 'Widget',
                         }))
                       }
-                      aria-label="Widget title"
+                      aria-label={t('databases.widgetTitle')}
                       className="w-36 rounded border px-2 py-1 text-xs"
                       style={{
                         borderColor: 'var(--yesson-border)',
@@ -1022,7 +1026,7 @@ export function DashboardView({
                     {widget.kind === 'kpi' && (
                       <>
                         <Select
-                          aria-label="KPI aggregation"
+                          aria-label={t('databases.kpiAggregation')}
                           data-testid={`dashboard-kpi-agg-${widget.id}`}
                           value={widget.kpi.aggregation}
                           onValueChange={(val) =>
@@ -1040,13 +1044,13 @@ export function DashboardView({
                           }
                           options={(
                             Object.keys(KPI_AGGREGATION_LABELS) as DashboardKpiAggregation[]
-                          ).map((agg) => ({ value: agg, label: KPI_AGGREGATION_LABELS[agg] }))}
+                          ).map((agg) => ({ value: agg, label: t(KPI_AGGREGATION_LABELS[agg]) }))}
                           className="h-7 min-w-[110px] text-xs"
                         />
 
                         {widget.kpi.aggregation !== 'count' && (
                           <Select
-                            aria-label="KPI property"
+                            aria-label={t('databases.kpiProperty')}
                             value={widget.kpi.property_id ?? '__auto__'}
                             onValueChange={(val) =>
                               handleUpdateWidget(widget.id, (prev) =>
@@ -1062,7 +1066,7 @@ export function DashboardView({
                               )
                             }
                             options={[
-                              { value: '__auto__', label: 'Auto property' },
+                              { value: '__auto__', label: t('databases.autoProperty') },
                               ...collection.properties.map((p) => ({ value: p.id, label: p.name })),
                             ]}
                             className="h-7 min-w-[110px] text-xs"
@@ -1070,7 +1074,7 @@ export function DashboardView({
                         )}
 
                         <Select
-                          aria-label="KPI accent color"
+                          aria-label={t('databases.kpiAccentColor')}
                           value={widget.kpi.accent_color ?? 'default'}
                           onValueChange={(val) =>
                             handleUpdateWidget(widget.id, (prev) =>
@@ -1087,7 +1091,7 @@ export function DashboardView({
                           }
                           options={NOTION_ACCENT_COLORS.map((c) => ({
                             value: c,
-                            label: `Accent: ${c}`,
+                            label: t('databases.accentC', { c }),
                           }))}
                           className="h-7 min-w-[110px] text-xs"
                         />
@@ -1096,7 +1100,7 @@ export function DashboardView({
 
                     {widget.kind === 'chart' && (
                       <Select
-                        aria-label="Chart widget type"
+                        aria-label={t('databases.chartWidgetType')}
                         value={widget.chart.chart_type}
                         onValueChange={(val) =>
                           handleUpdateWidget(widget.id, (prev) =>
@@ -1112,10 +1116,10 @@ export function DashboardView({
                           )
                         }
                         options={[
-                          { value: 'vertical_bar', label: 'Vertical Bar' },
-                          { value: 'horizontal_bar', label: 'Horizontal Bar' },
-                          { value: 'line', label: 'Line' },
-                          { value: 'donut', label: 'Donut' },
+                          { value: 'vertical_bar', label: t('databases.verticalBar') },
+                          { value: 'horizontal_bar', label: t('databases.horizontalBar') },
+                          { value: 'line', label: t('databases.line') },
+                          { value: 'donut', label: t('databases.donut') },
                         ]}
                         className="h-7 min-w-[120px] text-xs"
                       />
@@ -1124,7 +1128,7 @@ export function DashboardView({
                     {widget.kind === 'linked_view' && (
                       <>
                         <Select
-                          aria-label="Embedded view source database"
+                          aria-label={t('databases.embeddedViewSourceDatabase')}
                           value={widget.linked_view.source_collection_id ?? '__current__'}
                           onValueChange={(val) =>
                             handleUpdateWidget(widget.id, (prev) =>
@@ -1142,7 +1146,9 @@ export function DashboardView({
                           options={[
                             {
                               value: '__current__',
-                              label: `Current database (${collection.title})`,
+                              label: t('databases.currentDatabaseTitle', {
+                                title: collection.title,
+                              }),
                             },
                             ...availableCollections
                               .filter((c) => c.id !== collection.id)
@@ -1152,7 +1158,7 @@ export function DashboardView({
                         />
 
                         <Select
-                          aria-label="Embedded view layout"
+                          aria-label={t('databases.embeddedViewLayout')}
                           data-testid={`dashboard-linked-view-type-${widget.id}`}
                           value={widget.linked_view.view_type}
                           onValueChange={(val) =>
@@ -1169,10 +1175,10 @@ export function DashboardView({
                             )
                           }
                           options={[
-                            { value: 'table', label: 'Table' },
-                            { value: 'board', label: 'Board' },
-                            { value: 'list', label: 'List' },
-                            { value: 'calendar', label: 'Calendar' },
+                            { value: 'table', label: t('databases.table') },
+                            { value: 'board', label: t('databases.board') },
+                            { value: 'list', label: t('databases.list') },
+                            { value: 'calendar', label: t('databases.calendar') },
                           ]}
                           className="h-7 min-w-[100px] text-xs"
                         />
@@ -1239,12 +1245,12 @@ export function DashboardView({
 
                 {/* Bottom-Right Pointer Resize Handle */}
                 {!collection.isLocked && (
-                  <Tooltip asChild content="Drag to resize widget" side="top">
+                  <Tooltip asChild content={t('databases.dragToResizeWidget')} side="top">
                     <button
                       type="button"
                       data-testid={`dashboard-widget-resize-handle-${widget.id}`}
                       onPointerDown={(e) => startPointerResize(e, widget)}
-                      aria-label="Resize widget"
+                      aria-label={t('databases.resizeWidget')}
                       className="absolute right-0.5 bottom-0.5 h-3.5 w-3.5 cursor-nwse-resize opacity-40 hover:opacity-100"
                       style={{
                         background:
@@ -1273,7 +1279,7 @@ function KpiWidgetBody({
   rows: readonly EvaluatedRow[];
   properties: readonly ClientPropertyDef[];
 }) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const result = useMemo(
     () => computeKpiMetric(rows, properties, kpi, formatPrefs),
     [rows, properties, kpi, formatPrefs],
@@ -1291,7 +1297,7 @@ function KpiWidgetBody({
         style={{ color: 'var(--yesson-text-muted)' }}
       >
         <span>
-          {KPI_AGGREGATION_LABELS[kpi.aggregation]}
+          {t(KPI_AGGREGATION_LABELS[kpi.aggregation])}
           {targetProp ? ` · ${targetProp.name}` : ''}
         </span>
         <span className={`h-2 w-2 rounded-full ${accent.dot}`} />
@@ -1303,7 +1309,7 @@ function KpiWidgetBody({
         {result.formatted}
       </div>
       <div className="mt-1 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-        Across {result.matchingRowCount} {result.matchingRowCount === 1 ? 'item' : 'items'}
+        {t('databases.acrossCountCount', { count: result.matchingRowCount })}
       </div>
     </div>
   );
@@ -1450,6 +1456,7 @@ function DashboardEmbeddedViewBody({
   onOpenRelatedRow?: ((collectionId: string, rowId: string, title: string) => void) | undefined;
   onEditFormula: (property: ClientPropertyDef, anchorEl?: HTMLElement | null) => void;
 }) {
+  const { t } = useI18n();
   const isExternal =
     Boolean(widget.linked_view.source_collection_id) &&
     widget.linked_view.source_collection_id !== currentCollection.id;
@@ -1528,7 +1535,7 @@ function DashboardEmbeddedViewBody({
   const handleOpen = (rowId: string) => {
     if (isExternal && onOpenRelatedRow) {
       const row = targetCollection.rows.find((r) => r.id === rowId);
-      onOpenRelatedRow(targetCollection.id, rowId, row?.title || 'Untitled');
+      onOpenRelatedRow(targetCollection.id, rowId, row?.title || t('common.untitled'));
       return;
     }
     onOpenRow(rowId);

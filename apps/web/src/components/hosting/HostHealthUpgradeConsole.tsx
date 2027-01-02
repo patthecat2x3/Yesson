@@ -503,7 +503,7 @@ export function HostHealthUpgradeConsole({
                   />
                 </div>
                 <p className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                  {chk.detail}
+                  {tSource(chk.detail)}
                 </p>
                 {chk.remediation && (
                   <p className="text-[11px] font-medium">

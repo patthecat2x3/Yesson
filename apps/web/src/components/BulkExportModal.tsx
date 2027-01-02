@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatPdfDegradedTooltip } from '../lib/hosting';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 import {
   type LocalBulkExportJobRecord,
   createBulkExportJobApi,
@@ -46,26 +48,26 @@ export interface BulkExportModalProps {
 
 const FORMAT_OPTIONS: ReadonlyArray<{
   id: BulkExportFormat;
-  label: string;
-  description: string;
+  label: MessageKey;
+  description: MessageKey;
   icon: typeof FileText;
 }> = [
   {
     id: 'markdown_csv',
-    label: 'Markdown & CSV',
-    description: 'Obsidian-compatible .md pages, standard CSV tables & bundled assets',
+    label: 'export.markdownAndCsv',
+    description: 'export.obsidianCompatibleMdPagesStandardCsv',
     icon: FileArchive,
   },
   {
     id: 'html',
-    label: 'HTML',
-    description: 'Self-contained styled web pages, table of contents & relative assets',
+    label: 'editor.html',
+    description: 'export.htmlDescription',
     icon: FileCode2,
   },
   {
     id: 'pdf',
-    label: 'PDF',
-    description: 'Print-ready PDF files bundled in a ZIP archive',
+    label: 'editor.pdf',
+    description: 'export.printReadyPdfFilesBundledIn',
     icon: FileText,
   },
 ];
@@ -86,6 +88,7 @@ export function BulkExportModal({
   pdfExportUnavailableReason = null,
   onJobCompleted,
 }: BulkExportModalProps) {
+  const { t, tSource } = useI18n();
   const [format, setFormat] = useState<BulkExportFormat>('markdown_csv');
   const [includeSubpages, setIncludeSubpages] = useState(true);
   const [pdfPageFormat, setPdfPageFormat] = useState<PdfPageFormat>('A4');
@@ -93,7 +96,7 @@ export function BulkExportModal({
   const [error, setError] = useState<string | null>(null);
   const [activeJob, setActiveJob] = useState<LocalBulkExportJobRecord | null>(null);
   const pdfDegradedTooltip = !pdfExportAvailable
-    ? formatPdfDegradedTooltip(pdfExportUnavailableReason)
+    ? tSource(formatPdfDegradedTooltip(pdfExportUnavailableReason))
     : undefined;
 
   useEffect(() => {
@@ -173,7 +176,7 @@ export function BulkExportModal({
         if (current.status === 'completed') {
           onJobCompleted?.(current);
         } else if (current.status === 'failed') {
-          setError(current.error_message ?? 'Export job failed');
+          setError(current.error_message ?? t('export.exportJobFailed'));
         }
         return;
       }
@@ -215,7 +218,7 @@ export function BulkExportModal({
       saveLocalBulkExportJobs([completedJob, ...existingJobs]);
       onJobCompleted?.(completedJob);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to start export job');
+      setError(err instanceof Error ? err.message : t('export.unableToStartExportJob'));
     } finally {
       setRunning(false);
     }
@@ -227,7 +230,7 @@ export function BulkExportModal({
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
-      title="Export content"
+      title={t('export.exportContent')}
       data-testid="bulk-export-modal"
       className="w-full max-w-lg p-5 space-y-4"
     >
@@ -235,16 +238,18 @@ export function BulkExportModal({
         <div>
           <h2 className="text-[15px] font-semibold">
             {scope === 'workspace'
-              ? `Export workspace "${workspaceName}"`
-              : `Export "${rootPageTitle || 'Page'}"`}
+              ? t('export.exportWorkspaceWorkspaceName', { workspaceName })
+              : t('export.exportRootPageTitle', {
+                  rootPageTitle: rootPageTitle || t('comments.page'),
+                })}
           </h2>
           <p className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Package pages, databases, and assets into a downloadable ZIP archive.
+            {t('export.packagePagesDatabasesAndAssetsInto')}
           </p>
         </div>
         <button
           type="button"
-          aria-label="Close export dialog"
+          aria-label={t('export.closeExportDialog')}
           onClick={onClose}
           className="rounded p-1 yesson-hover cursor-pointer"
         >
@@ -263,12 +268,12 @@ export function BulkExportModal({
           }}
         >
           <ShieldAlert size={15} className="mt-0.5 shrink-0" />
-          <span>Export is disabled by your workspace or teamspace security policy.</span>
+          <span>{t('export.exportIsDisabledByYourWorkspace')}</span>
         </div>
       )}
 
       <div className="space-y-2">
-        <div className="text-[12px] font-medium">Export format</div>
+        <div className="text-[12px] font-medium">{t('export.exportFormat')}</div>
         {!pdfExportAvailable && (
           <div
             data-testid="bulk-export-pdf-degraded-banner"
@@ -314,7 +319,7 @@ export function BulkExportModal({
                 <Icon size={16} className="mt-0.5 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2 text-[13px] font-medium">
-                    <span>{opt.label}</span>
+                    <span>{t(opt.label)}</span>
                     {isPdfDegraded && (
                       <span
                         className="rounded border px-1.5 py-0.5 text-[10px] font-medium"
@@ -323,12 +328,12 @@ export function BulkExportModal({
                           color: 'var(--yesson-text-muted)',
                         }}
                       >
-                        Unavailable on host
+                        {t('export.unavailableOnHost')}
                       </span>
                     )}
                   </div>
                   <div className="text-[11.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    {isPdfDegraded ? pdfDegradedTooltip : opt.description}
+                    {isPdfDegraded ? pdfDegradedTooltip : t(opt.description)}
                   </div>
                 </div>
               </button>
@@ -353,9 +358,9 @@ export function BulkExportModal({
       >
         <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="text-[12.5px] font-medium">Include sub-pages</div>
+            <div className="text-[12.5px] font-medium">{t('share.includeSubPages')}</div>
             <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Package nested child pages and linked assets in folder hierarchy
+              {t('export.packageNestedChildPagesAndLinked')}
             </div>
           </div>
           <Switch
@@ -363,7 +368,7 @@ export function BulkExportModal({
             checked={includeSubpages}
             disabled={exportDisabled || running || scope === 'workspace'}
             onCheckedChange={setIncludeSubpages}
-            ariaLabel="Include sub-pages"
+            ariaLabel={t('share.includeSubPages')}
           />
         </div>
 
@@ -373,19 +378,19 @@ export function BulkExportModal({
             style={{ borderColor: 'var(--yesson-border)' }}
           >
             <label htmlFor="export-pdf-page-size" className="text-[12.5px] font-medium">
-              PDF page format
+              {t('export.pdfPageFormat')}
             </label>
             <Select
               id="export-pdf-page-size"
               data-testid="export-pdf-page-format"
-              ariaLabel="PDF page format"
+              ariaLabel={t('export.pdfPageFormat')}
               value={pdfPageFormat}
               disabled={exportDisabled || running}
               onValueChange={(val) => setPdfPageFormat(val as PdfPageFormat)}
               className="h-7 min-w-[96px] text-[12px]"
               options={[
                 { value: 'A4', label: 'A4' },
-                { value: 'Letter', label: 'Letter' },
+                { value: 'Letter', label: t('export.letter') },
               ]}
             />
           </div>
@@ -402,7 +407,7 @@ export function BulkExportModal({
             color: 'var(--yesson-status-critical-fg)',
           }}
         >
-          {error}
+          {tSource(error)}
         </div>
       )}
 
@@ -423,12 +428,12 @@ export function BulkExportModal({
                 <Loader2 size={15} className="animate-spin" />
               )}
               <span>
-                Status: <strong className="capitalize">{activeJob.status}</strong> (
+                {t('hosting.status')} <strong className="capitalize">{activeJob.status}</strong> (
                 {activeJob.progress_percent}%)
               </span>
             </div>
             <span style={{ color: 'var(--yesson-text-muted)' }}>
-              {activeJob.pages_exported} page{activeJob.pages_exported === 1 ? '' : 's'}
+              {t('export.count', { count: activeJob.pages_exported })}
             </span>
           </div>
 
@@ -452,7 +457,7 @@ export function BulkExportModal({
                   }}
                 >
                   <Download size={13} />
-                  Download ZIP
+                  {t('export.downloadZip')}
                 </a>
               ) : (
                 <Button
@@ -461,7 +466,7 @@ export function BulkExportModal({
                   onClick={() => triggerLocalArchiveDownload(activeJob)}
                 >
                   <Download size={13} className="mr-1.5" />
-                  Download ZIP
+                  {t('export.downloadZip')}
                 </Button>
               )}
             </div>
@@ -471,7 +476,7 @@ export function BulkExportModal({
 
       <div className="flex items-center justify-end gap-2 pt-1">
         <Button variant="secondary" onClick={onClose}>
-          Close
+          {t('nav.close')}
         </Button>
         <Button
           data-testid="export-start-btn"
@@ -482,12 +487,12 @@ export function BulkExportModal({
           {running ? (
             <>
               <Loader2 size={14} className="mr-1.5 animate-spin" />
-              Exporting…
+              {t('export.exporting')}
             </>
           ) : (
             <>
               <Download size={14} className="mr-1.5" />
-              Start Export
+              {t('export.startExport')}
             </>
           )}
         </Button>

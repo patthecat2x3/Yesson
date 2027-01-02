@@ -162,7 +162,7 @@ export function CalendarView({
   onUpdateView,
   onOpenRow,
 }: CalendarViewProps) {
-  const { formatPrefs, locale, timezone } = useI18n();
+  const { formatPrefs, locale, timezone, t } = useI18n();
   const dateProps = useMemo(
     () => collection.properties.filter((p) => p.type === 'date'),
     [collection.properties],
@@ -440,7 +440,9 @@ export function CalendarView({
             style={{ borderColor: 'var(--yesson-border)' }}
           >
             <Tooltip
-              content={calendarMode === 'week' ? 'Previous week' : 'Previous month'}
+              content={
+                calendarMode === 'week' ? t('databases.previousWeek') : t('common.previousMonth')
+              }
               side="top"
             >
               <button
@@ -448,7 +450,9 @@ export function CalendarView({
                 data-testid="calendar-prev-btn"
                 onClick={() => handleShiftPeriod(-1)}
                 className="px-1.5 py-1 yesson-hover cursor-pointer"
-                aria-label={calendarMode === 'week' ? 'Previous week' : 'Previous month'}
+                aria-label={
+                  calendarMode === 'week' ? t('databases.previousWeek') : t('common.previousMonth')
+                }
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -460,15 +464,20 @@ export function CalendarView({
               className="border-x px-2.5 py-1 font-medium yesson-hover cursor-pointer"
               style={{ borderColor: 'var(--yesson-border)' }}
             >
-              Today
+              {t('common.today')}
             </button>
-            <Tooltip content={calendarMode === 'week' ? 'Next week' : 'Next month'} side="top">
+            <Tooltip
+              content={calendarMode === 'week' ? t('common.nextWeek') : t('databases.nextMonth')}
+              side="top"
+            >
               <button
                 type="button"
                 data-testid="calendar-next-btn"
                 onClick={() => handleShiftPeriod(1)}
                 className="px-1.5 py-1 yesson-hover cursor-pointer"
-                aria-label={calendarMode === 'week' ? 'Next week' : 'Next month'}
+                aria-label={
+                  calendarMode === 'week' ? t('common.nextWeek') : t('databases.nextMonth')
+                }
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -491,7 +500,7 @@ export function CalendarView({
             }}
           >
             <Inbox className="h-3.5 w-3.5" />
-            <span>No date ({unscheduled.length})</span>
+            <span>{t('databases.noDateCount', { count: unscheduled.length })}</span>
           </button>
 
           <Popover
@@ -504,7 +513,7 @@ export function CalendarView({
             side="bottom"
             align="end"
             data-testid="calendar-nodate-popover"
-            ariaLabel="Unscheduled items"
+            ariaLabel={t('databases.unscheduledItems')}
             className={`w-[260px] p-2 transition-opacity ${
               draggingFromNoDate ? 'pointer-events-none opacity-0' : ''
             }`}
@@ -513,14 +522,14 @@ export function CalendarView({
               className="mb-1.5 text-[11px] font-semibold"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              No date ({unscheduled.length}) — drag onto a day
+              {t('databases.noDateCountDragOntoA', { count: unscheduled.length })}
             </div>
             {unscheduled.length === 0 ? (
               <div
                 className="py-3 text-center text-xs"
                 style={{ color: 'var(--yesson-text-faint)' }}
               >
-                All items are scheduled.
+                {t('databases.allItemsAreScheduled')}
               </div>
             ) : (
               <VirtualizedCalendarPopoverList
@@ -551,7 +560,7 @@ export function CalendarView({
                     style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
                   >
                     {er.row.icon && <span>{er.row.icon}</span>}
-                    <span className="truncate">{er.row.title || 'Untitled'}</span>
+                    <span className="truncate">{er.row.title || t('common.untitled')}</span>
                   </button>
                 )}
               />
@@ -567,7 +576,7 @@ export function CalendarView({
               <CalendarIcon className="h-3 w-3" />
               <Select
                 data-testid="calendar-date-prop-select"
-                ariaLabel="Calendar date property"
+                ariaLabel={t('databases.calendarDateProperty')}
                 value={activeDatePropId ?? ''}
                 onValueChange={(val) =>
                   onUpdateView((prev) => ({
@@ -612,7 +621,7 @@ export function CalendarView({
 
       {!activeDatePropId ? (
         <div className="p-8 text-center text-xs" style={{ color: 'var(--yesson-text-muted)' }}>
-          Add a Date property to this database to plot items on the calendar.
+          {t('databases.addADatePropertyToThis')}
         </div>
       ) : (
         <>
@@ -690,12 +699,12 @@ export function CalendarView({
                     >
                       {/* Day Number (Red Circle on Today) + Quick Add + */}
                       <div className="mb-1 flex items-center justify-between">
-                        <Tooltip content={`Add item on ${iso}`} side="top">
+                        <Tooltip content={t('databases.addItemOnIso', { iso })} side="top">
                           <button
                             type="button"
                             data-testid={`calendar-add-${iso}`}
                             onClick={() => onAddRow({ [activeDatePropId]: { start: iso } })}
-                            aria-label={`Add item on ${iso}`}
+                            aria-label={t('databases.addItemOnIso', { iso })}
                             className="rounded p-0.5 opacity-0 transition yesson-hover group-hover/cell:opacity-100 focus:opacity-100 cursor-pointer"
                             style={{ color: 'var(--yesson-text-muted)' }}
                           >
@@ -783,7 +792,9 @@ export function CalendarView({
                                   <span className="text-[10px] opacity-60">←</span>
                                 )}
                                 {er.row.icon && <span>{er.row.icon}</span>}
-                                <span className="truncate">{er.row.title || 'Untitled'}</span>
+                                <span className="truncate">
+                                  {er.row.title || t('common.untitled')}
+                                </span>
                                 {seg.continuesAfter && (
                                   <span className="ml-auto text-[10px] opacity-60">→</span>
                                 )}
@@ -807,7 +818,7 @@ export function CalendarView({
                             className="rounded px-1.5 py-0.5 text-left text-[11px] font-medium yesson-hover cursor-pointer"
                             style={{ color: 'var(--yesson-text-muted)' }}
                           >
-                            +{hiddenCount} more
+                            {t('databases.hiddenCountMore', { hiddenCount })}
                           </button>
                         )}
                       </div>
@@ -850,7 +861,7 @@ export function CalendarView({
                     className="flex w-full items-center gap-1.5 rounded-[5px] px-2 py-1 text-left text-xs yesson-hover cursor-pointer"
                   >
                     {er.row.icon && <span>{er.row.icon}</span>}
-                    <span className="truncate">{er.row.title || 'Untitled'}</span>
+                    <span className="truncate">{er.row.title || t('common.untitled')}</span>
                   </button>
                 )}
               />

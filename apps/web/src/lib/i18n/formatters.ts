@@ -114,13 +114,20 @@ export function formatMonthYear(
   return formatDateStyle(value, prefs, style === 'long' ? 'monthYearLong' : 'monthYearShort');
 }
 
-/** `Monday` or `Mon` */
+/**
+ * `Monday` or `Mon`. `compact` fits narrow columns: it uses the locale's narrow name (`T2`) where
+ * the short one is long (`Thứ 2`).
+ */
 export function formatWeekday(
   value: DateInput,
   prefs: FormatPreferences,
-  style: 'long' | 'short' = 'long',
+  style: 'long' | 'short' | 'compact' = 'long',
 ): string {
-  return formatDateStyle(value, prefs, style === 'long' ? 'weekdayLong' : 'weekdayShort');
+  if (style === 'long') return formatDateStyle(value, prefs, 'weekdayLong');
+  const short = formatDateStyle(value, prefs, 'weekdayShort');
+  return style === 'compact' && short.length > 4
+    ? formatDateStyle(value, prefs, 'weekdayNarrow')
+    : short;
 }
 
 /** `short`: `Jan 5, 09:30 AM`. `full` adds the year and seconds. */

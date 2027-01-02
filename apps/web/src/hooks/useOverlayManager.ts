@@ -1,9 +1,10 @@
-import { hasActiveOverlay, type PeekMode, useToast } from '@yesson/ui';
+import { hasActiveOverlay, type PeekMode } from '@yesson/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SettingsTab } from '../components/SettingsModal';
 import { isContentEditableElement, isTextInputElement, matchShortcutEvent } from '../lib/shortcuts';
 import type { PageSection } from '../types/page';
 import type { PageEditorHandle, UserPreferences } from '../types/workspace';
+import { useLocalizedToast } from './useLocalizedToast';
 import { useNavigationHistory } from './useNavigationHistory';
 import { usePwaInstallPrompt } from './usePwaInstallPrompt';
 import { shouldAutoOverlayRightPanel, useResponsiveViewport } from './useResponsiveViewport';
@@ -55,7 +56,7 @@ export function useOverlayManager({
   const peekPageId = nav.current.peekPageId;
   const peekMode = nav.current.peekMode;
 
-  const { pushToast } = useToast();
+  const { pushToast } = useLocalizedToast();
   const viewport = useResponsiveViewport();
   const pwaInstall = usePwaInstallPrompt();
 

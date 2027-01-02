@@ -25,6 +25,8 @@ import {
   type EvaluatedRow,
   OPTION_COLOR_CLASSES,
 } from '../types';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
+import { groupLabel } from './group-label';
 
 const LIST_VIRTUAL_THRESHOLD = 60;
 
@@ -141,6 +143,7 @@ export function ListView({
   onOpenRelatedRow,
   onEditFormula,
 }: ListViewProps) {
+  const { t } = useI18n();
   const rightProperties = visibleProperties.filter((p) => !p.isPrimary);
   const [collapsedParentIds, setCollapsedParentIds] = useState<Set<string>>(() => new Set());
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -251,7 +254,7 @@ export function ListView({
             onClick={(e) => e.stopPropagation()}
             onDragStart={() => setDraggingRowId(evalRow.row.id)}
             onDragEnd={() => setDraggingRowId(null)}
-            title="Drag to reorder"
+            title={t('databases.dragToReorder')}
             className="cursor-grab opacity-0 transition-opacity group-hover/listrow:opacity-60 hover:opacity-100"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
@@ -315,13 +318,15 @@ export function ListView({
               }}
             />
           ) : (
-            <span className="truncate text-sm font-medium">{evalRow.row.title || 'Untitled'}</span>
+            <span className="truncate text-sm font-medium">
+              {evalRow.row.title || t('common.untitled')}
+            </span>
           )}
 
           {!isEditing && (
             <button
               type="button"
-              aria-label="Edit title"
+              aria-label={t('databases.editTitle')}
               onClick={(e) => {
                 e.stopPropagation();
                 setTitleDraft(evalRow.row.title);
@@ -335,11 +340,11 @@ export function ListView({
           )}
 
           {subItemsEnabled && onAddSubItem && (
-            <Tooltip content="Add sub-item" side="top">
+            <Tooltip content={t('databases.addSubItem')} side="top">
               <button
                 type="button"
                 data-testid={`list-add-subitem-btn-${evalRow.row.id}`}
-                aria-label="Add sub-item"
+                aria-label={t('databases.addSubItem')}
                 onClick={(e) => {
                   e.stopPropagation();
                   onAddSubItem(evalRow.row.id);
@@ -378,7 +383,7 @@ export function ListView({
               rowMenuRefs.current[evalRow.row.id] = el;
             }}
             type="button"
-            aria-label="Row actions"
+            aria-label={t('databases.rowActions')}
             onClick={() =>
               setRowMenuId((prev) => (prev === evalRow.row.id ? null : evalRow.row.id))
             }
@@ -417,7 +422,7 @@ export function ListView({
             className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${cls.bg} ${cls.text}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${cls.dot}`} />
-            {bucket.label}
+            {groupLabel(bucket, t)}
           </span>
           <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
             {bucket.rows.length}
@@ -436,7 +441,7 @@ export function ListView({
           style={{ color: 'var(--yesson-text-muted)' }}
         >
           <Plus className="h-3.5 w-3.5" />
-          <span>New</span>
+          <span>{t('databases.new')}</span>
         </button>
       );
     }
@@ -476,7 +481,7 @@ export function ListView({
                     className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${cls.bg} ${cls.text}`}
                   >
                     <span className={`h-1.5 w-1.5 rounded-full ${cls.dot}`} />
-                    {bucket.label}
+                    {groupLabel(bucket, t)}
                   </span>
                   <span
                     className="font-mono text-[11px]"
@@ -499,7 +504,7 @@ export function ListView({
                       style={{ color: 'var(--yesson-text-muted)' }}
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      <span>New</span>
+                      <span>{t('databases.new')}</span>
                     </button>
                   </>
                 )}
@@ -512,7 +517,7 @@ export function ListView({
           className="px-4 py-8 text-center text-xs"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
-          No matching pages.
+          {t('databases.noMatchingPages')}
         </div>
       ) : (
         hierarchyRows.map(({ evalRow, depth, hasChildren, isExpanded }) =>
@@ -529,7 +534,7 @@ export function ListView({
           style={{ color: 'var(--yesson-text-muted)' }}
         >
           <Plus className="h-3.5 w-3.5" />
-          <span>New</span>
+          <span>{t('databases.new')}</span>
         </button>
       )}
 
@@ -548,7 +553,7 @@ export function ListView({
               setRowMenuId(null);
             }}
           >
-            Open in peek
+            {t('databases.openInPeek')}
           </DropdownMenuItem>
           {onDuplicateRow && (
             <DropdownMenuItem
@@ -558,7 +563,7 @@ export function ListView({
                 setRowMenuId(null);
               }}
             >
-              Duplicate
+              {t('common.duplicate')}
             </DropdownMenuItem>
           )}
           {onDeleteRow && (
@@ -570,7 +575,7 @@ export function ListView({
                 setRowMenuId(null);
               }}
             >
-              Delete
+              {t('databases.delete')}
             </DropdownMenuItem>
           )}
         </DropdownMenu>

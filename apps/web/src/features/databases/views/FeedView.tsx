@@ -142,7 +142,7 @@ export function FeedView({
   onOpenRelatedRow,
   onEditFormula,
 }: FeedViewProps) {
-  const { formatPrefs } = useI18n();
+  const { formatPrefs, t } = useI18n();
   const [draftTitle, setDraftTitle] = useState('');
   const [draftBody, setDraftBody] = useState('');
   const [menuRowId, setMenuRowId] = useState<string | null>(null);
@@ -202,7 +202,7 @@ export function FeedView({
             menuRefs.current[er.row.id] = el;
           }}
           type="button"
-          aria-label="Entry actions"
+          aria-label={t('databases.entryActions')}
           onClick={() => setMenuRowId((prev) => (prev === er.row.id ? null : er.row.id))}
           className="absolute right-3 top-3 rounded p-1 opacity-0 transition-opacity yesson-hover group-hover/feedcard:opacity-100 cursor-pointer"
           style={{ color: 'var(--yesson-text-muted)' }}
@@ -241,7 +241,10 @@ export function FeedView({
               <span
                 data-testid={`feed-timestamp-${er.row.id}`}
                 className="inline-flex items-center gap-1 text-[11px]"
-                title={`Created ${er.row.createdAt} · Updated ${er.row.updatedAt}`}
+                title={t('databases.createdCreatedAtUpdatedUpdatedAt', {
+                  createdAt: er.row.createdAt,
+                  updatedAt: er.row.updatedAt,
+                })}
               >
                 <Clock className="h-3 w-3" />
                 <span>
@@ -264,7 +267,7 @@ export function FeedView({
           ) : (
             <FileText className="h-4 w-4 shrink-0 opacity-60" />
           )}
-          <span>{er.row.title || 'Untitled'}</span>
+          <span>{er.row.title || t('common.untitled')}</span>
         </button>
 
         {cfg.showSnippet && snippet && (
@@ -331,7 +334,7 @@ export function FeedView({
           style={{ color: 'var(--yesson-text-muted)' }}
         >
           <Plus className="h-3.5 w-3.5" style={{ color: 'var(--yesson-accent)' }} />
-          <span>New update</span>
+          <span>{t('databases.newUpdate')}</span>
         </div>
         <div className="flex flex-col gap-2">
           <input
@@ -345,7 +348,7 @@ export function FeedView({
                 handleQuickCreate();
               }
             }}
-            placeholder="Write a title for a new feed entry…"
+            placeholder={t('databases.writeATitleForANew')}
             className="w-full rounded-[6px] border px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
             style={{
               backgroundColor: 'var(--yesson-bg)',
@@ -358,7 +361,7 @@ export function FeedView({
             data-testid="feed-quick-create-body"
             value={draftBody}
             onChange={(e) => setDraftBody(e.target.value)}
-            placeholder="Add body text or notes…"
+            placeholder={t('databases.addBodyTextOrNotes')}
             className="w-full resize-none rounded-[6px] border px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-[#2383e2]"
             style={{
               backgroundColor: 'var(--yesson-bg)',
@@ -379,7 +382,7 @@ export function FeedView({
               }}
             >
               <Send className="h-3.5 w-3.5" />
-              <span>Post to feed</span>
+              <span>{t('databases.postToFeed')}</span>
             </button>
           </div>
         </div>
@@ -391,7 +394,7 @@ export function FeedView({
           className="rounded-[10px] border border-dashed py-10 text-center text-sm"
           style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text-muted)' }}
         >
-          No entries yet. Use the composer above to add one.
+          {t('databases.noEntriesYetUseTheComposer')}
         </div>
       ) : orderedRows.length > FEED_VIRTUAL_THRESHOLD ? (
         <VirtualizedFeedList rows={orderedRows} renderCard={renderFeedCard} />
@@ -414,7 +417,7 @@ export function FeedView({
               setMenuRowId(null);
             }}
           >
-            Open in peek
+            {t('databases.openInPeek')}
           </DropdownMenuItem>
           {onDuplicateRow && (
             <DropdownMenuItem
@@ -424,7 +427,7 @@ export function FeedView({
                 setMenuRowId(null);
               }}
             >
-              Duplicate
+              {t('common.duplicate')}
             </DropdownMenuItem>
           )}
           {onDeleteRow && (
@@ -436,7 +439,7 @@ export function FeedView({
                 setMenuRowId(null);
               }}
             >
-              Delete
+              {t('databases.delete')}
             </DropdownMenuItem>
           )}
         </DropdownMenu>

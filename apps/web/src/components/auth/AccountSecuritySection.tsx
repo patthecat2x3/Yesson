@@ -65,7 +65,7 @@ export function AccountSecuritySection({
   onSessionRevoked,
   onRequestSignIn,
 }: AccountSecuritySectionProps) {
-  const { formatPrefs, t } = useI18n();
+  const { formatPrefs, t, tSource } = useI18n();
   const idPrefix = useId();
   const [mfaStatus, setMfaStatus] = useState<MfaStatusResponse | null>(null);
   const [passkeys, setPasskeys] = useState<PasskeySummary[]>([]);
@@ -372,7 +372,7 @@ export function AccountSecuritySection({
           }}
         >
           <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
+          <span>{tSource(error)}</span>
         </div>
       )}
 

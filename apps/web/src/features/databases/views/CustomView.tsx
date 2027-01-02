@@ -30,6 +30,7 @@ import {
   serializeBridgeRows,
   serializeBridgeSchema,
 } from './custom-view-bridge';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
 
 export interface CustomViewProps {
   collection: ClientCollection;
@@ -55,6 +56,7 @@ export function CustomView({
   onUpdateRow,
   onOpenRow,
 }: CustomViewProps) {
+  const { t, tSource } = useI18n();
   const cfg: CustomViewConfig = useMemo(() => {
     const raw = view.settings.custom;
     if (!raw) {
@@ -352,9 +354,9 @@ export function CustomView({
           >
             {(
               [
-                { mode: 'preview', label: 'Preview', icon: Eye },
-                { mode: 'code', label: 'Code', icon: Code2 },
-                { mode: 'split', label: 'Split', icon: Columns2 },
+                { mode: 'preview', label: t('history.preview'), icon: Eye },
+                { mode: 'code', label: t('editor.code'), icon: Code2 },
+                { mode: 'split', label: t('databases.split'), icon: Columns2 },
               ] as const
             ).map(({ mode, label, icon: Icon }) => {
               const active = editorMode === mode;
@@ -383,10 +385,10 @@ export function CustomView({
             disabled={!canEditSchema}
             value={cfg.templateId ?? 'status_matrix'}
             onValueChange={(val) => handleSelectTemplate(val as CustomViewTemplateId)}
-            aria-label="Starter template"
+            aria-label={t('databases.starterTemplate')}
             options={CUSTOM_VIEW_STARTER_TEMPLATES.map((tpl) => ({
               value: tpl.id,
-              label: `Template: ${tpl.label}`,
+              label: t('databases.templateLabel', { label: tSource(tpl.label) }),
             }))}
             className="h-7 min-w-[160px] text-xs"
           />
@@ -398,24 +400,26 @@ export function CustomView({
             data-testid="custom-view-sandbox-badge"
             className="inline-flex items-center gap-1 text-[11px]"
             style={{ color: 'var(--yesson-text-muted)' }}
-            title="Strictly sandboxed iframe without allow-same-origin; communicates via window.yesson postMessage bridge"
+            title={t('databases.strictlySandboxedIframeWithoutAllowSame')}
           >
             <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--yesson-color-green)' }} />
-            <span>Sandboxed · bridge v{CUSTOM_VIEW_BRIDGE_VERSION}</span>
+            <span>
+              {t('databases.sandboxedBridgeVCustomViewBridge', { CUSTOM_VIEW_BRIDGE_VERSION })}
+            </span>
           </span>
 
           <label
             className="inline-flex items-center gap-2 text-xs"
             title={
               !canEdit
-                ? `Read-only role (${permissionLevel}) cannot enable writes`
+                ? t('databases.readOnlyRolePermissionLevelCannotEnable', { permissionLevel })
                 : collection.isLocked
-                  ? 'Database is locked'
-                  : 'Allow window.yesson.updateRow() for users with edit permissions'
+                  ? t('databases.databaseIsLocked')
+                  : t('databases.allowWindowYessonUpdateRowForUsers')
             }
           >
             {collection.isLocked && <Lock className="h-3 w-3 opacity-60" />}
-            <span style={{ color: 'var(--yesson-text-muted)' }}>Allow writes</span>
+            <span style={{ color: 'var(--yesson-text-muted)' }}>{t('databases.allowWrites')}</span>
             <Switch
               data-testid="custom-view-allow-writes-toggle"
               checked={Boolean(cfg.allowWrites)}
@@ -423,7 +427,7 @@ export function CustomView({
               onCheckedChange={(checked) =>
                 updateCustomConfig((prev) => ({ ...prev, allowWrites: checked }))
               }
-              aria-label="Allow custom view writes"
+              aria-label={t('databases.allowCustomViewWrites')}
             />
           </label>
         </div>
@@ -466,7 +470,7 @@ export function CustomView({
                 backgroundColor: 'var(--yesson-bg)',
                 color: 'var(--yesson-text)',
               }}
-              aria-label="Custom view HTML, CSS, and JavaScript source"
+              aria-label={t('databases.customViewHtmlCssAndJavaScript')}
             />
           </div>
         )}
@@ -498,7 +502,7 @@ export function CustomView({
                   borderColor: 'var(--yesson-border)',
                   backgroundColor: 'var(--yesson-bg-subtle)',
                 }}
-                title="Drag to resize height"
+                title={t('databases.dragToResizeHeight')}
               >
                 <span
                   className="h-0.5 w-10 rounded-full"

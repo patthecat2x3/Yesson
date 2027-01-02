@@ -6,6 +6,7 @@ import type { DesktopIntegration } from '../hooks/useDesktopIntegration';
 import type { OverlayManager } from '../hooks/useOverlayManager';
 import type { PagesController } from '../hooks/usePagesController';
 import type { WorkspaceStore } from '../hooks/useWorkspaceStore';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { resolveClientEffectiveSecurityPolicy } from '../lib/security';
 import type { WorkspacePerson } from '../types/inbox';
 import type { TeamspaceRecord, UserPreferences } from '../types/workspace';
@@ -54,6 +55,7 @@ export function AppShellModals({
   workspaceTeamspaces,
   activePagePolicy,
 }: AppShellModalsProps) {
+  const { t } = useI18n();
   const peekPage = pagesCtrl.peekPage;
 
   const quickSearchPeople = useMemo<readonly WorkspacePerson[]>(() => {
@@ -121,7 +123,7 @@ export function AppShellModals({
           onToggleFavorite={() => pagesCtrl.handleToggleFavorite(peekPage.id)}
           onCopyLink={() => {
             void navigator.clipboard?.writeText(window.location.href).catch(() => {});
-            overlay.pushToast({ message: 'Link copied' });
+            overlay.pushToast({ message: t('common.linkCopied') });
           }}
           sharePopoverContent={
             collab.peekPageShareState ? (
@@ -158,7 +160,7 @@ export function AppShellModals({
                 }
                 onCopyLink={() => {
                   void navigator.clipboard?.writeText(window.location.href).catch(() => {});
-                  overlay.pushToast({ message: 'Link copied' });
+                  overlay.pushToast({ message: t('common.linkCopied') });
                 }}
                 securityPolicy={resolveClientEffectiveSecurityPolicy(
                   workspace.activeWorkspaceSecurityPolicy,
@@ -304,7 +306,9 @@ export function AppShellModals({
           pdfExportUnavailableReason={workspace.meta?.capabilities.pdf_export_reason ?? null}
           onJobCompleted={(job) => {
             overlay.pushToast({
-              message: `Export ready (${job.archive_filename ?? 'archive.zip'})`,
+              message: t('common.exportReadyArchiveFilename', {
+                archive_filename: job.archive_filename ?? 'archive.zip',
+              }),
             });
           }}
         />
@@ -397,7 +401,7 @@ export function AppShellModals({
           onInstall={() => {
             void overlay.pwaInstall.promptInstall().then((outcome) => {
               if (outcome === 'accepted') {
-                overlay.pushToast({ message: 'Yesson installed for offline app access' });
+                overlay.pushToast({ message: t('common.yessonInstalledForOfflineAppAccess') });
               }
             });
           }}

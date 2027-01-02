@@ -135,6 +135,8 @@ describe('date and time formatting', () => {
     expect(formatMonthYear('2026-01-05', EN_UTC)).toBe('January 2026');
     expect(formatMonthYear('2026-01-05', EN_UTC, 'short')).toBe('Jan 2026');
     expect(formatWeekday('2026-01-05', EN_UTC)).toBe('Monday');
+    expect(formatWeekday('2026-01-05', EN_UTC, 'compact')).toBe('Mon');
+    expect(formatWeekday('2026-01-05', { ...EN_UTC, locale: 'vi-VN' }, 'compact')).toBe('T2');
     expect(plain(formatDateTime(INSTANT, EN_UTC))).toBe('Jan 5, 08:30 PM');
     expect(plain(formatDateTime(INSTANT, EN_HCM))).toBe('Jan 6, 03:30 AM');
     expect(plain(formatDateTime(INSTANT, EN_UTC, 'full'))).toBe('Jan 5, 2026, 8:30:15 PM');

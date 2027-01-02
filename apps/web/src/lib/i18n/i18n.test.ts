@@ -26,7 +26,10 @@ import { SECURITY_PRESET_MEASURES, SECURITY_UI_CATEGORIES } from '../security';
 import { I18nProvider, useI18n } from './I18nProvider';
 import { enUS } from './locales/en-US';
 import { viVN } from './locales/vi-VN';
-import { formatMessage, translateSource } from './translate';
+import { SHORTCUT_REGISTRY } from '../shortcuts';
+import { CUSTOM_VIEW_STARTER_TEMPLATES } from '../../features/databases/views/custom-view-bridge';
+import { groupLabel } from '../../features/databases/views/group-label';
+import { formatMessage, localizeNotice, translate, translateSource } from './translate';
 import type { MessageKey, SupportedLocale, Translate } from './types';
 
 const KEYS = Object.keys(enUS) as MessageKey[];
@@ -153,6 +156,45 @@ describe('text defined outside the catalog', () => {
   it('prefers security wording for repeated words and leaves unknown text alone', () => {
     expect(translateSource('vi-VN', 'Medium')).toBe('Trung bình');
     expect(translateSource('vi-VN', 'Quarterly roadmap')).toBe('Quarterly roadmap');
+  });
+
+  it('localizes every shortcut and custom view template', () => {
+    const sources = [
+      ...SHORTCUT_REGISTRY.flatMap((s) => [s.label, s.description, s.category]),
+      ...CUSTOM_VIEW_STARTER_TEMPLATES.map((template) => template.label),
+    ];
+    expect(sources.filter((source) => translateSource('vi-VN', source) === source)).toEqual([]);
+    expect(sources.filter((source) => translateSource('en-US', source) !== source)).toEqual([]);
+  });
+
+  it('localizes text that already has its values filled in', () => {
+    const bound = 'Server is bound strictly to loopback (127.0.0.1).';
+    expect(translateSource('vi-VN', bound)).toBe(
+      'Máy chủ chỉ lắng nghe trên địa chỉ loopback (127.0.0.1).',
+    );
+    expect(translateSource('en-US', bound)).toBe(bound);
+    expect(translateSource('vi-VN', 'Exported "A {b} $1" as PDF')).toBe(
+      'Đã xuất "A {b} $1" dưới dạng PDF',
+    );
+  });
+
+  it('localizes the app text of a notice and keeps an unknown error detail', () => {
+    expect(localizeNotice('vi-VN', 'Failed to move page: ECONNRESET')).toBe(
+      'Không di chuyển được trang: ECONNRESET',
+    );
+    expect(localizeNotice('vi-VN', 'Roadmap: phase 2')).toBe('Roadmap: phase 2');
+    expect(localizeNotice('en-US', 'Failed to move page: ECONNRESET')).toBe(
+      'Failed to move page: ECONNRESET',
+    );
+  });
+
+  it('localizes built-in group headers but not option names', () => {
+    const t: Translate = (key, params) => translate('vi-VN', key, params);
+    expect(groupLabel({ key: '__empty__', label: 'No Owner', value: null }, t)).toBe(
+      'Không có Owner',
+    );
+    expect(groupLabel({ key: 'true', label: 'Checked', value: true }, t)).toBe('Đã đánh dấu');
+    expect(groupLabel({ key: 'opt', label: 'Checked', value: 'opt' }, t)).toBe('Checked');
   });
 });
 

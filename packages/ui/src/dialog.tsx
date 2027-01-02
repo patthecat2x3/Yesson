@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { useFocusTrap } from './focus.js';
 import { PortalParentContext, pushEscapeHandler, registerPortalLineage } from './overlay.js';
 import { cn } from './utils.js';
+import { useUiLabels } from './labels.js';
 
 export type DialogResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
@@ -249,6 +250,7 @@ function DialogContent({
   storageKey,
   children,
 }: DialogProps) {
+  const labels = useUiLabels();
   const portalId = useId();
   const parentPortalId = useContext(PortalParentContext);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -457,7 +459,7 @@ function DialogContent({
           aria-modal="true"
           aria-labelledby={ariaLabelledBy}
           aria-describedby={ariaDescribedBy}
-          aria-label={ariaLabelledBy ? undefined : (title ?? 'Dialog')}
+          aria-label={ariaLabelledBy ? undefined : (title ?? labels.dialog)}
           className={cn(
             'yesson-animate-fade-in fixed inset-0 z-[var(--yesson-z-modal,55)] flex items-center justify-center',
             fullScreen ? 'p-0' : 'p-4',

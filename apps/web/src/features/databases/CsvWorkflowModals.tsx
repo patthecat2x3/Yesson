@@ -11,6 +11,7 @@ import { Button, Checkbox, Dialog, Select } from '@yesson/ui';
 import { FileSpreadsheet, ShieldCheck, Upload, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type ClientCollection, PROPERTY_TYPE_LABELS } from './types';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 const IMPORTABLE_TYPES: readonly PropertyType[] = [
   'text',
@@ -36,6 +37,7 @@ export interface CsvImportModalProps {
 }
 
 export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
+  const { t, tSource } = useI18n();
   const [title, setTitle] = useState('Imported CSV');
   const [csvText, setCsvText] = useState('');
   const [overrides, setOverrides] = useState<
@@ -82,7 +84,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title="Import CSV as new database"
+      title={t('databases.importCsvAsNewDatabase')}
       data-testid="csv-import-modal"
       className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden p-0"
     >
@@ -92,12 +94,12 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
       >
         <div className="flex items-center gap-2 text-sm font-semibold">
           <FileSpreadsheet className="h-4 w-4" style={{ color: 'var(--yesson-accent)' }} />
-          <span>Import CSV as new database</span>
+          <span>{t('databases.importCsvAsNewDatabase')}</span>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close CSV import"
+          aria-label={t('databases.closeCsvImport')}
           className="rounded p-1 yesson-hover cursor-pointer"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
@@ -109,7 +111,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-              Database title
+              {t('databases.databaseTitle')}
             </label>
             <input
               data-testid="csv-import-title-input"
@@ -126,7 +128,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
           </div>
           <div>
             <label className="mb-1 block font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-              Upload .csv file
+              {t('databases.uploadCsvFile')}
             </label>
             <label
               className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed px-3 py-1.5 font-medium yesson-hover"
@@ -137,7 +139,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
               }}
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>Choose CSV file</span>
+              <span>{t('databases.chooseCsvFile')}</span>
               <input
                 type="file"
                 accept=".csv,text/csv"
@@ -151,7 +153,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
 
         <div>
           <label className="mb-1 block font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-            Or paste CSV content
+            {t('databases.orPasteCsvContent')}
           </label>
           <textarea
             data-testid="csv-import-textarea"
@@ -178,7 +180,10 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
           <div data-testid="csv-import-preview" className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-semibold">
-                Column-mapping preview ({inferred.length} columns · {parsed.rows.length} rows)
+                {t('databases.columnMappingPreviewCountColumnsCount2', {
+                  count: inferred.length,
+                  count2: parsed.rows.length,
+                })}
               </span>
             </div>
             <div
@@ -194,11 +199,11 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
                   }}
                 >
                   <tr>
-                    <th className="px-2.5 py-1.5">Include</th>
-                    <th className="px-2.5 py-1.5">Property name</th>
-                    <th className="px-2.5 py-1.5">Inferred type</th>
-                    <th className="px-2.5 py-1.5">Primary</th>
-                    <th className="px-2.5 py-1.5">Sample values</th>
+                    <th className="px-2.5 py-1.5">{t('databases.include')}</th>
+                    <th className="px-2.5 py-1.5">{t('databases.propertyName')}</th>
+                    <th className="px-2.5 py-1.5">{t('databases.inferredType')}</th>
+                    <th className="px-2.5 py-1.5">{t('databases.primary')}</th>
+                    <th className="px-2.5 py-1.5">{t('databases.sampleValues')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--yesson-border)]">
@@ -212,7 +217,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
                       >
                         <td className="px-2.5 py-1.5">
                           <Checkbox
-                            ariaLabel={`Include ${eff.name}`}
+                            ariaLabel={t('databases.includeName', { name: eff.name })}
                             disabled={eff.is_primary}
                             checked={!eff.skip}
                             data-testid={`csv-import-include-${col.source_index}`}
@@ -258,11 +263,11 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
                                 color: 'var(--yesson-accent)',
                               }}
                             >
-                              Title
+                              {t('databases.propertyType.title')}
                             </span>
                           ) : (
                             <Select
-                              aria-label={`Property type for ${eff.name}`}
+                              aria-label={t('databases.propertyTypeForName', { name: eff.name })}
                               data-testid={`csv-import-type-${col.source_index}`}
                               value={eff.type}
                               onValueChange={(nextType) =>
@@ -274,9 +279,9 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
                                   },
                                 }))
                               }
-                              options={IMPORTABLE_TYPES.map((t) => ({
-                                value: t,
-                                label: PROPERTY_TYPE_LABELS[t] ?? t,
+                              options={IMPORTABLE_TYPES.map((type) => ({
+                                value: type,
+                                label: tSource(PROPERTY_TYPE_LABELS[type] ?? type),
                               }))}
                               className="h-7 min-w-[110px] text-xs"
                             />
@@ -287,7 +292,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
                             type="button"
                             role="radio"
                             aria-checked={eff.is_primary}
-                            aria-label={`Set ${eff.name} as primary column`}
+                            aria-label={t('databases.setNameAsPrimaryColumn', { name: eff.name })}
                             onClick={() => setPrimaryIdx(col.source_index)}
                             className="inline-flex h-4 w-4 items-center justify-center rounded-full border cursor-pointer transition-colors"
                             style={{
@@ -326,7 +331,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
         style={{ borderColor: 'var(--yesson-border)' }}
       >
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </Button>
         <Button
           type="button"
@@ -343,7 +348,7 @@ export function CsvImportModal({ onClose, onImport }: CsvImportModalProps) {
             });
           }}
         >
-          Import {parsed.rows.length} rows
+          {t('databases.importCountRows', { count: parsed.rows.length })}
         </Button>
       </div>
     </Dialog>
@@ -361,6 +366,7 @@ export interface CsvMergeModalProps {
 }
 
 export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalProps) {
+  const { t, tSource } = useI18n();
   const [csvText, setCsvText] = useState('');
   const [overrides, setOverrides] = useState<
     Record<
@@ -435,7 +441,7 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title={`Merge with CSV into "${collection.title}"`}
+      title={t('databases.mergeWithCsvIntoTitle', { title: collection.title })}
       data-testid="csv-merge-modal"
       className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden p-0"
     >
@@ -445,12 +451,12 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
       >
         <div className="flex items-center gap-2 text-sm font-semibold">
           <FileSpreadsheet className="h-4 w-4" style={{ color: 'var(--yesson-color-green)' }} />
-          <span>Merge with CSV into &ldquo;{collection.title}&rdquo;</span>
+          <span>{t('databases.mergeWithCsvIntoTitle2', { title: collection.title })}</span>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close CSV merge"
+          aria-label={t('databases.closeCsvMerge')}
           className="rounded p-1 yesson-hover cursor-pointer"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
@@ -468,10 +474,7 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
           }}
         >
           <ShieldCheck className="h-4 w-4 shrink-0" />
-          <span>
-            Existing properties, formulas, rollups, and relations are never overwritten or
-            corrupted. Unmatched CSV columns can be created automatically or skipped.
-          </span>
+          <span>{t('databases.existingPropertiesFormulasRollupsAndRelations')}</span>
         </div>
 
         <div className="flex items-center gap-3">
@@ -484,7 +487,7 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
             }}
           >
             <Upload className="h-3.5 w-3.5" />
-            <span>Choose CSV file</span>
+            <span>{t('databases.chooseCsvFile')}</span>
             <input
               type="file"
               accept=".csv,text/csv"
@@ -497,7 +500,7 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
 
         <div>
           <label className="mb-1 block font-medium" style={{ color: 'var(--yesson-text-muted)' }}>
-            Paste CSV rows to merge
+            {t('databases.pasteCsvRowsToMerge')}
           </label>
           <textarea
             data-testid="csv-merge-textarea"
@@ -520,7 +523,10 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
         {autoPlan.length > 0 && (
           <div data-testid="csv-merge-preview" className="space-y-2">
             <div className="font-semibold">
-              Column matching preview ({autoPlan.length} columns · {parsed.rows.length} rows)
+              {t('databases.columnMatchingPreviewCountColumnsCount2', {
+                count: autoPlan.length,
+                count2: parsed.rows.length,
+              })}
             </div>
             <div
               className="overflow-x-auto rounded-lg border"
@@ -535,10 +541,10 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
                   }}
                 >
                   <tr>
-                    <th className="px-2.5 py-1.5">CSV column</th>
-                    <th className="px-2.5 py-1.5">Action</th>
-                    <th className="px-2.5 py-1.5">Target / New type</th>
-                    <th className="px-2.5 py-1.5">Sample</th>
+                    <th className="px-2.5 py-1.5">{t('databases.csvColumn')}</th>
+                    <th className="px-2.5 py-1.5">{t('search.action')}</th>
+                    <th className="px-2.5 py-1.5">{t('databases.targetNewType')}</th>
+                    <th className="px-2.5 py-1.5">{t('databases.sample')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--yesson-border)]">
@@ -549,7 +555,7 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
                         <td className="px-2.5 py-1.5 font-medium">{col.header}</td>
                         <td className="px-2.5 py-1.5">
                           <Select
-                            aria-label={`Merge action for ${col.header}`}
+                            aria-label={t('databases.mergeActionForHeader', { header: col.header })}
                             data-testid={`csv-merge-action-${col.source_index}`}
                             value={eff.action}
                             onValueChange={(nextAction) =>
@@ -562,9 +568,9 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
                               }))
                             }
                             options={[
-                              { value: 'match', label: 'Match existing' },
-                              { value: 'create', label: 'Create new property' },
-                              { value: 'skip', label: 'Skip' },
+                              { value: 'match', label: t('databases.matchExisting') },
+                              { value: 'create', label: t('databases.createNewProperty') },
+                              { value: 'skip', label: t('databases.skip') },
                             ]}
                             className="h-7 min-w-[140px] text-xs"
                           />
@@ -572,7 +578,9 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
                         <td className="px-2.5 py-1.5">
                           {eff.action === 'match' ? (
                             <Select
-                              aria-label={`Target property for ${col.header}`}
+                              aria-label={t('databases.targetPropertyForHeader', {
+                                header: col.header,
+                              })}
                               value={eff.target_property_id ?? ''}
                               onValueChange={(targetId) =>
                                 setOverrides((prev) => ({
@@ -585,13 +593,15 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
                               }
                               options={writableExistingProps.map((p) => ({
                                 value: p.id,
-                                label: `${p.name} (${PROPERTY_TYPE_LABELS[p.type] ?? p.type})`,
+                                label: `${p.name} (${tSource(PROPERTY_TYPE_LABELS[p.type] ?? p.type)})`,
                               }))}
                               className="h-7 min-w-[150px] text-xs"
                             />
                           ) : eff.action === 'create' ? (
                             <Select
-                              aria-label={`New property type for ${col.header}`}
+                              aria-label={t('databases.newPropertyTypeForHeader', {
+                                header: col.header,
+                              })}
                               value={eff.type ?? 'text'}
                               onValueChange={(nextType) =>
                                 setOverrides((prev) => ({
@@ -602,9 +612,11 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
                                   },
                                 }))
                               }
-                              options={IMPORTABLE_TYPES.map((t) => ({
-                                value: t,
-                                label: `New: ${PROPERTY_TYPE_LABELS[t] ?? t}`,
+                              options={IMPORTABLE_TYPES.map((type) => ({
+                                value: type,
+                                label: t('databases.newValue', {
+                                  value: tSource(PROPERTY_TYPE_LABELS[type] ?? type),
+                                }),
                               }))}
                               className="h-7 min-w-[140px] text-xs"
                             />
@@ -613,7 +625,7 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
                               className="text-[11px]"
                               style={{ color: 'var(--yesson-text-muted)' }}
                             >
-                              {col.protected_reason ?? 'Skipped'}
+                              {col.protected_reason ?? t('hosting.skipped')}
                             </span>
                           )}
                         </td>
@@ -638,7 +650,7 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
         style={{ borderColor: 'var(--yesson-border)' }}
       >
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </Button>
         <Button
           type="button"
@@ -651,7 +663,7 @@ export function CsvMergeModal({ collection, onClose, onMerge }: CsvMergeModalPro
             onMerge({ csv: csvText, columnMappings: effectiveMappings });
           }}
         >
-          Merge {parsed.rows.length} rows
+          {t('databases.mergeCountRows', { count: parsed.rows.length })}
         </Button>
       </div>
     </Dialog>

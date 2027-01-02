@@ -5,6 +5,7 @@ import {
   type DesktopUpdateProgress,
   isSafeReleaseDownloadUrl,
 } from '../lib/desktop-bridge';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface AppUpdateBannerProps {
   platform: AppPlatform;
@@ -41,10 +42,13 @@ export function AppUpdateBanner({
   onDownloadApk,
   onDismiss,
 }: AppUpdateBannerProps) {
+  const { t, tSource } = useI18n();
   if (!installing && !updateInfo?.updateAvailable) return null;
 
   const latestVersion = updateInfo?.latestVersion ?? progress?.version ?? null;
-  const versionLabel = latestVersion ? `v${latestVersion.replace(/^v/i, '')}` : 'A new version';
+  const versionLabel = latestVersion
+    ? `v${latestVersion.replace(/^v/i, '')}`
+    : t('desktop.aNewVersion');
   const safeDownloadUrl =
     updateInfo?.downloadUrl && isSafeReleaseDownloadUrl(updateInfo.downloadUrl)
       ? updateInfo.downloadUrl
@@ -54,27 +58,33 @@ export function AppUpdateBanner({
     typeof progress?.percent === 'number' ? Math.max(0, Math.min(100, progress.percent)) : null;
 
   const progressText = (() => {
-    if (!progress) return 'Preparing update...';
-    if (progress.stage === 'checking') return 'Verifying signed release...';
+    if (!progress) return t('desktop.preparingUpdate');
+    if (progress.stage === 'checking') return t('desktop.verifyingSignedRelease');
     if (progress.stage === 'downloading') {
       if (progress.totalBytes && progress.totalBytes > 0) {
-        return `Downloading ${formatMegabytes(progress.downloadedBytes)} / ${formatMegabytes(progress.totalBytes)}`;
+        return t('desktop.downloadingDownloadedBytesTotalBytes', {
+          downloadedBytes: formatMegabytes(progress.downloadedBytes),
+          totalBytes: formatMegabytes(progress.totalBytes),
+        });
       }
       return progress.downloadedBytes > 0
-        ? `Downloading ${formatMegabytes(progress.downloadedBytes)}...`
-        : 'Downloading update...';
+        ? t('desktop.downloadingDownloadedBytes', {
+            downloadedBytes: formatMegabytes(progress.downloadedBytes),
+          })
+        : t('desktop.downloadingUpdate');
     }
-    if (progress.stage === 'installing') return 'Installing verified update...';
-    if (progress.stage === 'restarting') return 'Restarting Yesson...';
-    if (progress.stage === 'error') return progress.message ?? 'Update failed.';
-    return 'Yesson is up to date.';
+    if (progress.stage === 'installing') return t('desktop.installingVerifiedUpdate');
+    if (progress.stage === 'restarting') return t('desktop.restartingYesson');
+    if (progress.stage === 'error')
+      return progress.message ? tSource(progress.message) : t('desktop.updateFailed');
+    return t('desktop.yessonIsUpToDate');
   })();
 
   return (
     <div
       data-testid="app-update-banner"
       role="region"
-      aria-label="Yesson app update"
+      aria-label={t('desktop.yessonAppUpdate')}
       className={`fixed z-40 flex flex-col gap-2 rounded-[10px] border px-3.5 py-2.5 text-xs shadow-lg ${
         isMobile
           ? 'left-3 right-3 bottom-[calc(64px+env(safe-area-inset-bottom,0px))]'
@@ -100,14 +110,14 @@ export function AppUpdateBanner({
           </div>
           <div className="min-w-0">
             <div className="truncate text-[12.5px] font-medium">
-              Yesson {versionLabel} available
+              {t('desktop.yessonVersionLabelAvailable', { versionLabel })}
             </div>
             <div className="mt-0.5 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
               {installing
                 ? progressText
                 : isAndroidApk
-                  ? 'Download the signed Android APK update from GitHub Releases.'
-                  : 'Install the verified update and restart Yesson in one click.'}
+                  ? t('desktop.downloadTheSignedAndroidApkUpdate')
+                  : t('desktop.installTheVerifiedUpdateAndRestart')}
             </div>
           </div>
         </div>
@@ -116,7 +126,7 @@ export function AppUpdateBanner({
           <button
             type="button"
             data-testid="app-update-dismiss-btn"
-            aria-label="Dismiss update notification"
+            aria-label={t('desktop.dismissUpdateNotification')}
             onClick={onDismiss}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] yesson-hover cursor-pointer"
             style={{ color: 'var(--yesson-text-muted)' }}
@@ -130,7 +140,7 @@ export function AppUpdateBanner({
         <div className="space-y-1">
           <div
             role="progressbar"
-            aria-label="Update download progress"
+            aria-label={t('settings.updateDownloadProgress')}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={progressPercent ?? 0}
@@ -167,7 +177,7 @@ export function AppUpdateBanner({
             color: 'var(--yesson-status-critical-fg)',
           }}
         >
-          {error}
+          {tSource(error)}
         </div>
       )}
 
@@ -185,7 +195,7 @@ export function AppUpdateBanner({
               }}
             >
               <Download size={12} />
-              <span>Update &amp; Restart</span>
+              <span>{t('desktop.updateAndRestart')}</span>
             </button>
           ) : (
             safeDownloadUrl && (
@@ -200,7 +210,7 @@ export function AppUpdateBanner({
                 }}
               >
                 <ExternalLink size={12} />
-                <span>Download Update APK</span>
+                <span>{t('desktop.downloadUpdateApk')}</span>
               </button>
             )
           )}

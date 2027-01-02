@@ -3,6 +3,7 @@ import { Button } from '@yesson/ui';
 import { AlertCircle, KeyRound, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
 import { AuthApiError, bootstrapFirstInstanceAdmin } from '../../lib/auth';
+import { useI18n } from '../../lib/i18n/I18nProvider';
 
 export interface FirstRunBootstrapViewProps {
   bootstrapStatus: BootstrapStatusResponse | null;
@@ -33,6 +34,7 @@ export function FirstRunBootstrapView({
   onBootstrapComplete,
   onAlreadyBootstrapped,
 }: FirstRunBootstrapViewProps) {
+  const { t, tSource } = useI18n();
   const idPrefix = useId();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -53,27 +55,27 @@ export function FirstRunBootstrapView({
     setError(null);
 
     if (!name.trim()) {
-      setError('Enter your full name.');
+      setError(t('auth.enterYourFullName'));
       return;
     }
     if (!email.trim() || !email.includes('@')) {
-      setError('Enter a valid email address.');
+      setError(t('auth.enterAValidEmailAddress'));
       return;
     }
     if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
+      setError(t('auth.passwordMustBeAtLeast8'));
       return;
     }
     if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError(t('auth.passwordsDoNotMatch'));
       return;
     }
     if (!workspaceName.trim()) {
-      setError('Enter an initial workspace name.');
+      setError(t('auth.enterAnInitialWorkspaceName'));
       return;
     }
     if (tokenRequired && !bootstrapToken.trim()) {
-      setError('Enter the server bootstrap token to unlock first-run setup.');
+      setError(t('auth.enterTheServerBootstrapTokenTo'));
       return;
     }
 
@@ -91,11 +93,9 @@ export function FirstRunBootstrapView({
     } catch (err) {
       if (err instanceof AuthApiError && err.status === 409) {
         setAlreadyLocked(true);
-        setError(
-          'This instance has already been initialized. First-admin setup is permanently locked.',
-        );
+        setError(t('auth.thisInstanceHasAlreadyBeenInitialized'));
       } else {
-        setError(err instanceof Error ? err.message : 'Failed to initialize instance.');
+        setError(err instanceof Error ? err.message : t('auth.failedToInitializeInstance'));
       }
     } finally {
       setSubmitting(false);
@@ -140,13 +140,17 @@ export function FirstRunBootstrapView({
               onClick={onOpenHostingPortal}
             >
               <ShieldCheck size={14} aria-hidden="true" />
-              <span>Hosting Portal</span>
+              <span>{t('nav.hostingPortal')}</span>
             </button>
           )}
           <button
             type="button"
             data-testid="bootstrap-theme-toggle"
-            aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
+            aria-label={
+              resolvedTheme === 'dark'
+                ? t('common.switchToLightTheme')
+                : t('common.switchToDarkTheme')
+            }
             className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs yesson-hover cursor-pointer"
             style={{
               borderColor: 'var(--yesson-control-border)',
@@ -155,7 +159,7 @@ export function FirstRunBootstrapView({
             onClick={onToggleTheme}
           >
             {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            <span>{resolvedTheme === 'dark' ? 'Light' : 'Dark'}</span>
+            <span>{resolvedTheme === 'dark' ? t('common.light') : t('common.dark')}</span>
           </button>
         </div>
       </header>
@@ -179,12 +183,13 @@ export function FirstRunBootstrapView({
               }}
             >
               <ShieldCheck size={12} aria-hidden="true" />
-              <span>One-time instance setup</span>
+              <span>{t('auth.oneTimeInstanceSetup')}</span>
             </div>
-            <h1 className="text-xl font-semibold tracking-tight">Create instance owner</h1>
+            <h1 className="text-xl font-semibold tracking-tight">
+              {t('auth.createInstanceOwner')}
+            </h1>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--yesson-text-muted)' }}>
-              Set up the initial owner account and first workspace for this Yesson server. Once
-              completed, first-run bootstrap permanently locks.
+              {t('auth.setUpTheInitialOwnerAccount')}
             </p>
           </div>
 
@@ -201,7 +206,7 @@ export function FirstRunBootstrapView({
             >
               <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
               <div className="space-y-2">
-                <p>{error}</p>
+                <p>{tSource(error)}</p>
                 {alreadyLocked && (
                   <Button
                     type="button"
@@ -210,7 +215,7 @@ export function FirstRunBootstrapView({
                     data-testid="bootstrap-go-to-signin-btn"
                     onClick={onAlreadyBootstrapped}
                   >
-                    Go to Sign In
+                    {t('auth.goToSignIn')}
                   </Button>
                 )}
               </div>
@@ -224,7 +229,7 @@ export function FirstRunBootstrapView({
                 className="block text-xs font-medium"
                 style={{ color: 'var(--yesson-text)' }}
               >
-                Full name
+                {t('auth.fullName')}
               </label>
               <input
                 id={`${idPrefix}-name`}
@@ -234,7 +239,7 @@ export function FirstRunBootstrapView({
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Alex Morgan"
+                placeholder={t('auth.alexMorgan')}
                 className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                 style={{
                   borderColor: 'var(--yesson-control-border)',
@@ -250,7 +255,7 @@ export function FirstRunBootstrapView({
                 className="block text-xs font-medium"
                 style={{ color: 'var(--yesson-text)' }}
               >
-                Owner email
+                {t('auth.ownerEmail')}
               </label>
               <input
                 id={`${idPrefix}-email`}
@@ -277,7 +282,7 @@ export function FirstRunBootstrapView({
                   className="block text-xs font-medium"
                   style={{ color: 'var(--yesson-text)' }}
                 >
-                  Password
+                  {t('auth.password')}
                 </label>
                 <input
                   id={`${idPrefix}-password`}
@@ -288,7 +293,7 @@ export function FirstRunBootstrapView({
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Min. 8 characters"
+                  placeholder={t('auth.min8Characters')}
                   className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                   style={{
                     borderColor: 'var(--yesson-control-border)',
@@ -304,7 +309,7 @@ export function FirstRunBootstrapView({
                   className="block text-xs font-medium"
                   style={{ color: 'var(--yesson-text)' }}
                 >
-                  Confirm password
+                  {t('auth.confirmPassword')}
                 </label>
                 <input
                   id={`${idPrefix}-confirm-password`}
@@ -315,7 +320,7 @@ export function FirstRunBootstrapView({
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
+                  placeholder={t('auth.reEnterPassword')}
                   className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                   style={{
                     borderColor: 'var(--yesson-control-border)',
@@ -332,7 +337,7 @@ export function FirstRunBootstrapView({
                 className="block text-xs font-medium"
                 style={{ color: 'var(--yesson-text)' }}
               >
-                Initial workspace name
+                {t('auth.initialWorkspaceName')}
               </label>
               <input
                 id={`${idPrefix}-ws-name`}
@@ -341,7 +346,7 @@ export function FirstRunBootstrapView({
                 required
                 value={workspaceName}
                 onChange={(e) => setWorkspaceName(e.target.value)}
-                placeholder="Acme Workspace"
+                placeholder={t('auth.acmeWorkspace')}
                 className="w-full rounded-md border px-3 py-2 text-sm outline-none"
                 style={{
                   borderColor: 'var(--yesson-control-border)',
@@ -357,7 +362,8 @@ export function FirstRunBootstrapView({
                 className="block text-xs font-medium"
                 style={{ color: 'var(--yesson-text)' }}
               >
-                Workspace slug <span style={{ color: 'var(--yesson-text-muted)' }}>(optional)</span>
+                {t('auth.workspaceSlug')}{' '}
+                <span style={{ color: 'var(--yesson-text-muted)' }}>{t('common.optional')}</span>
               </label>
               <input
                 id={`${idPrefix}-ws-slug`}
@@ -383,7 +389,7 @@ export function FirstRunBootstrapView({
                   style={{ color: 'var(--yesson-text)' }}
                 >
                   <KeyRound size={12} aria-hidden="true" />
-                  <span>Bootstrap token</span>
+                  <span>{t('auth.bootstrapToken')}</span>
                 </label>
                 <input
                   id={`${idPrefix}-token`}
@@ -392,7 +398,7 @@ export function FirstRunBootstrapView({
                   required
                   value={bootstrapToken}
                   onChange={(e) => setBootstrapToken(e.target.value)}
-                  placeholder="Enter BOOTSTRAP_TOKEN from server config"
+                  placeholder={t('auth.enterBootstrapTokenFromServerConfig')}
                   className="w-full rounded-md border px-3 py-2 font-mono text-xs outline-none"
                   style={{
                     borderColor: 'var(--yesson-control-border)',
@@ -413,7 +419,9 @@ export function FirstRunBootstrapView({
             >
               <Lock size={14} aria-hidden="true" />
               <span>
-                {submitting ? 'Creating owner & workspace...' : 'Create owner & workspace'}
+                {submitting
+                  ? t('auth.creatingOwnerAndWorkspace')
+                  : t('auth.createOwnerAndWorkspace')}
               </span>
             </Button>
           </form>

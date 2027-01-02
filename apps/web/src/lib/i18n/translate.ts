@@ -113,6 +113,42 @@ export function translate(
 export const translateDefault: Translate = (key, params) => translate(DEFAULT_LOCALE, key, params);
 
 let keyBySource: Map<string, MessageKey> | null = null;
+let sourcePatterns: Array<{ key: MessageKey; pattern: RegExp; names: string[] }> | null = null;
+
+/** Catalog sections whose English text reaches the UI with values already filled in. */
+const PATTERN_SECTIONS = ['diagnostics.', 'serverReply.', 'toast.'];
+
+function matchSourcePattern(
+  source: string,
+): { key: MessageKey; params: Record<string, string> } | null {
+  sourcePatterns ??= Object.entries(enUS)
+    .filter(
+      ([key, message]) =>
+        PATTERN_SECTIONS.some((section) => key.startsWith(section)) && message.includes('{'),
+    )
+    .map(([key, message]) => {
+      const names: string[] = [];
+      const body = message
+        .split(/\{(\w+)\}/)
+        .map((part, index) => {
+          if (index % 2 === 0) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          names.push(part);
+          return '(.+)';
+        })
+        .join('');
+      return { key: key as MessageKey, pattern: new RegExp(`^${body}$`, 's'), names };
+    });
+  for (const { key, pattern, names } of sourcePatterns) {
+    const match = pattern.exec(source);
+    if (match) {
+      return {
+        key,
+        params: Object.fromEntries(names.map((name, index) => [name, match[index + 1] ?? ''])),
+      };
+    }
+  }
+  return null;
+}
 
 /**
  * Localizes fixed English text that is defined outside the catalog (shared contracts, server
@@ -130,5 +166,23 @@ export function translateSource(locale: SupportedLocale, source: string): string
     }
   }
   const key = keyBySource.get(source);
-  return key ? translate(locale, key) : source;
+  if (key) return translate(locale, key);
+  const matched = matchSourcePattern(source);
+  return matched ? translate(locale, matched.key, matched.params) : source;
+}
+
+/**
+ * Localizes a notice built as `<app text>: <error detail>`. The detail keeps its original wording
+ * when the catalog does not know it.
+ */
+export function localizeNotice(locale: SupportedLocale, notice: string): string {
+  const whole = translateSource(locale, notice);
+  if (whole !== notice) return whole;
+  const separator = notice.indexOf(': ');
+  if (separator < 0) return notice;
+  const lead = notice.slice(0, separator);
+  const localizedLead = translateSource(locale, lead);
+  return localizedLead === lead
+    ? notice
+    : `${localizedLead}: ${translateSource(locale, notice.slice(separator + 2))}`;
 }

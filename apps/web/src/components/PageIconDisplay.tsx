@@ -49,60 +49,62 @@ import {
 } from 'lucide-react';
 import { useResolvedMediaUrl } from '../lib/local-blob-store';
 import type { PageIcon } from '../types/page';
+import { useI18n } from '../lib/i18n/I18nProvider';
+import type { MessageKey } from '../lib/i18n/types';
 
 export interface LucideIconEntry {
   name: string;
-  label: string;
+  label: MessageKey;
   Icon: LucideIcon;
 }
 
 export const LUCIDE_ICON_CATALOG: readonly LucideIconEntry[] = [
-  { name: 'file-text', label: 'Document', Icon: FileText },
-  { name: 'book', label: 'Book', Icon: Book },
-  { name: 'book-open', label: 'Book Open', Icon: BookOpen },
-  { name: 'folder', label: 'Folder', Icon: Folder },
-  { name: 'home', label: 'Home', Icon: Home },
-  { name: 'star', label: 'Star', Icon: Star },
-  { name: 'heart', label: 'Heart', Icon: Heart },
-  { name: 'bookmark', label: 'Bookmark', Icon: Bookmark },
-  { name: 'pin', label: 'Pin', Icon: Pin },
-  { name: 'tag', label: 'Tag', Icon: Tag },
-  { name: 'hash', label: 'Hash', Icon: Hash },
-  { name: 'rocket', label: 'Rocket', Icon: Rocket },
-  { name: 'zap', label: 'Lightning', Icon: Zap },
-  { name: 'flame', label: 'Flame', Icon: Flame },
-  { name: 'lightbulb', label: 'Idea', Icon: Lightbulb },
-  { name: 'target', label: 'Target', Icon: Target },
-  { name: 'trophy', label: 'Trophy', Icon: Trophy },
-  { name: 'compass', label: 'Compass', Icon: Compass },
-  { name: 'map', label: 'Map', Icon: MapIcon },
-  { name: 'globe', label: 'Globe', Icon: Globe },
-  { name: 'calendar', label: 'Calendar', Icon: Calendar },
-  { name: 'check-square', label: 'Checklist', Icon: CheckSquare },
-  { name: 'list-todo', label: 'Tasks', Icon: ListTodo },
-  { name: 'inbox', label: 'Inbox', Icon: Inbox },
-  { name: 'message-square', label: 'Discussion', Icon: MessageSquare },
-  { name: 'users', label: 'Team', Icon: Users },
-  { name: 'briefcase', label: 'Work', Icon: Briefcase },
-  { name: 'database', label: 'Database', Icon: Database },
-  { name: 'layers', label: 'Layers', Icon: Layers },
-  { name: 'layout', label: 'Layout', Icon: Layout },
-  { name: 'code', label: 'Code', Icon: Code },
-  { name: 'file-code', label: 'Code File', Icon: FileCode },
-  { name: 'terminal', label: 'Terminal', Icon: Terminal },
-  { name: 'cpu', label: 'System', Icon: Cpu },
-  { name: 'bug', label: 'Bug', Icon: Bug },
-  { name: 'wrench', label: 'Tools', Icon: Wrench },
-  { name: 'settings', label: 'Settings', Icon: Settings },
-  { name: 'shield', label: 'Security', Icon: Shield },
-  { name: 'lock', label: 'Lock', Icon: Lock },
-  { name: 'key', label: 'Key', Icon: Key },
-  { name: 'link', label: 'Link', Icon: Link },
-  { name: 'search', label: 'Search', Icon: Search },
-  { name: 'palette', label: 'Design', Icon: Palette },
-  { name: 'music', label: 'Music', Icon: Music },
-  { name: 'video', label: 'Video', Icon: Video },
-  { name: 'sparkles', label: 'Highlight', Icon: Sparkles },
+  { name: 'file-text', label: 'page.document', Icon: FileText },
+  { name: 'book', label: 'page.book', Icon: Book },
+  { name: 'book-open', label: 'page.bookOpen', Icon: BookOpen },
+  { name: 'folder', label: 'page.folder', Icon: Folder },
+  { name: 'home', label: 'nav.home', Icon: Home },
+  { name: 'star', label: 'page.star', Icon: Star },
+  { name: 'heart', label: 'page.heart', Icon: Heart },
+  { name: 'bookmark', label: 'page.bookmark', Icon: Bookmark },
+  { name: 'pin', label: 'page.pin', Icon: Pin },
+  { name: 'tag', label: 'page.tag', Icon: Tag },
+  { name: 'hash', label: 'page.hash', Icon: Hash },
+  { name: 'rocket', label: 'page.rocket', Icon: Rocket },
+  { name: 'zap', label: 'page.lightning', Icon: Zap },
+  { name: 'flame', label: 'page.flame', Icon: Flame },
+  { name: 'lightbulb', label: 'page.idea', Icon: Lightbulb },
+  { name: 'target', label: 'page.target', Icon: Target },
+  { name: 'trophy', label: 'page.trophy', Icon: Trophy },
+  { name: 'compass', label: 'page.compass', Icon: Compass },
+  { name: 'map', label: 'databases.map', Icon: MapIcon },
+  { name: 'globe', label: 'page.globe', Icon: Globe },
+  { name: 'calendar', label: 'databases.calendar', Icon: Calendar },
+  { name: 'check-square', label: 'page.checklist', Icon: CheckSquare },
+  { name: 'list-todo', label: 'page.tasks', Icon: ListTodo },
+  { name: 'inbox', label: 'common.inbox', Icon: Inbox },
+  { name: 'message-square', label: 'page.discussion', Icon: MessageSquare },
+  { name: 'users', label: 'page.team', Icon: Users },
+  { name: 'briefcase', label: 'page.work', Icon: Briefcase },
+  { name: 'database', label: 'common.database', Icon: Database },
+  { name: 'layers', label: 'page.layers', Icon: Layers },
+  { name: 'layout', label: 'common.layout', Icon: Layout },
+  { name: 'code', label: 'editor.code', Icon: Code },
+  { name: 'file-code', label: 'page.codeFile', Icon: FileCode },
+  { name: 'terminal', label: 'page.terminal', Icon: Terminal },
+  { name: 'cpu', label: 'common.system', Icon: Cpu },
+  { name: 'bug', label: 'page.bug', Icon: Bug },
+  { name: 'wrench', label: 'page.tools', Icon: Wrench },
+  { name: 'settings', label: 'nav.settings', Icon: Settings },
+  { name: 'shield', label: 'page.security', Icon: Shield },
+  { name: 'lock', label: 'hosting.lock', Icon: Lock },
+  { name: 'key', label: 'page.key', Icon: Key },
+  { name: 'link', label: 'common.link', Icon: Link },
+  { name: 'search', label: 'common.search', Icon: Search },
+  { name: 'palette', label: 'common.design', Icon: Palette },
+  { name: 'music', label: 'page.music', Icon: Music },
+  { name: 'video', label: 'editor.video', Icon: Video },
+  { name: 'sparkles', label: 'page.highlight', Icon: Sparkles },
 ];
 
 const LUCIDE_BY_NAME = new Map<string, LucideIcon>(
@@ -116,6 +118,7 @@ export interface PageIconDisplayProps {
 }
 
 export function PageIconDisplay({ icon, size = 'sm', fallback }: PageIconDisplayProps) {
+  const { t } = useI18n();
   const px = size === 'xl' ? 60 : size === 'lg' ? 44 : size === 'md' ? 18 : 15;
   const resolvedIconUrl = useResolvedMediaUrl(icon?.type === 'url' ? icon.value : '');
 
@@ -180,7 +183,7 @@ export function PageIconDisplay({ icon, size = 'sm', fallback }: PageIconDisplay
     <img
       data-icon-type="url"
       src={resolvedIconUrl || icon.value}
-      alt="Page icon"
+      alt={t('page.pageIcon')}
       style={{ width: size === 'xl' ? 72 : px, height: size === 'xl' ? 72 : px }}
       className={
         size === 'xl' || size === 'lg' ? 'rounded-lg object-cover' : 'rounded object-cover shrink-0'

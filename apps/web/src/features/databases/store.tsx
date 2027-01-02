@@ -34,7 +34,7 @@ import {
   SelectPropertyConfigSchema,
 } from '@yesson/contracts';
 import type { JSONContent } from '@yesson/editor';
-import { useToast } from '@yesson/ui';
+import { useLocalizedToast } from '../../hooks/useLocalizedToast';
 import {
   createContext,
   type ReactNode,
@@ -928,7 +928,7 @@ export interface DatabaseStoreContextValue {
 const DatabaseStoreContext = createContext<DatabaseStoreContextValue | null>(null);
 
 export function DatabaseStoreProvider({ children }: { children: ReactNode }) {
-  const { pushToast } = useToast();
+  const { pushToast } = useLocalizedToast();
   const pushToastRef = useRef(pushToast);
   pushToastRef.current = pushToast;
 

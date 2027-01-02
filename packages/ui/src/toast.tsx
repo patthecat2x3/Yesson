@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useUiLabels } from './labels.js';
 
 export interface ToastAction {
   label: string;
@@ -38,6 +39,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 let toastSeq = 0;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const labels = useUiLabels();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timersRef = useRef<Map<string, number>>(new Map());
 
@@ -130,7 +132,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 )}
                 <button
                   type="button"
-                  aria-label="Dismiss notification"
+                  aria-label={labels.dismissNotification}
                   data-testid="global-toast-dismiss"
                   className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] opacity-65 transition-opacity hover:opacity-100 cursor-pointer"
                   onClick={() => dismissToast(toast.id)}

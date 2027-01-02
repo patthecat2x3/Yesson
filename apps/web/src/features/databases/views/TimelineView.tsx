@@ -19,6 +19,7 @@ import {
   getTodayIso,
 } from '../../../lib/i18n/formatters';
 import { useI18n } from '../../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../../lib/i18n/types';
 import type { WorkspacePerson } from '../../../types/inbox';
 import { buildSubItemTree } from '../hierarchy';
 import { PropertyEditor } from '../PropertyEditor';
@@ -32,6 +33,7 @@ import {
   type TimelineDependencyEdge,
   type TimelineScale,
 } from '../types';
+import { groupLabel } from './group-label';
 
 export interface TimelineViewProps {
   collection: ClientCollection;
@@ -60,15 +62,15 @@ export interface TimelineViewProps {
 
 const SCALE_CONFIG: Record<
   TimelineScale,
-  { label: string; pxPerDay: number; windowDays: number; stepDays: number; panDays: number }
+  { label: MessageKey; pxPerDay: number; windowDays: number; stepDays: number; panDays: number }
 > = {
-  hours: { label: 'Hours', pxPerDay: 192, windowDays: 10, stepDays: 1, panDays: 3 },
-  day: { label: 'Day', pxPerDay: 48, windowDays: 35, stepDays: 1, panDays: 14 },
-  week: { label: 'Week', pxPerDay: 24, windowDays: 70, stepDays: 7, panDays: 28 },
-  biweek: { label: 'Bi-week', pxPerDay: 16, windowDays: 98, stepDays: 14, panDays: 42 },
-  month: { label: 'Month', pxPerDay: 10, windowDays: 180, stepDays: 30, panDays: 60 },
-  quarter: { label: 'Quarter', pxPerDay: 5, windowDays: 300, stepDays: 90, panDays: 90 },
-  year: { label: 'Year', pxPerDay: 2.5, windowDays: 450, stepDays: 180, panDays: 180 },
+  hours: { label: 'databases.hours', pxPerDay: 192, windowDays: 10, stepDays: 1, panDays: 3 },
+  day: { label: 'databases.day', pxPerDay: 48, windowDays: 35, stepDays: 1, panDays: 14 },
+  week: { label: 'databases.week', pxPerDay: 24, windowDays: 70, stepDays: 7, panDays: 28 },
+  biweek: { label: 'databases.biWeek', pxPerDay: 16, windowDays: 98, stepDays: 14, panDays: 42 },
+  month: { label: 'databases.month', pxPerDay: 10, windowDays: 180, stepDays: 30, panDays: 60 },
+  quarter: { label: 'databases.quarter', pxPerDay: 5, windowDays: 300, stepDays: 90, panDays: 90 },
+  year: { label: 'databases.year', pxPerDay: 2.5, windowDays: 450, stepDays: 180, panDays: 180 },
 };
 
 const SCALE_ORDER: readonly TimelineScale[] = [
@@ -161,7 +163,7 @@ export function TimelineView({
   onOpenRow,
   onEditFormula,
 }: TimelineViewProps) {
-  const { formatPrefs, timezone } = useI18n();
+  const { formatPrefs, timezone, t } = useI18n();
   const [collapsedParentIds, setCollapsedParentIds] = useState<Set<string>>(() => new Set());
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [windowOffsetDays, setWindowOffsetDays] = useState(0);
@@ -216,7 +218,7 @@ export function TimelineView({
       items.push({
         kind: 'group',
         key: grp.key,
-        label: grp.label,
+        label: groupLabel(grp, t),
         color: grp.color,
         count: grp.rows.length,
       });
@@ -233,7 +235,7 @@ export function TimelineView({
       }
     }
     return items;
-  }, [groupedBands, hierarchyRows, collapsedGroups]);
+  }, [groupedBands, hierarchyRows, collapsedGroups, t]);
 
   const displayRowItems = useMemo(
     () =>
@@ -451,7 +453,7 @@ export function TimelineView({
       const iso = toIsoDate(d);
       const label =
         scale === 'day'
-          ? `${formatWeekday(iso, formatPrefs, 'short')} ${d.getDate()}`
+          ? `${formatWeekday(iso, formatPrefs, 'compact')} ${d.getDate()}`
           : scale === 'year'
             ? formatMonthYear(iso, formatPrefs, 'short')
             : formatShortDate(iso, formatPrefs);
@@ -585,7 +587,7 @@ export function TimelineView({
             }}
           >
             <PanelLeft className="h-3.5 w-3.5" />
-            <span>Table</span>
+            <span>{t('databases.table')}</span>
           </button>
 
           {/* < Today > Infinite Window Navigation */}
@@ -593,11 +595,11 @@ export function TimelineView({
             className="inline-flex h-7 items-center rounded-[6px] border"
             style={{ borderColor: 'var(--yesson-border)' }}
           >
-            <Tooltip content="Previous period" side="top" className="h-full">
+            <Tooltip content={t('databases.previousPeriod')} side="top" className="h-full">
               <button
                 type="button"
                 data-testid="timeline-prev-btn"
-                aria-label="Previous period"
+                aria-label={t('databases.previousPeriod')}
                 onClick={() => setWindowOffsetDays((d) => d - cfg.panDays)}
                 className="flex h-full items-center px-1.5 yesson-hover cursor-pointer"
               >
@@ -611,13 +613,13 @@ export function TimelineView({
               className="h-full border-x px-2.5 font-medium yesson-hover cursor-pointer"
               style={{ borderColor: 'var(--yesson-border)' }}
             >
-              Today
+              {t('common.today')}
             </button>
-            <Tooltip content="Next period" side="top" className="h-full">
+            <Tooltip content={t('databases.nextPeriod')} side="top" className="h-full">
               <button
                 type="button"
                 data-testid="timeline-next-btn"
-                aria-label="Next period"
+                aria-label={t('databases.nextPeriod')}
                 onClick={() => setWindowOffsetDays((d) => d + cfg.panDays)}
                 className="flex h-full items-center px-1.5 yesson-hover cursor-pointer"
               >
@@ -636,17 +638,20 @@ export function TimelineView({
               <GitBranch className="h-3 w-3" style={{ color: 'var(--yesson-accent)' }} />
               <Select
                 data-testid="timeline-shift-mode-select"
-                ariaLabel="Dependency shift mode"
+                ariaLabel={t('databases.dependencyShiftMode')}
                 disabled={collection.isLocked}
                 value={collection.dependenciesConfig.shift_mode}
                 onValueChange={(val) => onUpdateShiftMode(val as DependencyShiftMode)}
                 options={[
-                  { value: 'shift_only_when_overlapping', label: 'Shift only when overlapping' },
+                  {
+                    value: 'shift_only_when_overlapping',
+                    label: t('databases.shiftOnlyWhenOverlapping'),
+                  },
                   {
                     value: 'shift_and_maintain_time',
-                    label: 'Shift and maintain time between items',
+                    label: t('databases.shiftAndMaintainTimeBetweenItems'),
                   },
-                  { value: 'do_not_shift', label: 'Do not automatically shift' },
+                  { value: 'do_not_shift', label: t('databases.doNotAutomaticallyShift') },
                 ]}
                 className="h-7"
               />
@@ -661,7 +666,7 @@ export function TimelineView({
               <CalendarIcon className="h-3 w-3" />
               <Select
                 data-testid="timeline-date-prop-select"
-                ariaLabel="Timeline date property"
+                ariaLabel={t('databases.timelineDateProperty')}
                 value={activeDatePropId ?? ''}
                 onValueChange={(val) =>
                   onUpdateView((prev) => ({
@@ -678,7 +683,7 @@ export function TimelineView({
           {/* 7 Zoom Scales (@yesson/ui Select) */}
           <Select
             data-testid="timeline-scale-select"
-            ariaLabel="Timeline zoom scale"
+            ariaLabel={t('databases.timelineZoomScale')}
             value={scale}
             onValueChange={(val) =>
               onUpdateView((prev) => ({
@@ -686,7 +691,7 @@ export function TimelineView({
                 settings: { ...prev.settings, timelineScale: val as TimelineScale },
               }))
             }
-            options={SCALE_ORDER.map((s) => ({ value: s, label: SCALE_CONFIG[s].label }))}
+            options={SCALE_ORDER.map((s) => ({ value: s, label: t(SCALE_CONFIG[s].label) }))}
             className="h-7"
           />
         </div>
@@ -722,7 +727,7 @@ export function TimelineView({
                 color: 'var(--yesson-text-muted)',
               }}
             >
-              <span className="truncate">Name</span>
+              <span className="truncate">{t('connections.name')}</span>
               {secondaryProp && (
                 <span className="max-w-[96px] shrink-0 truncate text-[10px] font-normal">
                   {secondaryProp.name}
@@ -828,7 +833,7 @@ export function TimelineView({
                         ))}
                       <span className="truncate font-medium">
                         {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
-                        {er.row.title || 'Untitled'}
+                        {er.row.title || t('common.untitled')}
                       </span>
                     </div>
 
@@ -856,11 +861,11 @@ export function TimelineView({
                     )}
 
                     {subItemsEnabled && onAddSubItem && (
-                      <Tooltip content="Add sub-item" side="top">
+                      <Tooltip content={t('databases.addSubItem')} side="top">
                         <button
                           type="button"
                           data-testid={`timeline-add-subitem-btn-${er.row.id}`}
-                          aria-label="Add sub-item"
+                          aria-label={t('databases.addSubItem')}
                           onClick={(e) => {
                             e.stopPropagation();
                             onAddSubItem(er.row.id);
@@ -891,14 +896,14 @@ export function TimelineView({
               style={{ color: 'var(--yesson-text-muted)' }}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>New</span>
+              <span>{t('databases.new')}</span>
             </button>
 
             {/* Resizable Left Pane Handle */}
             <div
               data-testid="timeline-pane-resize-handle"
               onMouseDown={handleLeftPaneResize}
-              title="Resize table pane"
+              title={t('databases.resizeTablePane')}
               className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[#2383e2]/60"
             />
           </div>
@@ -1045,7 +1050,7 @@ export function TimelineView({
                       style={{ color: 'var(--yesson-danger)' }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      Remove dependency
+                      {t('databases.removeDependency')}
                     </button>
                   </Popover>
                 </>
@@ -1106,7 +1111,7 @@ export function TimelineView({
                           color: 'var(--yesson-text-muted)',
                         }}
                       >
-                        + Click to schedule on timeline
+                        {t('databases.clickToScheduleOnTimeline')}
                       </button>
                     </div>
                   );
@@ -1168,13 +1173,15 @@ export function TimelineView({
                             movedPx: 99,
                           });
                         }}
-                        title={`Drag to adjust start (${geom.startIso})`}
+                        title={t('databases.dragToAdjustStartStartIso', {
+                          startIso: geom.startIso,
+                        })}
                         className="absolute top-0 bottom-0 left-0 w-2 cursor-ew-resize rounded-l-[6px] transition hover:bg-[#2383e2]/60 group-hover/bar:bg-[#2383e2]/30"
                       />
 
                       <span className="truncate px-1">
                         {er.row.icon && <span className="mr-1">{er.row.icon}</span>}
-                        {er.row.title || 'Untitled'}
+                        {er.row.title || t('common.untitled')}
                       </span>
 
                       {/* End Date Resize Handle */}
@@ -1194,7 +1201,7 @@ export function TimelineView({
                             movedPx: 99,
                           });
                         }}
-                        title={`Drag to adjust end (${geom.endIso})`}
+                        title={t('databases.dragToAdjustEndEndIso', { endIso: geom.endIso })}
                         className="absolute top-0 right-0 bottom-0 w-2 cursor-ew-resize rounded-r-[6px] transition hover:bg-[#2383e2]/60 group-hover/bar:bg-[#2383e2]/30"
                       />
 
@@ -1203,7 +1210,7 @@ export function TimelineView({
                         <div
                           data-handle="dep"
                           data-testid={`timeline-dep-handle-${er.row.id}`}
-                          title="Drag to connect dependency"
+                          title={t('databases.dragToConnectDependency')}
                           onPointerDown={(e) => {
                             e.preventDefault();
                             e.stopPropagation();

@@ -13,6 +13,7 @@ import { computeRovingIndex } from './focus.js';
 import type { OverlayAlign, OverlaySide } from './overlay.js';
 import { Popover } from './popover.js';
 import { cn } from './utils.js';
+import { useUiLabels } from './labels.js';
 
 function getEnabledMenuItems(container: HTMLElement | null): HTMLElement[] {
   if (!container) return [];
@@ -91,9 +92,10 @@ export function DropdownMenu({
   className,
   style,
   'data-testid': testId,
-  ariaLabel = 'Menu',
+  ariaLabel,
   children,
 }: DropdownMenuProps) {
+  const labels = useUiLabels();
   const menuListRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -131,7 +133,7 @@ export function DropdownMenu({
       align={align}
       sideOffset={sideOffset}
       role="menu"
-      ariaLabel={ariaLabel}
+      ariaLabel={ariaLabel ?? labels.menu}
       autoFocus={false}
       returnFocus={true}
       data-testid={testId}
@@ -250,6 +252,7 @@ export function DropdownMenuSub({
   onOpenChange,
   children,
 }: DropdownMenuSubProps) {
+  const labels = useUiLabels();
   const subMenuId = useId();
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const open = controlledOpen ?? uncontrolledOpen;
@@ -349,7 +352,7 @@ export function DropdownMenuSub({
         align="start"
         sideOffset={4}
         role="menu"
-        ariaLabel={typeof label === 'string' ? label : 'Submenu'}
+        ariaLabel={typeof label === 'string' ? label : labels.submenu}
         autoFocus={false}
         returnFocus={true}
         data-testid={contentTestId}

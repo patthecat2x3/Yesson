@@ -7,6 +7,8 @@ import { Button, Checkbox, Dialog, Tooltip } from '@yesson/ui';
 import { LayoutPanelTop, Pin, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ClientCollection } from './types';
+import { useI18n } from '../../lib/i18n/I18nProvider';
+import type { MessageKey } from '../../lib/i18n/types';
 
 export interface PageLayoutBuilderModalProps {
   collection: ClientCollection;
@@ -15,6 +17,12 @@ export interface PageLayoutBuilderModalProps {
 }
 
 const MAX_PINNED = 4;
+
+const MODULE_TYPE_LABELS: Record<PageLayoutSidePanelModule['type'], MessageKey> = {
+  backlinks: 'pageMenu.backlinks',
+  comments: 'common.comments',
+  related_db_view: 'databases.relatedDatabaseModule',
+};
 
 function buildInitialLayout(collection: ClientCollection): PageLayoutConfig {
   if (collection.pageLayout) {
@@ -67,6 +75,7 @@ export function PageLayoutBuilderModal({
   onSave,
   onClose,
 }: PageLayoutBuilderModalProps) {
+  const { t, tSource } = useI18n();
   const [layout, setLayout] = useState<PageLayoutConfig>(() => buildInitialLayout(collection));
   const [newSectionTitle, setNewSectionTitle] = useState('');
 
@@ -193,7 +202,7 @@ export function PageLayoutBuilderModal({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title={`Customize page layout · ${collection.title}`}
+      title={t('databases.customizePageLayoutTitle', { title: collection.title })}
       data-testid="page-layout-builder-modal"
       className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden p-0"
     >
@@ -204,12 +213,12 @@ export function PageLayoutBuilderModal({
       >
         <div className="flex items-center gap-2 text-sm font-semibold">
           <LayoutPanelTop className="h-4 w-4" style={{ color: 'var(--yesson-accent)' }} />
-          <span>Customize page layout · {collection.title}</span>
+          <span>{t('databases.customizePageLayoutTitle', { title: collection.title })}</span>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close page layout builder"
+          aria-label={t('databases.closePageLayoutBuilder')}
           className="rounded p-1 yesson-hover cursor-pointer"
           style={{ color: 'var(--yesson-text-muted)' }}
         >
@@ -224,7 +233,7 @@ export function PageLayoutBuilderModal({
           <div className="mb-1.5 flex items-center justify-between">
             <div className="flex items-center gap-1.5 font-semibold">
               <Pin className="h-3.5 w-3.5" style={{ color: 'var(--yesson-accent)' }} />
-              <span>Pinned Properties (Top Bar)</span>
+              <span>{t('databases.pinnedPropertiesTopBar')}</span>
             </div>
             <span
               data-testid="layout-pinned-count"
@@ -234,11 +243,14 @@ export function PageLayoutBuilderModal({
                 color: 'var(--yesson-accent)',
               }}
             >
-              {layout.pinned_property_ids.length} / {MAX_PINNED} pinned
+              {t('databases.countMaxPinnedPinned', {
+                count: layout.pinned_property_ids.length,
+                MAX_PINNED,
+              })}
             </span>
           </div>
           <p className="mb-2 text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-            Pin up to 4 properties to the compact header bar on every row page.
+            {t('databases.pinUpTo4PropertiesTo')}
           </p>
           <div className="flex flex-wrap gap-1.5">
             {nonPrimaryProps.map((prop) => {
@@ -279,12 +291,12 @@ export function PageLayoutBuilderModal({
         {/* 2. Property Sections / Tabs */}
         <section className="border-t pt-4" style={{ borderColor: 'var(--yesson-border)' }}>
           <div className="mb-2 flex items-center justify-between">
-            <div className="font-semibold">Property Sections & Tabs</div>
+            <div className="font-semibold">{t('databases.propertySectionsAndTabs')}</div>
             <Checkbox
               data-testid="layout-use-tabs-toggle"
               checked={layout.use_tabs}
               onCheckedChange={(next) => setLayout((prev) => ({ ...prev, use_tabs: next }))}
-              label={<span className="text-[11px]">Display sections as tabs</span>}
+              label={<span className="text-[11px]">{t('databases.displaySectionsAsTabs')}</span>}
             />
           </div>
 
@@ -316,15 +328,15 @@ export function PageLayoutBuilderModal({
                       onCheckedChange={() => toggleSectionCollapsedDefault(section.id)}
                       label={
                         <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                          Collapsed
+                          {t('databases.collapsed')}
                         </span>
                       }
                     />
                   )}
-                  <Tooltip content="Delete section" side="top">
+                  <Tooltip content={t('databases.deleteSection')} side="top">
                     <button
                       type="button"
-                      aria-label="Delete section"
+                      aria-label={t('databases.deleteSection')}
                       onClick={() => removeSection(section.id)}
                       className="rounded p-1 yesson-hover cursor-pointer"
                       style={{ color: 'var(--yesson-danger)' }}
@@ -373,7 +385,7 @@ export function PageLayoutBuilderModal({
               data-testid="layout-new-section-input"
               value={newSectionTitle}
               onChange={(e) => setNewSectionTitle(e.target.value)}
-              placeholder="New section or tab name (e.g. Planning, Metadata)..."
+              placeholder={t('databases.newSectionOrTabNameE')}
               className="yesson-input-shell flex-1 rounded border px-2.5 py-1 text-xs outline-none"
               style={{
                 borderColor: 'var(--yesson-control-border)',
@@ -388,14 +400,14 @@ export function PageLayoutBuilderModal({
               data-testid="layout-add-section-btn"
               onClick={addSection}
             >
-              <Plus className="h-3.5 w-3.5" /> Add section
+              <Plus className="h-3.5 w-3.5" /> {t('databases.addSection')}
             </Button>
           </div>
         </section>
 
         {/* 3. Side-Panel Modules */}
         <section className="border-t pt-4" style={{ borderColor: 'var(--yesson-border)' }}>
-          <div className="mb-2 font-semibold">Side-Panel Modules</div>
+          <div className="mb-2 font-semibold">{t('databases.sidePanelModules')}</div>
           <div className="space-y-1.5">
             {layout.side_panel_modules.map((mod) => (
               <div
@@ -406,16 +418,16 @@ export function PageLayoutBuilderModal({
                 style={{ borderColor: 'var(--yesson-border)' }}
               >
                 <div>
-                  <div className="font-medium">{mod.title}</div>
+                  <div className="font-medium">{tSource(mod.title)}</div>
                   <div
                     className="text-[10px] uppercase tracking-wide"
                     style={{ color: 'var(--yesson-text-muted)' }}
                   >
-                    {mod.type.replace(/_/g, ' ')}
+                    {t(MODULE_TYPE_LABELS[mod.type])}
                   </div>
                 </div>
                 <Checkbox
-                  ariaLabel={`Toggle ${mod.title}`}
+                  ariaLabel={t('databases.toggleTitle', { title: tSource(mod.title) })}
                   checked={mod.enabled}
                   onCheckedChange={() => toggleModule(mod.id)}
                 />
@@ -425,7 +437,7 @@ export function PageLayoutBuilderModal({
           {relationProps.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <span className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                Add related DB module:
+                {t('databases.addRelatedDbModule')}
               </span>
               {relationProps.map((rel) => (
                 <button
@@ -449,7 +461,7 @@ export function PageLayoutBuilderModal({
         style={{ borderColor: 'var(--yesson-border)' }}
       >
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </Button>
         <Button
           type="button"
@@ -461,7 +473,7 @@ export function PageLayoutBuilderModal({
             onClose();
           }}
         >
-          Apply to all pages
+          {t('databases.applyToAllPages')}
         </Button>
       </div>
     </Dialog>

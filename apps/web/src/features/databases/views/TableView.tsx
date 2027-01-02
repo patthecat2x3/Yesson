@@ -30,6 +30,7 @@ import {
   getSelectOptions,
   OPTION_COLOR_CLASSES,
 } from '../types';
+import { groupLabel } from './group-label';
 
 export interface TableViewProps {
   collection: ClientCollection;
@@ -665,7 +666,7 @@ function GroupedTableVirtualRows({
                 className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${colorCls.bg} ${colorCls.text}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
-                {bucket.label}
+                {groupLabel(bucket, t)}
               </span>
               <span className="font-mono text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                 {bucket.rows.length}
@@ -1193,7 +1194,7 @@ export function TableView({
                       className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${colorCls.bg} ${colorCls.text}`}
                     >
                       <span className={`h-1.5 w-1.5 rounded-full ${colorCls.dot}`} />
-                      {bucket.label}
+                      {groupLabel(bucket, t)}
                     </span>
                     <span
                       className="font-mono text-[11px]"

@@ -3,6 +3,7 @@ import {
   FormSubmissionRunner,
   loadSharedFormFromStorage,
 } from '../features/databases/views/FormView';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface StandaloneFormViewProps {
   slug: string;
@@ -11,6 +12,7 @@ export interface StandaloneFormViewProps {
 }
 
 export function StandaloneFormView({ slug, resolvedTheme, onBack }: StandaloneFormViewProps) {
+  const { t } = useI18n();
   const dbStore = useDatabaseStore();
 
   let matchedCollectionId: string | null = null;
@@ -56,7 +58,7 @@ export function StandaloneFormView({ slug, resolvedTheme, onBack }: StandaloneFo
         }}
       >
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <span>Yesson Form</span>
+          <span>{t('databases.yessonForm')}</span>
         </div>
         <button
           type="button"
@@ -65,7 +67,7 @@ export function StandaloneFormView({ slug, resolvedTheme, onBack }: StandaloneFo
           className="rounded-md border px-3 py-1 text-xs font-medium yesson-hover cursor-pointer"
           style={{ borderColor: 'var(--yesson-border)', color: 'var(--yesson-text)' }}
         >
-          Back to workspace
+          {t('common.backToWorkspace')}
         </button>
       </header>
       <main className="flex-1 px-4 py-10">
@@ -91,7 +93,7 @@ export function StandaloneFormView({ slug, resolvedTheme, onBack }: StandaloneFo
               color: 'var(--yesson-text-muted)',
             }}
           >
-            Form not found.
+            {t('databases.formNotFound')}
           </div>
         )}
       </main>

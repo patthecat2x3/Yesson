@@ -78,7 +78,7 @@ export function WorkspaceCanvas({
           onCopyPageLink={(pageId) => {
             const url = `${window.location.origin}${window.location.pathname}?p=${encodeURIComponent(pageId)}`;
             void navigator.clipboard?.writeText(url).catch(() => {});
-            overlay.pushToast({ message: 'Link copied to clipboard' });
+            overlay.pushToast({ message: t('common.linkCopiedToClipboard') });
           }}
         />
       ) : overlay.activeView === 'home' ? (
@@ -152,7 +152,7 @@ export function WorkspaceCanvas({
         </main>
       ) : overlay.splitView ? (
         <main
-          aria-label="Split page editor"
+          aria-label={t('common.splitPageEditor')}
           ref={overlay.splitContainerRef}
           data-testid="split-view-container"
           className={`flex h-full min-h-0 w-full overflow-hidden ${
@@ -175,7 +175,7 @@ export function WorkspaceCanvas({
               data-testid="split-view-resize-handle"
               role="separator"
               aria-orientation="vertical"
-              aria-label="Resize split view"
+              aria-label={t('common.resizeSplitView')}
               onPointerDown={overlay.handleStartSplitResize}
               className={`relative w-1 shrink-0 cursor-col-resize transition-colors ${
                 overlay.splitResizing ? 'bg-[#1868b7]/70' : 'hover:bg-[#1868b7]/40'

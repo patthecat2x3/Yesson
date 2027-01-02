@@ -25,6 +25,8 @@ import {
   type EvaluatedRow,
   OPTION_COLOR_CLASSES,
 } from '../types';
+import { useI18n } from '../../../lib/i18n/I18nProvider';
+import { groupLabel } from './group-label';
 
 const GALLERY_VIRTUAL_THRESHOLD = 40;
 
@@ -66,6 +68,7 @@ function VirtualizedGalleryGrid({
   onToggleGroup: (key: string) => void;
   onAddRow: (initialProps?: Record<string, unknown>) => void;
 }) {
+  const { t } = useI18n();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const virtualizer = useVirtualizer({
     count: virtualRows.length,
@@ -119,7 +122,7 @@ function VirtualizedGalleryGrid({
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${OPTION_COLOR_CLASSES[item.bucket.color].dot}`}
                     />
-                    {item.bucket.label}
+                    {groupLabel(item.bucket, t)}
                   </span>
                   <span
                     className="font-mono text-[11px]"
@@ -212,6 +215,7 @@ export function GalleryView({
   onOpenRelatedRow,
   onEditFormula,
 }: GalleryViewProps) {
+  const { t } = useI18n();
   const [repositioningRowId, setRepositioningRowId] = useState<string | null>(null);
   const [repositionDraft, setRepositionDraft] = useState<number>(50);
   const [dragStartY, setDragStartY] = useState<number | null>(null);
@@ -279,7 +283,7 @@ export function GalleryView({
           kind: 'card-row',
           key: `${prefix}-${i}`,
           cards: chunk,
-          ...(fitsInRow ? { appendAddButton: { label: 'New page', initialProps } } : {}),
+          ...(fitsInRow ? { appendAddButton: { label: t('common.newPage'), initialProps } } : {}),
         });
       }
       if (list.length === 0 || list.length % cols === 0) {
@@ -287,7 +291,7 @@ export function GalleryView({
           kind: 'card-row',
           key: `${prefix}-add`,
           cards: [],
-          appendAddButton: { label: 'New page', initialProps },
+          appendAddButton: { label: t('common.newPage'), initialProps },
         });
       }
     };
@@ -316,6 +320,7 @@ export function GalleryView({
     groupedBuckets,
     collapsedGroups,
     rows,
+    t,
   ]);
 
   const renderCard = (evalRow: EvaluatedRow) => {
@@ -348,7 +353,7 @@ export function GalleryView({
               cardMenuRefs.current[row.id] = el;
             }}
             type="button"
-            aria-label="Card actions"
+            aria-label={t('databases.cardActions')}
             onClick={(e) => {
               e.stopPropagation();
               setCardMenuRowId((prev) => (prev === row.id ? null : row.id));
@@ -410,7 +415,7 @@ export function GalleryView({
                   isImageCover(row.cover) ? (
                     <img
                       src={row.cover}
-                      alt={row.title || 'Page cover'}
+                      alt={row.title || t('databases.pageCover')}
                       draggable={false}
                       data-testid={`gallery-cover-img-${row.id}`}
                       className={`h-full w-full select-none ${fitImage ? 'object-contain' : 'object-cover'}`}
@@ -453,7 +458,7 @@ export function GalleryView({
                     }}
                   >
                     <MoveVertical className="h-3 w-3" />
-                    Reposition
+                    {t('page.reposition')}
                   </button>
                 )}
 
@@ -477,7 +482,7 @@ export function GalleryView({
                       onChange={(e) => setRepositionDraft(Number(e.target.value))}
                       className="h-1 flex-1 accent-[#2383e2]"
                     />
-                    <Tooltip content="Save position" side="top">
+                    <Tooltip content={t('page.savePosition')} side="top">
                       <button
                         type="button"
                         data-testid={`gallery-reposition-save-${row.id}`}
@@ -490,12 +495,12 @@ export function GalleryView({
                           backgroundColor: 'var(--yesson-accent-bg)',
                           color: 'var(--yesson-accent-fg)',
                         }}
-                        aria-label="Save position"
+                        aria-label={t('page.savePosition')}
                       >
                         <Check className="h-3 w-3" />
                       </button>
                     </Tooltip>
-                    <Tooltip content="Cancel" side="top">
+                    <Tooltip content={t('common.cancel')} side="top">
                       <button
                         type="button"
                         onClick={() => setRepositioningRowId(null)}
@@ -504,7 +509,7 @@ export function GalleryView({
                           backgroundColor: 'rgba(255, 255, 255, 0.15)',
                           color: 'var(--yesson-accent-fg)',
                         }}
-                        aria-label="Cancel"
+                        aria-label={t('common.cancel')}
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -524,7 +529,7 @@ export function GalleryView({
                 <p className="line-clamp-6 leading-relaxed">
                   {row.contentSnippet || (
                     <span className="italic" style={{ color: 'var(--yesson-text-faint)' }}>
-                      Empty page
+                      {t('databases.emptyPage')}
                     </span>
                   )}
                 </p>
@@ -540,7 +545,7 @@ export function GalleryView({
                   firstFile.url && isImageCover(firstFile.url) ? (
                     <img
                       src={firstFile.url}
-                      alt={firstFile.name ?? 'Attachment'}
+                      alt={firstFile.name ?? t('databases.attachment')}
                       className={`h-full w-full rounded ${fitImage ? 'object-contain' : 'object-cover'}`}
                     />
                   ) : (
@@ -552,12 +557,12 @@ export function GalleryView({
                         color: 'var(--yesson-text)',
                       }}
                     >
-                      📎 {firstFile.name ?? firstFile.url ?? 'File'}
+                      📎 {firstFile.name ?? firstFile.url ?? t('databases.file')}
                     </div>
                   )
                 ) : (
                   <span className="text-[11px]" style={{ color: 'var(--yesson-text-faint)' }}>
-                    No files attached
+                    {t('databases.noFilesAttached')}
                   </span>
                 )}
               </div>
@@ -569,7 +574,7 @@ export function GalleryView({
         <div className="flex flex-1 flex-col gap-1.5 p-3">
           <div className="flex items-center gap-1.5 text-sm font-semibold">
             {row.icon && <span>{row.icon}</span>}
-            <span className="truncate">{row.title || 'Untitled'}</span>
+            <span className="truncate">{row.title || t('common.untitled')}</span>
           </div>
 
           {cardProperties.length > 0 && (
@@ -662,7 +667,7 @@ export function GalleryView({
                     className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 ${cls.bg} ${cls.text}`}
                   >
                     <span className={`h-1.5 w-1.5 rounded-full ${cls.dot}`} />
-                    {bucket.label}
+                    {groupLabel(bucket, t)}
                   </span>
                   <span
                     className="font-mono text-[11px]"
@@ -688,7 +693,7 @@ export function GalleryView({
                       }}
                     >
                       <Plus className="h-4 w-4" />
-                      <span>New page</span>
+                      <span>{t('common.newPage')}</span>
                     </button>
                   </div>
                 )}
@@ -710,7 +715,7 @@ export function GalleryView({
             }}
           >
             <Plus className="h-4 w-4" />
-            <span>New page</span>
+            <span>{t('common.newPage')}</span>
           </button>
         </div>
       )}
@@ -730,7 +735,7 @@ export function GalleryView({
               setCardMenuRowId(null);
             }}
           >
-            Open in peek
+            {t('databases.openInPeek')}
           </DropdownMenuItem>
           {onDuplicateRow && (
             <DropdownMenuItem
@@ -740,7 +745,7 @@ export function GalleryView({
                 setCardMenuRowId(null);
               }}
             >
-              Duplicate
+              {t('common.duplicate')}
             </DropdownMenuItem>
           )}
           {onDeleteRow && (
@@ -752,7 +757,7 @@ export function GalleryView({
                 setCardMenuRowId(null);
               }}
             >
-              Delete
+              {t('databases.delete')}
             </DropdownMenuItem>
           )}
         </DropdownMenu>

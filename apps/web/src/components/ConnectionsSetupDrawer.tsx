@@ -360,7 +360,7 @@ export function ConnectionsSetupDrawer({ open, onClose }: ConnectionsSetupDrawer
               {t('connections.toReachAHomeServerFrom')} <strong>Cloudflare Tunnel</strong>{' '}
               {t('connections.or')} <strong>Tailscale Funnel</strong> {t('connections.configInThe')}{' '}
               <a href="/hosting" className="underline">
-                Hosting Portal
+                {t('nav.hostingPortal')}
               </a>
               .
             </div>

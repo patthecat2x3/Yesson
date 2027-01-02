@@ -1,3 +1,4 @@
+import { type UiLabels, UiLabelsProvider } from '@yesson/ui';
 import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react';
 import { useUserPreferences } from '../../hooks/useUserPreferences';
 import { resolveLocale } from './locales';
@@ -70,7 +71,28 @@ export function I18nProvider({ children }: { children?: ReactNode }) {
     [formatPrefs, startOfWeek, translators],
   );
 
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  const { t } = translators;
+  const uiLabels = useMemo<UiLabels>(
+    () => ({
+      command: t('common.command'),
+      copied: t('common.copied'),
+      copy: t('common.copy'),
+      dialog: t('common.dialog'),
+      dismissNotification: t('common.dismissNotification'),
+      menu: t('common.menu'),
+      moreInformation: t('common.moreInformation'),
+      options: t('common.options'),
+      selectPlaceholder: t('common.selectPlaceholder'),
+      submenu: t('common.submenu'),
+    }),
+    [t],
+  );
+
+  return (
+    <I18nContext.Provider value={value}>
+      <UiLabelsProvider labels={uiLabels}>{children}</UiLabelsProvider>
+    </I18nContext.Provider>
+  );
 }
 
 export function useI18n(): I18nContextValue {

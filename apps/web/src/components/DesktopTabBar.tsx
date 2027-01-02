@@ -24,6 +24,7 @@ import {
   desktopWindowToggleMaximize,
   listenDesktopWindowResized,
 } from '../lib/desktop-bridge';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { formatServerDisplayLabel } from '../lib/server-config';
 
 export interface DesktopTabBarProps {
@@ -98,6 +99,7 @@ export function DesktopTabBar({
   onGoBack,
   onGoForward,
 }: DesktopTabBarProps) {
+  const { t, tSource } = useI18n();
   const [dragState, setDragState] = useState<PointerDragState | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
   const tabRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -194,10 +196,17 @@ export function DesktopTabBar({
     [onReorderTab, tabs.length],
   );
 
-  const serverLabel = formatServerDisplayLabel(serverOrigin);
+  // Page titles are user content; only the built-in views have app-written titles.
+  const tabTitle = (tab: DesktopTab) =>
+    tab.location.view === 'page' ? tab.title : tSource(tab.title);
+
+  const serverLabel = serverOrigin ? formatServerDisplayLabel(serverOrigin) : t('common.local');
   const serverTooltip = serverOrigin
-    ? `${serverConnected ? 'Connected' : 'Reconnecting'}: ${serverOrigin} (click to switch)`
-    : 'Local-Only mode (click to connect a self-hosted server)';
+    ? t('desktop.valueServerOriginClickToSwitch', {
+        value: serverConnected ? t('connections.connected') : t('desktop.reconnecting'),
+        serverOrigin,
+      })
+    : t('desktop.localOnlyModeClickToConnect');
 
   return (
     <div
@@ -231,11 +240,11 @@ export function DesktopTabBar({
             </span>
 
             {onToggleSidebar && (
-              <Tooltip content="Open sidebar" shortcut="Ctrl+\" asChild>
+              <Tooltip content={t('topbar.openSidebar')} shortcut="Ctrl+\" asChild>
                 <button
                   type="button"
                   data-testid="desktop-titlebar-sidebar-toggle"
-                  aria-label="Open sidebar"
+                  aria-label={t('topbar.openSidebar')}
                   onClick={onToggleSidebar}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
                 >
@@ -245,11 +254,11 @@ export function DesktopTabBar({
             )}
 
             {onOpenInbox && (
-              <Tooltip content="Inbox" asChild>
+              <Tooltip content={t('common.inbox')} asChild>
                 <button
                   type="button"
                   data-testid="desktop-titlebar-inbox-btn"
-                  aria-label="Open Inbox"
+                  aria-label={t('nav.openInbox')}
                   onClick={onOpenInbox}
                   className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
                 >
@@ -266,11 +275,11 @@ export function DesktopTabBar({
             )}
 
             {onQuickCreatePage && (
-              <Tooltip content="New page" shortcut="Ctrl+N" asChild>
+              <Tooltip content={t('common.newPage')} shortcut="Ctrl+N" asChild>
                 <button
                   type="button"
                   data-testid="desktop-titlebar-new-page-btn"
-                  aria-label="Create new page"
+                  aria-label={t('nav.createNewPage')}
                   onClick={onQuickCreatePage}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
                 >
@@ -283,11 +292,11 @@ export function DesktopTabBar({
 
         {onGoBack && onGoForward && (
           <div className="ml-0.5 flex items-center gap-0.5">
-            <Tooltip content="Back" shortcut="Ctrl+[" disabled={!canGoBack} asChild>
+            <Tooltip content={t('topbar.back')} shortcut="Ctrl+[" disabled={!canGoBack} asChild>
               <button
                 type="button"
                 data-testid="desktop-titlebar-back-btn"
-                aria-label="Go back"
+                aria-label={t('topbar.goBack')}
                 disabled={!canGoBack}
                 onClick={onGoBack}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 disabled:opacity-25 disabled:pointer-events-none yesson-hover cursor-pointer transition-colors"
@@ -295,11 +304,16 @@ export function DesktopTabBar({
                 <ArrowLeft size={14} />
               </button>
             </Tooltip>
-            <Tooltip content="Forward" shortcut="Ctrl+]" disabled={!canGoForward} asChild>
+            <Tooltip
+              content={t('topbar.forward')}
+              shortcut="Ctrl+]"
+              disabled={!canGoForward}
+              asChild
+            >
               <button
                 type="button"
                 data-testid="desktop-titlebar-forward-btn"
-                aria-label="Go forward"
+                aria-label={t('topbar.goForward')}
                 disabled={!canGoForward}
                 onClick={onGoForward}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--yesson-radius-sm,6px)] opacity-70 hover:opacity-100 disabled:opacity-25 disabled:pointer-events-none yesson-hover cursor-pointer transition-colors"
@@ -316,7 +330,11 @@ export function DesktopTabBar({
         data-tauri-drag-region
         className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto yesson-scrollbar-hidden pr-2"
       >
-        <div role="navigation" aria-label="Open tabs" className="flex items-center gap-0.5">
+        <div
+          role="navigation"
+          aria-label={t('desktop.openTabs')}
+          className="flex items-center gap-0.5"
+        >
           {tabs.map((tab, idx) => {
             const isActive = tab.id === activeTabId;
             const isDraggingThis = Boolean(dragState?.active && dragState.tabId === tab.id);
@@ -395,13 +413,15 @@ export function DesktopTabBar({
                   style={{ color: 'inherit' }}
                 >
                   <TabLeadingIcon tab={tab} />
-                  <span className="min-w-0 flex-1 truncate">{tab.title || 'New tab'}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {tabTitle(tab) || t('common.newTab')}
+                  </span>
                 </button>
                 <button
                   type="button"
                   data-tab-close="true"
                   data-testid={`desktop-tab-close-${idx}`}
-                  aria-label={`Close ${tab.title || 'tab'}`}
+                  aria-label={t('desktop.closeTitle', { title: tabTitle(tab) || t('desktop.tab') })}
                   onClick={(e) => {
                     e.stopPropagation();
                     onCloseTab(tab.id);
@@ -426,11 +446,11 @@ export function DesktopTabBar({
           })}
         </div>
 
-        <Tooltip content="New tab (Ctrl+T)" asChild>
+        <Tooltip content={t('desktop.newTabCtrlT')} asChild>
           <button
             type="button"
             data-testid="desktop-new-tab-btn"
-            aria-label="New tab"
+            aria-label={t('common.newTab')}
             onClick={onNewTab}
             className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] opacity-65 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
           >
@@ -471,7 +491,7 @@ export function DesktopTabBar({
           <button
             type="button"
             data-testid="desktop-window-minimize"
-            aria-label="Minimize window"
+            aria-label={t('desktop.minimizeWindow')}
             onClick={() => void desktopWindowMinimize()}
             className="flex h-full w-11 items-center justify-center opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
           >
@@ -480,7 +500,7 @@ export function DesktopTabBar({
           <button
             type="button"
             data-testid="desktop-window-maximize"
-            aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
+            aria-label={isMaximized ? t('desktop.restoreWindow') : t('desktop.maximizeWindow')}
             onClick={() => void desktopWindowToggleMaximize().then(setIsMaximized)}
             className="flex h-full w-11 items-center justify-center opacity-75 hover:opacity-100 yesson-hover cursor-pointer transition-colors"
           >
@@ -489,7 +509,7 @@ export function DesktopTabBar({
           <button
             type="button"
             data-testid="desktop-window-close"
-            aria-label="Close window"
+            aria-label={t('desktop.closeWindow')}
             onClick={() => void desktopWindowClose()}
             className="flex h-full w-11 items-center justify-center opacity-75 hover:opacity-100 hover:bg-[var(--yesson-danger)] hover:text-[var(--yesson-accent-fg)] cursor-pointer transition-colors"
           >

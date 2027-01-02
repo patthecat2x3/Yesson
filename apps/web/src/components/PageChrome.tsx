@@ -12,6 +12,7 @@ import {
 import { useMemo, useRef, useState } from 'react';
 import { useCustomEmojis } from '../lib/custom-emoji';
 import { useI18n } from '../lib/i18n/I18nProvider';
+import { translateDefault } from '../lib/i18n/translate';
 import type { MessageKey } from '../lib/i18n/types';
 import { useResolvedMediaUrl } from '../lib/local-blob-store';
 import type { PageCover, PageIcon } from '../types/page';
@@ -151,6 +152,18 @@ function applySkinTone(entry: EmojiEntry, modifier: string): string {
   }
   return `${base}${modifier}`;
 }
+
+const ICON_TAB_LABELS = {
+  emoji: 'settings.emoji',
+  lucide: 'page.icons',
+  upload: 'databases.upload',
+} as const satisfies Record<string, MessageKey>;
+
+const COVER_TAB_LABELS = {
+  gallery: 'databases.gallery',
+  upload: 'databases.upload',
+  url: 'common.link',
+} as const satisfies Record<string, MessageKey>;
 
 const LUCIDE_ICON_COLORS = [
   { name: 'common.default', hex: undefined },
@@ -394,9 +407,13 @@ export function PageChrome({
   const filteredLucide = useMemo(() => {
     const q = iconQuery.trim().toLowerCase();
     return LUCIDE_ICON_CATALOG.filter(
-      (entry) => !q || entry.name.includes(q) || entry.label.toLowerCase().includes(q),
+      (entry) =>
+        !q ||
+        entry.name.includes(q) ||
+        translateDefault(entry.label).toLowerCase().includes(q) ||
+        t(entry.label).toLowerCase().includes(q),
     );
-  }, [iconQuery]);
+  }, [iconQuery, t]);
 
   const handleRandomIcon = () => {
     const pick = OPEN_EMOJI_CATALOG[Math.floor(Math.random() * OPEN_EMOJI_CATALOG.length)];
@@ -638,14 +655,14 @@ export function PageChrome({
                     key={tab}
                     type="button"
                     data-testid={`icon-tab-${tab}`}
-                    className="rounded-[5px] px-2 py-1 text-[12.5px] font-medium capitalize yesson-hover cursor-pointer"
+                    className="rounded-[5px] px-2 py-1 text-[12.5px] font-medium yesson-hover cursor-pointer"
                     style={{
                       backgroundColor: active ? 'var(--yesson-bg-active)' : undefined,
                       color: active ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
                     }}
                     onClick={() => setIconTab(tab)}
                   >
-                    {tab === 'lucide' ? t('page.icons') : tab}
+                    {t(ICON_TAB_LABELS[tab])}
                   </button>
                 );
               })}
@@ -840,11 +857,11 @@ export function PageChrome({
                 {filteredLucide.map((entry) => {
                   const IconCmp = entry.Icon;
                   return (
-                    <Tooltip key={entry.name} content={entry.label} side="bottom">
+                    <Tooltip key={entry.name} content={t(entry.label)} side="bottom">
                       <button
                         type="button"
                         data-testid={`icon-lucide-${entry.name}`}
-                        aria-label={entry.label}
+                        aria-label={t(entry.label)}
                         className="flex h-8 w-8 items-center justify-center rounded-[5px] yesson-hover cursor-pointer"
                         onClick={() => {
                           onChangeIcon({
@@ -942,14 +959,14 @@ export function PageChrome({
                     key={tab}
                     type="button"
                     data-testid={`cover-tab-${tab}`}
-                    className="rounded-[5px] px-2 py-1 text-[12.5px] font-medium capitalize yesson-hover cursor-pointer"
+                    className="rounded-[5px] px-2 py-1 text-[12.5px] font-medium yesson-hover cursor-pointer"
                     style={{
                       backgroundColor: active ? 'var(--yesson-bg-active)' : undefined,
                       color: active ? 'var(--yesson-text)' : 'var(--yesson-text-muted)',
                     }}
                     onClick={() => setCoverTab(tab)}
                   >
-                    {tab === 'url' ? t('common.link') : tab}
+                    {t(COVER_TAB_LABELS[tab])}
                   </button>
                 );
               })}

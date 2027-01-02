@@ -2238,7 +2238,7 @@ export function SettingsModal({
 
                 {appUpdateError && (
                   <Callout variant="critical" data-testid="settings-updates-error">
-                    {appUpdateError}
+                    {tSource(appUpdateError)}
                   </Callout>
                 )}
 

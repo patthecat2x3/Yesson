@@ -7,6 +7,7 @@ import {
   type ServerProbeResult,
   desktopTestServer,
 } from '../lib/desktop-bridge';
+import { useI18n } from '../lib/i18n/I18nProvider';
 import { type ServerProfile, normalizeServerUrl, normalizeWsUrl } from '../lib/server-config';
 
 export interface ServerPickerModalProps {
@@ -26,6 +27,7 @@ export function ServerPickerModal({
   onApplyServer,
   onOpenHostingPortal,
 }: ServerPickerModalProps) {
+  const { t, tSource } = useI18n();
   const [nameInput, setNameInput] = useState('');
   const [urlInput, setUrlInput] = useState(config.activeServerUrl ?? 'http://127.0.0.1:3001');
   const [wsInput, setWsInput] = useState(config.activeWsUrl ?? '');
@@ -62,7 +64,7 @@ export function ServerPickerModal({
       normalizedUrl = normalizeServerUrl(urlInput);
       normalizedWs = normalizeWsUrl(wsInput);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Invalid server URL');
+      setFormError(err instanceof Error ? err.message : t('startup.invalidServerUrl'));
       return;
     }
 
@@ -103,7 +105,9 @@ export function ServerPickerModal({
       });
       onClose();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Failed to save server configuration');
+      setFormError(
+        err instanceof Error ? err.message : t('startup.failedToSaveServerConfiguration'),
+      );
     } finally {
       setSaving(false);
     }
@@ -163,7 +167,7 @@ export function ServerPickerModal({
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !isFirstLaunch) onClose();
       }}
-      title="Connect to Self-Hosted Yesson Server"
+      title={t('startup.connectToSelfHostedYessonServer')}
       dismissOnBackdrop={!isFirstLaunch}
       dismissOnEscape={!isFirstLaunch}
       data-testid="server-picker-modal"
@@ -180,17 +184,17 @@ export function ServerPickerModal({
           </div>
           <div>
             <h2 className="text-[15px] font-semibold">
-              {isFirstLaunch ? 'Connect your server' : 'Switch server'}
+              {isFirstLaunch ? t('startup.connectYourServer') : t('startup.switchServer')}
             </h2>
             <p className="text-[12.5px]" style={{ color: 'var(--yesson-text-muted)' }}>
-              Connect to any local, LAN/NAS, or VPS Yesson instance.
+              {t('startup.connectToAnyLocalLanNas')}
             </p>
           </div>
         </div>
         {!isFirstLaunch && (
           <button
             type="button"
-            aria-label="Close server picker"
+            aria-label={t('startup.closeServerPicker')}
             onClick={onClose}
             className="flex h-7 w-7 items-center justify-center rounded-[6px] opacity-65 hover:opacity-100 yesson-hover cursor-pointer"
           >
@@ -206,7 +210,7 @@ export function ServerPickerModal({
             className="mb-1.5 text-[11.5px] font-medium"
             style={{ color: 'var(--yesson-text-muted)' }}
           >
-            Saved instances
+            {t('startup.savedInstances')}
           </div>
           <div className="max-h-36 space-y-1 overflow-y-auto">
             {config.profiles.map((profile) => {
@@ -238,11 +242,11 @@ export function ServerPickerModal({
                       disabled={saving || isActive}
                       onClick={() => void handleSwitchProfile(profile)}
                     >
-                      {isActive ? 'Active' : 'Connect'}
+                      {isActive ? t('startup.active') : t('common.connect')}
                     </Button>
                     <button
                       type="button"
-                      aria-label={`Remove ${profile.name}`}
+                      aria-label={t('common.removeName', { name: profile.name })}
                       onClick={() => void handleRemoveProfile(profile.id)}
                       className="flex h-7 w-7 items-center justify-center rounded-[6px] opacity-60 hover:opacity-100 yesson-hover cursor-pointer"
                       style={{ color: 'var(--yesson-danger)' }}
@@ -261,7 +265,7 @@ export function ServerPickerModal({
       <div className="space-y-3">
         <div>
           <label htmlFor="yesson-server-url" className="mb-1 block text-[12px] font-medium">
-            Server URL
+            {t('hosting.serverUrl')}
           </label>
           <div className="flex gap-2">
             <div
@@ -281,7 +285,7 @@ export function ServerPickerModal({
                   setProbe(null);
                   setFormError(null);
                 }}
-                placeholder="http://127.0.0.1:3001 or https://yesson.my-nas.local"
+                placeholder={t('startup.http1270013001')}
                 className="w-full bg-transparent text-[13px] outline-none placeholder:opacity-45"
                 style={{ color: 'var(--yesson-text)' }}
               />
@@ -296,7 +300,7 @@ export function ServerPickerModal({
               className="h-9"
             >
               {probing ? <Loader2 size={13} className="animate-spin" /> : null}
-              Test
+              {t('startup.test')}
             </Button>
           </div>
         </div>
@@ -304,7 +308,7 @@ export function ServerPickerModal({
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div>
             <label htmlFor="yesson-server-name" className="mb-1 block text-[12px] font-medium">
-              Label <span className="opacity-55">(optional)</span>
+              {t('hosting.label')} <span className="opacity-55">{t('common.optional')}</span>
             </label>
             <div
               className="yesson-input-shell flex h-8 items-center rounded-[7px] border px-2.5"
@@ -318,7 +322,7 @@ export function ServerPickerModal({
                 type="text"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Home NAS, VPS..."
+                placeholder={t('startup.homeNasVps')}
                 className="w-full bg-transparent text-[12.5px] outline-none placeholder:opacity-45"
                 style={{ color: 'var(--yesson-text)' }}
               />
@@ -326,7 +330,7 @@ export function ServerPickerModal({
           </div>
           <div>
             <label htmlFor="yesson-server-ws" className="mb-1 block text-[12px] font-medium">
-              WebSocket URL <span className="opacity-55">(optional)</span>
+              {t('startup.webSocketUrl')} <span className="opacity-55">{t('common.optional')}</span>
             </label>
             <div
               className="yesson-input-shell flex h-8 items-center rounded-[7px] border px-2.5"
@@ -340,7 +344,7 @@ export function ServerPickerModal({
                 type="text"
                 value={wsInput}
                 onChange={(e) => setWsInput(e.target.value)}
-                placeholder="Auto-derived"
+                placeholder={t('startup.autoDerived')}
                 className="w-full bg-transparent text-[12.5px] outline-none placeholder:opacity-45"
                 style={{ color: 'var(--yesson-text)' }}
               />
@@ -372,12 +376,13 @@ export function ServerPickerModal({
             <div className="min-w-0 flex-1">
               {probe.ok ? (
                 <div>
-                  <span className="font-medium">Reachable</span> ({probe.latencyMs} ms)
+                  <span className="font-medium">{t('startup.reachable')}</span> ({probe.latencyMs}{' '}
+                  ms)
                   {probe.version ? ` · v${probe.version}` : ''}
                   {probe.healthStatus ? ` · ${probe.healthStatus}` : ''}
                 </div>
               ) : (
-                <div>{probe.error ?? 'Could not reach server'}</div>
+                <div>{probe.error ? tSource(probe.error) : t('startup.couldNotReachServer')}</div>
               )}
             </div>
           </div>
@@ -391,7 +396,7 @@ export function ServerPickerModal({
               color: 'var(--yesson-status-critical-fg)',
             }}
           >
-            {formError}
+            {tSource(formError)}
           </div>
         )}
       </div>
@@ -410,7 +415,7 @@ export function ServerPickerModal({
             disabled={saving}
             onClick={() => void handleContinueLocal()}
           >
-            Local Mode
+            {t('startup.localMode')}
           </Button>
           {onOpenHostingPortal && (
             <Button
@@ -423,14 +428,14 @@ export function ServerPickerModal({
                 onOpenHostingPortal();
               }}
             >
-              Hosting Guide
+              {t('startup.hostingGuide')}
             </Button>
           )}
         </div>
         <div className="flex items-center gap-2">
           {!isFirstLaunch && (
             <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
           )}
           <Button
@@ -442,7 +447,7 @@ export function ServerPickerModal({
             onClick={() => void handleSaveAndConnect()}
           >
             <Plus size={14} />
-            Save &amp; Connect
+            {t('startup.saveAndConnect')}
           </Button>
         </div>
       </div>

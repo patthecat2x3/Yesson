@@ -74,7 +74,7 @@ export function RowPropertyStack({
   onOpenBacklink,
   onOpenRelatedRow,
 }: RowPropertyStackProps) {
-  const { t } = useI18n();
+  const { t, tSource } = useI18n();
   const store = useDatabaseStore();
   const collection = store.getCollection(collectionId);
   const [showHidden, setShowHidden] = useState(false);
@@ -471,7 +471,7 @@ export function RowPropertyStack({
                     <div className="mb-1 flex items-center justify-between gap-1 font-medium">
                       <span className="flex items-center gap-1">
                         <Link2 className="h-3 w-3" style={{ color: 'var(--yesson-accent)' }} />
-                        <span>{mod.title}</span>
+                        <span>{tSource(mod.title)}</span>
                       </span>
                       <span className="text-[10px]" style={{ color: 'var(--yesson-text-muted)' }}>
                         {backlinks.length}
@@ -530,7 +530,7 @@ export function RowPropertyStack({
                         className="h-3 w-3"
                         style={{ color: 'var(--yesson-color-yellow)' }}
                       />
-                      <span>{mod.title}</span>
+                      <span>{tSource(mod.title)}</span>
                     </div>
                     <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
                       {t('databases.countOpenPropertyCount', { count: totalOpenComments })}
@@ -556,7 +556,7 @@ export function RowPropertyStack({
                     backgroundColor: 'var(--yesson-bg)',
                   }}
                 >
-                  <div className="mb-1 font-medium">{mod.title}</div>
+                  <div className="mb-1 font-medium">{tSource(mod.title)}</div>
                   {relIds.length === 0 ? (
                     <div className="text-[11px]" style={{ color: 'var(--yesson-text-faint)' }}>
                       {t('databases.noLinkedItems')}

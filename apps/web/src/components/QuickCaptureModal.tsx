@@ -2,6 +2,7 @@ import { Button, Dialog, Select } from '@yesson/ui';
 import { PenLine, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { WorkspacePageRecord } from '../types/page';
+import { useI18n } from '../lib/i18n/I18nProvider';
 
 export interface QuickCaptureModalProps {
   open: boolean;
@@ -20,6 +21,7 @@ export function QuickCaptureModal({
   onClose,
   onCapture,
 }: QuickCaptureModalProps) {
+  const { t } = useI18n();
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
   const [parentId, setParentId] = useState<string>('');
@@ -50,7 +52,7 @@ export function QuickCaptureModal({
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
-      title="Quick Capture"
+      title={t('settings.quickCapture')}
       initialFocusRef={titleRef}
       data-testid="quick-capture-modal"
       className="w-full max-w-lg p-4"
@@ -66,11 +68,11 @@ export function QuickCaptureModal({
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2 text-[14px] font-semibold">
             <PenLine size={15} style={{ color: 'var(--yesson-accent)' }} />
-            <span>Quick Capture</span>
+            <span>{t('settings.quickCapture')}</span>
           </div>
           <button
             type="button"
-            aria-label="Close quick capture"
+            aria-label={t('desktop.closeQuickCapture')}
             onClick={onClose}
             className="flex h-6 w-6 items-center justify-center rounded-[6px] opacity-70 hover:opacity-100 yesson-hover cursor-pointer"
           >
@@ -88,7 +90,7 @@ export function QuickCaptureModal({
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Page title..."
+            placeholder={t('desktop.pageTitle')}
             className="w-full bg-transparent text-[14px] font-medium outline-none placeholder:opacity-45"
           />
         </div>
@@ -102,7 +104,7 @@ export function QuickCaptureModal({
             rows={5}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="Write a note, task, or link..."
+            placeholder={t('desktop.writeANoteTaskOrLink')}
             className="w-full resize-none bg-transparent text-[13px] outline-none placeholder:opacity-45"
           />
         </div>
@@ -114,19 +116,19 @@ export function QuickCaptureModal({
               className="text-[11.5px]"
               style={{ color: 'var(--yesson-text-muted)' }}
             >
-              Save to:
+              {t('desktop.saveTo')}
             </label>
             <Select
               id="quick-capture-destination"
-              ariaLabel="Save destination"
+              ariaLabel={t('desktop.saveDestination')}
               value={parentId}
               onValueChange={setParentId}
               className="h-8 min-w-[160px] max-w-[220px] text-[12px]"
               options={[
-                { value: '', label: 'Private (root)' },
+                { value: '', label: t('desktop.privateRoot') },
                 ...activePages.slice(0, 50).map((p) => ({
                   value: p.id,
-                  label: p.title || 'New page',
+                  label: p.title || t('common.newPage'),
                 })),
               ]}
             />
@@ -143,7 +145,7 @@ export function QuickCaptureModal({
               data-testid="quick-capture-submit"
               onClick={handleSubmit}
             >
-              Capture
+              {t('desktop.capture')}
             </Button>
           </div>
         </div>
