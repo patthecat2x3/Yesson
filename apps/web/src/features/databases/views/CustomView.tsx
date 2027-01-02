@@ -26,6 +26,7 @@ import {
   CUSTOM_VIEW_STARTER_TEMPLATES,
   getCustomViewTemplate,
   isValidBridgeRequest,
+  repairSavedTemplateHtml,
   sanitizeCustomViewUpdatePatch,
   serializeBridgeRows,
   serializeBridgeSchema,
@@ -70,7 +71,7 @@ export function CustomView({
     }
     const html =
       raw.html && raw.html.length > 0
-        ? raw.html
+        ? repairSavedTemplateHtml(raw.html)
         : getCustomViewTemplate(raw.templateId ?? 'status_matrix').html;
     return {
       ...DEFAULT_CUSTOM_VIEW_SETTINGS,

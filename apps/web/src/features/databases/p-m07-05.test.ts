@@ -9,6 +9,7 @@ import {
   CUSTOM_VIEW_IFRAME_SANDBOX,
   CUSTOM_VIEW_STARTER_TEMPLATES,
   isValidBridgeRequest,
+  repairSavedTemplateHtml,
   sanitizeCustomViewUpdatePatch,
   serializeBridgeRows,
   serializeBridgeSchema,
@@ -300,5 +301,28 @@ describe('P-M07-05 Dashboard KPI Engine & Custom View Sandboxed Bridge', () => {
         'chan-1',
       ),
     ).toBe(false);
+  });
+
+  it('repairs the option lookup in saved template copies and leaves custom code alone', () => {
+    const savedMatrix = `<h1>Mine</h1><script>
+  async function render(payload) {
+    for (const row of rows) {
+      const val = groupProp ? row.properties[groupProp.id] : null;
+      const key = val ? String(val) : 'Uncategorized';
+      if (!buckets.has(key)) buckets.set(key, []);
+    }
+  }
+</script>`;
+    const repaired = repairSavedTemplateHtml(savedMatrix);
+    expect(repaired).toContain('<h1>Mine</h1>');
+    expect(repaired).toContain('optionName(groupProp, row.properties[groupProp.id])');
+    expect(repaired).not.toContain('String(val)');
+    expect(repairSavedTemplateHtml(repaired)).toBe(repaired);
+
+    const custom = '<script>async function render(payload) { draw(String(val)); }</script>';
+    expect(repairSavedTemplateHtml(custom)).toBe(custom);
+    for (const template of CUSTOM_VIEW_STARTER_TEMPLATES) {
+      expect(repairSavedTemplateHtml(template.html)).toBe(template.html);
+    }
   });
 });

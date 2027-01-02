@@ -376,6 +376,10 @@ export const CUSTOM_VIEW_STARTER_TEMPLATES: readonly CustomViewStarterTemplate[]
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
+  function optionName(prop, value) {
+    const option = (prop.options || []).find(o => o.id === value || o.name === value);
+    return option ? option.name : '';
+  }
   async function render(payload) {
     const schema = payload ? payload.schema : await window.yesson.getSchema();
     const rows = payload ? payload.rows : await window.yesson.getRows();
@@ -385,8 +389,7 @@ export const CUSTOM_VIEW_STARTER_TEMPLATES: readonly CustomViewStarterTemplate[]
       for (const opt of groupProp.options) buckets.set(opt.name, []);
     }
     for (const row of rows) {
-      const val = groupProp ? row.properties[groupProp.id] : null;
-      const key = val ? String(val) : 'Uncategorized';
+      const key = (groupProp && optionName(groupProp, row.properties[groupProp.id])) || 'Uncategorized';
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push(row);
     }
@@ -428,15 +431,19 @@ export const CUSTOM_VIEW_STARTER_TEMPLATES: readonly CustomViewStarterTemplate[]
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
+  function optionName(prop, value) {
+    const option = (prop.options || []).find(o => o.id === value || o.name === value);
+    return option ? option.name : '';
+  }
   async function render(payload) {
     const schema = payload ? payload.schema : await window.yesson.getSchema();
     const rows = payload ? payload.rows : await window.yesson.getRows();
     const numProp = schema.properties.find(p => p.type === 'number');
     const statusProp = schema.properties.find(p => p.type === 'status' || p.type === 'select');
     const sum = numProp ? rows.reduce((acc, r) => acc + (Number(r.properties[numProp.id]) || 0), 0) : rows.length;
-    const doneCount = statusProp ? rows.filter(r => /done|complete/i.test(String(r.properties[statusProp.id] || ''))).length : 0;
+    const doneCount = statusProp ? rows.filter(r => /done|complete/i.test(optionName(statusProp, r.properties[statusProp.id]))).length : 0;
     const rowsHtml = rows.map(r => {
-      const statusVal = statusProp ? (r.properties[statusProp.id] ?? '—') : '—';
+      const statusVal = (statusProp && optionName(statusProp, r.properties[statusProp.id])) || '—';
       const numVal = numProp ? (r.properties[numProp.id] ?? '—') : '—';
       return '<tr class="row-item" data-row-id="' + esc(r.id) + '"><td><strong>' + esc(r.title || 'Untitled') + '</strong></td><td>' + esc(statusVal) + '</td><td>' + esc(numVal) + '</td></tr>';
     }).join('');
@@ -473,6 +480,10 @@ export const CUSTOM_VIEW_STARTER_TEMPLATES: readonly CustomViewStarterTemplate[]
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
+  function optionName(prop, value) {
+    const option = (prop.options || []).find(o => o.id === value || o.name === value);
+    return option ? option.name : '';
+  }
   async function render(payload) {
     const schema = payload ? payload.schema : await window.yesson.getSchema();
     const rows = payload ? payload.rows : await window.yesson.getRows();
@@ -480,8 +491,11 @@ export const CUSTOM_VIEW_STARTER_TEMPLATES: readonly CustomViewStarterTemplate[]
     const cards = rows.map(r => {
       const tags = metaProps.map(p => {
         const v = r.properties[p.id];
-        if (v == null || v === '') return '';
-        return '<span class="tag">' + esc(p.name) + ': ' + esc(Array.isArray(v) ? v.join(', ') : v) + '</span>';
+        const text = p.options
+          ? [].concat(v).map(item => optionName(p, item)).filter(Boolean).join(', ')
+          : Array.isArray(v) ? v.join(', ') : v;
+        if (text == null || text === '') return '';
+        return '<span class="tag">' + esc(p.name) + ': ' + esc(text) + '</span>';
       }).filter(Boolean).join('');
       return '<button class="asset" data-row-id="' + esc(r.id) + '"><div class="asset-title">' + esc(r.title || 'Untitled') + '</div><div class="tags">' + tags + '</div></button>';
     }).join('');
@@ -509,6 +523,83 @@ export const CUSTOM_VIEW_STARTER_TEMPLATES: readonly CustomViewStarterTemplate[]
 </script>`,
   },
 ];
+
+const OPTION_NAME_HELPER = `  function optionName(prop, value) {
+    const option = (prop.options || []).find(o => o.id === value || o.name === value);
+    return option ? option.name : '';
+  }
+`;
+
+/**
+ * Every view stores its own copy of its template. Copies saved before templates resolved option IDs
+ * to names carry these lines; each set is `[saved line, current line]` for one template.
+ */
+const SAVED_TEMPLATE_REPAIRS: ReadonlyArray<ReadonlyArray<readonly [string, string]>> = [
+  [
+    [
+      `  async function render(payload) {
+`,
+      `${OPTION_NAME_HELPER}  async function render(payload) {
+`,
+    ],
+    [
+      `      const val = groupProp ? row.properties[groupProp.id] : null;
+      const key = val ? String(val) : 'Uncategorized';
+`,
+      `      const key = (groupProp && optionName(groupProp, row.properties[groupProp.id])) || 'Uncategorized';
+`,
+    ],
+  ],
+  [
+    [
+      `  async function render(payload) {
+`,
+      `${OPTION_NAME_HELPER}  async function render(payload) {
+`,
+    ],
+    [
+      `String(r.properties[statusProp.id] || '')`,
+      `optionName(statusProp, r.properties[statusProp.id])`,
+    ],
+    [
+      `statusProp ? (r.properties[statusProp.id] ?? '—') : '—'`,
+      `(statusProp && optionName(statusProp, r.properties[statusProp.id])) || '—'`,
+    ],
+  ],
+  [
+    [
+      `  async function render(payload) {
+`,
+      `${OPTION_NAME_HELPER}  async function render(payload) {
+`,
+    ],
+    [
+      `        if (v == null || v === '') return '';
+        return '<span class="tag">' + esc(p.name) + ': ' + esc(Array.isArray(v) ? v.join(', ') : v) + '</span>';
+`,
+      `        const text = p.options
+          ? [].concat(v).map(item => optionName(p, item)).filter(Boolean).join(', ')
+          : Array.isArray(v) ? v.join(', ') : v;
+        if (text == null || text === '') return '';
+        return '<span class="tag">' + esc(p.name) + ': ' + esc(text) + '</span>';
+`,
+    ],
+  ],
+];
+
+/**
+ * Repairs the option lookup in a saved template copy. A copy is changed only when it still has every
+ * original line of one template, so custom code is left as written.
+ */
+export function repairSavedTemplateHtml(html: string): string {
+  if (html.includes(OPTION_NAME_HELPER)) return html;
+  for (const repairs of SAVED_TEMPLATE_REPAIRS) {
+    if (repairs.every(([saved]) => html.includes(saved))) {
+      return repairs.reduce((next, [saved, current]) => next.replace(saved, () => current), html);
+    }
+  }
+  return html;
+}
 
 export function getCustomViewTemplate(id: CustomViewTemplateId): CustomViewStarterTemplate {
   return (

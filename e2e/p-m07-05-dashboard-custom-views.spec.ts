@@ -201,6 +201,60 @@ test.describe('P-M07-05 — Dashboard View & Sandboxed Custom View with ACL-Scop
     await expect(frame.locator('#write-result')).toHaveText('ERR:FORBIDDEN');
   });
 
+  test('Starter templates show option names, including in views saved with the old template code', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const inlineDb = await insertInlineDatabase(page);
+    await inlineDb.getByTestId('db-add-view-btn').click();
+    await page.getByTestId('db-create-view-custom').click();
+    const customView = inlineDb.getByTestId('db-custom-view');
+    const frame = customView.frameLocator('[data-testid="custom-view-iframe"]');
+
+    const expectMatrixColumns = async () => {
+      await expect(frame.locator('.col-head')).toHaveText([
+        'Not started1',
+        'In progress1',
+        'Done1',
+      ]);
+      await expect(frame.locator('.col').first()).toContainText('Design system tokens');
+    };
+    await expectMatrixColumns();
+
+    // A view saved before the fix holds the old lines in its own copy of the template
+    await customView.getByTestId('custom-view-mode-split').click();
+    const codeEditor = customView.getByTestId('custom-view-code-editor');
+    const current = await codeEditor.inputValue();
+    const saved = current
+      .replace(/ {2}function optionName[\s\S]*?\n {2}\}\n/, '')
+      .replace(
+        / {6}const key = \(groupProp.*\n/,
+        "      const val = groupProp ? row.properties[groupProp.id] : null;\n      const key = val ? String(val) : 'Uncategorized';\n",
+      );
+    expect(saved).toContain('String(val)');
+    await codeEditor.fill(saved);
+    await expect(frame.locator('.col-head').first()).toHaveText('Not started0');
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await inlineDb.getByTestId('db-view-tab-custom').click();
+    await expect(codeEditor).toHaveValue(current);
+    await expectMatrixColumns();
+
+    const pickTemplate = async (from: string, to: string) => {
+      const select = customView.getByTestId('custom-view-template-select');
+      await expect(select).toContainText(from);
+      await select.click();
+      await page.getByRole('option', { name: to }).click();
+    };
+    await pickTemplate('Status Matrix', 'Priority Scorecard');
+    await expect(frame.locator('.kpi').nth(1)).toHaveText('Completed1');
+    await expect(frame.locator('tr.row-item').first()).toContainText('Not started');
+
+    await pickTemplate('Priority Scorecard', 'Compact Asset Grid');
+    await expect(frame.locator('.asset').first()).toContainText('Status: Not started');
+    await expect(frame.locator('.asset').first()).toContainText('Tags: Design, Frontend');
+  });
+
   test('Slash Menu /dashboard view and /custom view create inline databases directly in Dashboard and Custom views', async ({
     page,
   }) => {
