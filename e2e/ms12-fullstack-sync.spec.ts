@@ -248,13 +248,28 @@ test.describe('P-M12-02: Full-Stack Server Persistence Bridge & Two-Context Sync
       await expect(fullDbViewA).toContainText('42');
       await pageA.waitForTimeout(500);
 
-      // Publish the DB-only page to web with a custom slug
+      // Publish the DB-only page to web, then save a custom slug while the first request is still
+      // on its way: the custom slug must win
+      let publishRequests = 0;
+      let publishResponses = 0;
+      await pageA.route('**/pages/*/publish', async (route) => {
+        if (route.request().method() === 'PUT') {
+          publishRequests += 1;
+          if (publishRequests === 1) await new Promise((resolve) => setTimeout(resolve, 1_500));
+        }
+        await route.continue();
+      });
+      pageA.on('response', (res) => {
+        if (res.request().method() === 'PUT' && res.url().endsWith('/publish')) {
+          publishResponses += 1;
+        }
+      });
       await pageA.getByTestId('topbar-share-btn').click();
       await pageA.getByTestId('share-tab-publish').click();
       await pageA.getByTestId('publish-toggle-btn').click();
       await pageA.getByTestId('publish-slug-input').fill(publicSlug);
       await pageA.getByTestId('publish-slug-save-btn').click();
-      await pageA.waitForTimeout(500);
+      await expect.poll(() => publishResponses, { timeout: 10_000 }).toBe(2);
 
       // 6. Hard-reload Context B and assert 100% parity across tree, Yjs body, comments, and DB rows
       await pageB.reload({ waitUntil: 'domcontentloaded' });

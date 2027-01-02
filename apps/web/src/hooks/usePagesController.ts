@@ -43,6 +43,7 @@ import { OfflineYjsManager } from '../lib/offline-yjs';
 import {
   type LocalPublishedPageRecord,
   exportSinglePagePdfApi,
+  enqueuePublishRequest,
   publishOrUpdatePageApi,
   renderClientCollectionHtml,
   slugifyForPublicUrl,
@@ -2529,11 +2530,13 @@ export function usePagesController({
         const actorForApi = adapterRef.current.actorId ?? currentUser.id;
         void waitPendingPageCreation(pageId).then((createdOk) => {
           if (!createdOk) return;
-          return publishOrUpdatePageApi(
-            wsId,
-            pageId,
-            { ...patch, slug: patch.slug ?? resolvedSlug },
-            actorForApi,
+          return enqueuePublishRequest(pageId, () =>
+            publishOrUpdatePageApi(
+              wsId,
+              pageId,
+              { ...patch, slug: patch.slug ?? resolvedSlug },
+              actorForApi,
+            ),
           )
             .then(() => {
               pushToast({ message: 'Publish settings saved' });
@@ -2590,7 +2593,10 @@ export function usePagesController({
       const wsId = activeWorkspaceIdRef.current;
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
         const actorForApi = adapterRef.current.actorId ?? currentUser.id;
-        void unpublishPageApi(wsId, pageId, actorForApi)
+        void waitPendingPageCreation(pageId)
+          .then(() =>
+            enqueuePublishRequest(pageId, () => unpublishPageApi(wsId, pageId, actorForApi)),
+          )
           .then(() => {
             pushToast({ message: 'Page unpublished from web' });
           })
@@ -2611,7 +2617,14 @@ export function usePagesController({
         pushToast({ message: 'Page unpublished from web' });
       }
     },
-    [activeWorkspaceIdRef, adapterRef, currentUser.id, pushToast, setPublishedPages],
+    [
+      activeWorkspaceIdRef,
+      adapterRef,
+      currentUser.id,
+      pushToast,
+      setPublishedPages,
+      waitPendingPageCreation,
+    ],
   );
 
   const handleExportSinglePdf = useCallback(async () => {

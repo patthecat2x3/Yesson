@@ -157,6 +157,23 @@ export async function fetchPagePublishState(
   }
 }
 
+const publishRequestTails = new Map<string, Promise<unknown>>();
+
+/**
+ * Sends publish and unpublish requests for one page in the order they were made. Each waits for the
+ * previous one to finish, so an earlier request that arrives late cannot undo a later change.
+ */
+export function enqueuePublishRequest<T>(pageId: string, send: () => Promise<T>): Promise<T> {
+  const previous = publishRequestTails.get(pageId) ?? Promise.resolve();
+  const result = previous.then(send, send);
+  publishRequestTails.set(pageId, result);
+  const release = () => {
+    if (publishRequestTails.get(pageId) === result) publishRequestTails.delete(pageId);
+  };
+  result.then(release, release);
+  return result;
+}
+
 export async function publishOrUpdatePageApi(
   workspaceId: string,
   pageId: string,

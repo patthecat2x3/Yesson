@@ -15,7 +15,7 @@ import {
   type PublishedPage,
   createUuidV7,
 } from '@yesson/contracts';
-import { type Kysely, sql } from 'kysely';
+import { type Kysely, type Transaction, sql } from 'kysely';
 import * as Y from 'yjs';
 import type { BlockRow, Database, PublishedPageRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
@@ -119,8 +119,9 @@ export class PublishService {
     workspaceId: string,
     eventType: string,
     payload: Record<string, unknown>,
+    db: Kysely<Database> = this.db,
   ): Promise<void> {
-    await this.db
+    await db
       .insertInto('event_outbox')
       .values({
         workspace_id: workspaceId,
@@ -186,17 +187,43 @@ export class PublishService {
       throw new HttpError(404, 'not_found', `Page ${blockId} not found`);
     }
 
-    const existing = await this.db
+    const nextIsPublished = input.is_published ?? true;
+    if (nextIsPublished) {
+      await this.securityPolicyService.assertPublicSharingAllowed(workspaceId, blockId);
+    }
+
+    try {
+      return await this.db
+        .transaction()
+        .execute((trx) => this.savePublishedPage(trx, block, input, actorId, nextIsPublished));
+    } catch (err) {
+      // Another page took the same address between the check and the save
+      const pgError = err as { code?: string; constraint?: string };
+      if (pgError.code === '23505' && pgError.constraint === 'uq_published_page_slug_lower') {
+        throw new HttpError(409, 'conflict', 'Public URL slug is already in use');
+      }
+      throw err;
+    }
+  }
+
+  /** Requests for the same page run one at a time, so each one sees what the previous one saved. */
+  private async savePublishedPage(
+    trx: Transaction<Database>,
+    block: BlockRow,
+    input: PublishPageRequest,
+    actorId: string | null,
+    nextIsPublished: boolean,
+  ): Promise<PublishedPage> {
+    const workspaceId = block.workspace_id;
+    const blockId = block.id;
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${`published_page:${blockId}`}))`.execute(trx);
+
+    const existing = await trx
       .selectFrom('published_page')
       .selectAll()
       .where('workspace_id', '=', workspaceId)
       .where('block_id', '=', blockId)
       .executeTakeFirst();
-
-    const nextIsPublished = input.is_published ?? true;
-    if (nextIsPublished) {
-      await this.securityPolicyService.assertPublicSharingAllowed(workspaceId, blockId);
-    }
 
     const desiredSlug = (
       input.slug ??
@@ -208,7 +235,7 @@ export class PublishService {
       throw new HttpError(400, 'validation_error', `Slug "${desiredSlug}" is reserved`);
     }
 
-    const slugConflict = await this.db
+    const slugConflict = await trx
       .selectFrom('published_page')
       .select(['id'])
       .where(sql<boolean>`lower(slug) = ${desiredSlug}`)
@@ -237,7 +264,7 @@ export class PublishService {
     let eventType: 'public_page.published' | 'public_page.updated' | 'public_page.unpublished';
 
     if (existing) {
-      saved = await this.db
+      saved = await trx
         .updateTable('published_page')
         .set({
           slug: desiredSlug,
@@ -264,7 +291,7 @@ export class PublishService {
           : 'public_page.updated';
     } else {
       const id = createUuidV7();
-      saved = await this.db
+      saved = await trx
         .insertInto('published_page')
         .values({
           id,
@@ -290,15 +317,20 @@ export class PublishService {
       eventType = nextIsPublished ? 'public_page.published' : 'public_page.unpublished';
     }
 
-    await this.appendOutbox(workspaceId, eventType, {
-      workspace_id: workspaceId,
-      block_id: blockId,
-      slug: saved.slug,
-      actor_id: actorId,
-      is_published: saved.is_published,
-      allow_search_indexing: saved.allow_search_indexing,
-      allow_duplicate_as_template: saved.allow_duplicate_as_template,
-    });
+    await this.appendOutbox(
+      workspaceId,
+      eventType,
+      {
+        workspace_id: workspaceId,
+        block_id: blockId,
+        slug: saved.slug,
+        actor_id: actorId,
+        is_published: saved.is_published,
+        allow_search_indexing: saved.allow_search_indexing,
+        allow_duplicate_as_template: saved.allow_duplicate_as_template,
+      },
+      trx,
+    );
 
     return serializePublishedPage(saved, block.title);
   }

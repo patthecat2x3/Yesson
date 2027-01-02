@@ -219,4 +219,65 @@ describe('P-M12-02: Workspaces CRUD Routes & DB-Only Publish to Web Snapshots', 
     expect(renderedInline).toContain('<table data-inline="yes"></table>');
     ydoc.destroy();
   });
+
+  it('accepts publish requests that arrive at the same time and never returns a 500', async () => {
+    const wsRes = await app.inject({
+      method: 'POST',
+      url: '/internal/workspaces',
+      headers: { cookie: ownerCookie },
+      payload: { name: 'Publish Race', slug: `ms12-race-${createUuidV7().slice(-8)}` },
+    });
+    const ws = wsRes.json() as { id: string };
+    createdWorkspaceIds.push(ws.id);
+
+    const createPage = async (title: string): Promise<string> => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/internal/pages',
+        headers: { cookie: ownerCookie },
+        payload: { id: createUuidV7(), workspace_id: ws.id, title },
+      });
+      expect(res.statusCode).toBe(201);
+      return (res.json() as { id: string }).id;
+    };
+    const publish = (pageId: string, patch: Record<string, unknown>) =>
+      app.inject({
+        method: 'PUT',
+        url: `/api/pages/${pageId}/publish`,
+        headers: { cookie: ownerCookie },
+        payload: { workspace_id: ws.id, ...patch },
+      });
+
+    // Same page: every request is applied to one entry and no setting is lost
+    for (let round = 0; round < 5; round += 1) {
+      const pageId = await createPage(`Race ${round}`);
+      const responses = await Promise.all([
+        publish(pageId, { is_published: true }),
+        publish(pageId, { allow_comments: true }),
+        publish(pageId, { allow_editing: true }),
+        publish(pageId, { allow_search_indexing: true }),
+      ]);
+      expect(responses.map((r) => r.statusCode)).toEqual([200, 200, 200, 200]);
+      const rows = await db
+        .selectFrom('published_page')
+        .selectAll()
+        .where('block_id', '=', pageId)
+        .execute();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        is_published: true,
+        allow_comments: true,
+        allow_editing: true,
+        allow_search_indexing: true,
+      });
+    }
+
+    // Two pages claiming one address: one gets it, the other gets a clear conflict
+    for (let round = 0; round < 5; round += 1) {
+      const slug = `ms12-claim-${createUuidV7().slice(-8)}`;
+      const pageIds = [await createPage('Claim A'), await createPage('Claim B')];
+      const responses = await Promise.all(pageIds.map((id) => publish(id, { slug })));
+      expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    }
+  });
 });
