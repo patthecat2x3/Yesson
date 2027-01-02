@@ -21,6 +21,7 @@ import { useI18n } from './lib/i18n/I18nProvider';
 import { recordLocalPageView } from './lib/local-analytics';
 import { readLocalUserProfile, subscribeLocalUserProfile } from './lib/local-profile';
 import { resolveClientEffectiveSecurityPolicy } from './lib/security';
+import { writeLastVisitedPageId } from './lib/start-page';
 import { writeStoredActiveWorkspaceId } from './lib/workspace-adapter';
 import type { WorkspacePerson } from './types/inbox';
 
@@ -103,6 +104,23 @@ export function App() {
     currentUser.name,
     currentUser.avatar,
   ]);
+
+  // Remember the open page for the "Last visited page" start option. Pages that only share the
+  // address bar with the app (public pages, forms, hosting) do not count as visits.
+  const isWorkspaceVisible =
+    auth.canHydrateWorkspace &&
+    !overlay.hostingPortalOpen &&
+    !overlay.publicRouteSlug &&
+    !overlay.standaloneFormSlug;
+  const visitedPageId =
+    isWorkspaceVisible &&
+    overlay.activeView === 'page' &&
+    workspace.activePages.some((p) => p.id === overlay.activePageId)
+      ? overlay.activePageId
+      : null;
+  useEffect(() => {
+    if (visitedPageId) writeLastVisitedPageId(visitedPageId);
+  }, [visitedPageId]);
 
   const resolvedActivePage =
     workspace.activePages.find((p) => p.id === overlay.activePageId) ?? workspace.activePages[0]!;

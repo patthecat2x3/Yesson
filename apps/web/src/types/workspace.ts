@@ -48,6 +48,17 @@ export interface NotificationPreferences {
   pageUpdates?: boolean;
 }
 
+/** Which page sections the sidebar shows. */
+export interface SidebarSectionsPreferences {
+  favorites: boolean;
+  teamspaces: boolean;
+  shared: boolean;
+  private: boolean;
+}
+
+/** What opens when the app starts without a link to a specific page or view. */
+export type DefaultStartPage = 'last_visited' | 'home' | 'inbox';
+
 export interface UserPreferences {
   theme: ThemePreference;
   highContrast: boolean;
@@ -56,6 +67,8 @@ export interface UserPreferences {
   notifications?: NotificationPreferences;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
+  sidebarSections: SidebarSectionsPreferences;
+  defaultStartPage: DefaultStartPage;
   rightPanelWidth: number;
   peekWidth: number;
   language: string;

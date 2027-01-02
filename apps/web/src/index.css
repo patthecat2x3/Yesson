@@ -1899,6 +1899,13 @@ body,
   border-radius: 2px;
 }
 
+/* Pages with comment cards move their text left to make room beside it. */
+[data-comment-cards='true'] > .yesson-page-column,
+[data-comment-cards='true'] > [data-testid='page-chrome'] > .yesson-page-column {
+  width: calc(100% - 288px);
+  margin-right: max(288px, calc((100% - 812px) / 2));
+}
+
 /* Inline comment anchor highlights (P-M04-03) */
 .yesson-editor .ProseMirror .yesson-comment-anchor {
   background-color: rgba(250, 204, 21, 0.32);

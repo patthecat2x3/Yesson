@@ -24,6 +24,7 @@ import {
   Select,
   SettingRow,
   SettingSection,
+  SIDEBAR_WIDTH_DEFAULT,
   Switch,
   type ThemePreference,
   Tooltip,
@@ -64,7 +65,13 @@ import {
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ClientPermissionLevel } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
-import type { TeamspaceRecord, UserPreferences, WorkspaceRecord } from '../types/workspace';
+import type {
+  DefaultStartPage,
+  SidebarSectionsPreferences,
+  TeamspaceRecord,
+  UserPreferences,
+  WorkspaceRecord,
+} from '../types/workspace';
 import { readLocalUserProfile, writeLocalUserProfile } from '../lib/local-profile';
 import { NotionImportPanel } from './NotionImportPanel';
 import { ConnectionsSettingsPanel } from './ConnectionsSettingsPanel';
@@ -217,6 +224,25 @@ interface NavEntry {
   keywords: string;
   testId: string;
 }
+
+const SIDEBAR_SECTION_ROWS: ReadonlyArray<{
+  id: keyof SidebarSectionsPreferences;
+  label: MessageKey;
+  description: MessageKey;
+}> = [
+  {
+    id: 'favorites',
+    label: 'nav.favorites',
+    description: 'settings.showPagesYouAddedToFavorites',
+  },
+  {
+    id: 'teamspaces',
+    label: 'common.teamspaces',
+    description: 'settings.showTeamspacesAndTheirPages',
+  },
+  { id: 'shared', label: 'nav.shared', description: 'settings.showPagesSharedWithYou' },
+  { id: 'private', label: 'common.private', description: 'settings.showYourPrivatePages' },
+];
 
 const NAV_GROUP_LABEL_KEYS: Record<NavEntry['group'], MessageKey> = {
   Account: 'settings.account',
@@ -408,7 +434,8 @@ export function SettingsModal({
         label: t('settings.sidebar'),
         group: 'Workspace',
         icon: <PanelLeft size={14} />,
-        keywords: 'sidebar favorites private shared teamspaces collapse width',
+        keywords:
+          'sidebar favorites private shared teamspaces collapse width start page home inbox reset',
         testId: 'settings-tab-sidebar',
       },
       {
@@ -1582,6 +1609,23 @@ export function SettingsModal({
                 description={t('settings.configureSidebarVisibilityAndDefaultNavigation')}
               >
                 <SettingRow
+                  title={t('settings.defaultStartPage')}
+                  description={t('settings.chooseWhatOpensWhenYouStart')}
+                  control={
+                    <Select<DefaultStartPage>
+                      value={prefs.defaultStartPage}
+                      onValueChange={(defaultStartPage) => onUpdatePrefs({ defaultStartPage })}
+                      options={[
+                        { value: 'last_visited', label: t('settings.lastVisitedPage') },
+                        { value: 'home', label: t('nav.home') },
+                        { value: 'inbox', label: t('common.inbox') },
+                      ]}
+                      ariaLabel={t('settings.defaultStartPage')}
+                      data-testid="settings-default-start-page"
+                    />
+                  }
+                />
+                <SettingRow
                   title={t('settings.collapsedSidebar')}
                   description={
                     <>
@@ -1593,9 +1637,51 @@ export function SettingsModal({
                       checked={prefs.sidebarCollapsed}
                       onCheckedChange={(checked) => onUpdatePrefs({ sidebarCollapsed: checked })}
                       ariaLabel={t('settings.toggleCollapsedSidebar')}
+                      data-testid="settings-sidebar-collapsed"
                     />
                   }
                 />
+                <SettingRow
+                  title={t('settings.sidebarWidth')}
+                  description={t('settings.sidebarWidthIsPixels', { width: prefs.sidebarWidth })}
+                  control={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="settings-reset-sidebar-width"
+                      disabled={prefs.sidebarWidth === SIDEBAR_WIDTH_DEFAULT}
+                      onClick={() => onUpdatePrefs({ sidebarWidth: SIDEBAR_WIDTH_DEFAULT })}
+                    >
+                      {t('settings.resetSidebarWidth')}
+                    </Button>
+                  }
+                />
+              </SettingSection>
+            )}
+            {tab === 'sidebar' && (
+              <SettingSection
+                title={t('settings.sidebarSections')}
+                description={t('settings.chooseWhichSectionsAppear')}
+              >
+                {SIDEBAR_SECTION_ROWS.map((row) => (
+                  <SettingRow
+                    key={row.id}
+                    title={t(row.label)}
+                    description={t(row.description)}
+                    control={
+                      <Switch
+                        checked={prefs.sidebarSections[row.id]}
+                        onCheckedChange={(checked) =>
+                          onUpdatePrefs({
+                            sidebarSections: { ...prefs.sidebarSections, [row.id]: checked },
+                          })
+                        }
+                        ariaLabel={t(row.label)}
+                        data-testid={`settings-sidebar-section-${row.id}`}
+                      />
+                    }
+                  />
+                ))}
               </SettingSection>
             )}
 

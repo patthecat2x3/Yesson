@@ -353,6 +353,8 @@ export function pageSettingsToContract(settings: PageSettingsState): PageSetting
     full_width: settings.fullWidth,
     small_text: settings.smallText,
     show_toc: Boolean(settings.showTableOfContents),
+    show_page_discussions: Boolean(settings.showPageDiscussions),
+    inline_comments_mode: settings.inlineCommentsMode ?? 'expanded',
     show_backlinks: settings.backlinksMode !== 'off',
     backlinks_mode: settings.backlinksMode,
     is_favorite: settings.isFavorite,
@@ -375,6 +377,12 @@ export function blockToWorkspacePageRecord(
     isFavorite: Boolean(ps.is_favorite),
     backlinksMode: ps.backlinks_mode ?? DEFAULT_PAGE_SETTINGS.backlinksMode,
     ...(ps.show_toc !== undefined ? { showTableOfContents: Boolean(ps.show_toc) } : {}),
+    ...(ps.show_page_discussions !== undefined
+      ? { showPageDiscussions: Boolean(ps.show_page_discussions) }
+      : {}),
+    ...(ps.inline_comments_mode !== undefined
+      ? { inlineCommentsMode: ps.inline_comments_mode }
+      : {}),
   };
   const databaseCollectionId =
     block.type === 'database' ? (options.collectionIdByBlockId?.get(block.id) ?? null) : null;

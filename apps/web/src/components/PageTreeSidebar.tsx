@@ -60,6 +60,7 @@ import type { RecentVisitEntry } from '../types/inbox';
 import type { PageSection, WorkspacePageRecord } from '../types/page';
 import type {
   ShellPrimaryView,
+  SidebarSectionsPreferences,
   TeamspaceRecord,
   TeamspaceVisibility,
   WorkspaceRecord,
@@ -80,6 +81,7 @@ export interface PageTreeSidebarProps {
   activePageId: string;
   sidebarWidth: number;
   sidebarCollapsed: boolean;
+  sidebarSections: SidebarSectionsPreferences;
   hoverPeekOpen: boolean;
   onHoverPeekChange: (open: boolean) => void;
   onResizeSidebar: (width: number) => void;
@@ -173,6 +175,7 @@ export function PageTreeSidebar({
   activePageId,
   sidebarWidth,
   sidebarCollapsed,
+  sidebarSections,
   hoverPeekOpen,
   onHoverPeekChange,
   onResizeSidebar,
@@ -1157,7 +1160,7 @@ export function PageTreeSidebar({
             </section>
           )}
           {/* Favorites */}
-          {favoritePages.length > 0 && (
+          {sidebarSections.favorites && favoritePages.length > 0 && (
             <section data-testid={isFloatingPeek ? undefined : 'favorites-section'}>
               <div className="group/section mb-0.5 flex h-6 items-center justify-between px-1.5">
                 <button
@@ -1219,191 +1222,193 @@ export function PageTreeSidebar({
           )}
 
           {/* Teamspaces */}
-          <section
-            className="group/section"
-            data-testid={isFloatingPeek ? undefined : 'teamspaces-section'}
-          >
-            <div className="mb-0.5 flex h-6 items-center justify-between px-1.5">
-              <button
-                type="button"
-                data-testid={isFloatingPeek ? undefined : 'section-toggle-teamspaces'}
-                aria-expanded={teamspacesOpen}
-                aria-controls={teamspacesOpen ? teamspacesListId : undefined}
-                className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
-                style={{ color: 'var(--yesson-text-muted)' }}
-                onClick={() => setTeamspacesOpen((v) => !v)}
-              >
-                <span>{t('common.teamspaces')}</span>
-              </button>
-              <Tooltip content={t('nav.newTeamspace')} side="top">
+          {sidebarSections.teamspaces && (
+            <section
+              className="group/section"
+              data-testid={isFloatingPeek ? undefined : 'teamspaces-section'}
+            >
+              <div className="mb-0.5 flex h-6 items-center justify-between px-1.5">
                 <button
                   type="button"
-                  data-testid={isFloatingPeek ? undefined : 'create-teamspace-btn'}
-                  aria-label={t('nav.newTeamspace')}
-                  className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+                  data-testid={isFloatingPeek ? undefined : 'section-toggle-teamspaces'}
+                  aria-expanded={teamspacesOpen}
+                  aria-controls={teamspacesOpen ? teamspacesListId : undefined}
+                  className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
                   style={{ color: 'var(--yesson-text-muted)' }}
-                  onClick={openCreateTeamspaceModal}
+                  onClick={() => setTeamspacesOpen((v) => !v)}
                 >
-                  <Plus size={13} />
+                  <span>{t('common.teamspaces')}</span>
                 </button>
-              </Tooltip>
-            </div>
-            {teamspacesOpen && (
-              <div id={teamspacesListId} className="space-y-0.5">
-                {workspaceTeamspaces.map((ts) => {
-                  const tsPages = teamspacePagesMap.get(ts.id) ?? [];
-                  const tsOpen = expandedTeamspaces[ts.id] ?? true;
-                  const tsChildrenMap = buildChildrenMap(tsPages);
-                  const isDropHere = dropSectionZone === `ts:${ts.id}`;
-                  const VisibilityIcon =
-                    ts.visibility === 'private'
-                      ? Shield
-                      : ts.visibility === 'closed'
-                        ? Lock
-                        : Globe;
-                  return (
-                    <div
-                      key={ts.id}
-                      data-testid={isFloatingPeek ? undefined : `teamspace-${ts.id}`}
-                      data-visibility={ts.visibility}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDropSectionZone(`ts:${ts.id}`);
-                      }}
-                      onDragLeave={(e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                          setDropSectionZone((cur) => (cur === `ts:${ts.id}` ? null : cur));
-                        }
-                      }}
-                      onDrop={(e) => handleDropOnTeamspace(e, ts.id)}
-                      className={`relative rounded-[6px] transition-colors ${
-                        isDropHere ? 'ring-2 ring-[#2383e2] bg-[#2383e2]/10' : ''
-                      }`}
-                    >
+                <Tooltip content={t('nav.newTeamspace')} side="top">
+                  <button
+                    type="button"
+                    data-testid={isFloatingPeek ? undefined : 'create-teamspace-btn'}
+                    aria-label={t('nav.newTeamspace')}
+                    className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                    onClick={openCreateTeamspaceModal}
+                  >
+                    <Plus size={13} />
+                  </button>
+                </Tooltip>
+              </div>
+              {teamspacesOpen && (
+                <div id={teamspacesListId} className="space-y-0.5">
+                  {workspaceTeamspaces.map((ts) => {
+                    const tsPages = teamspacePagesMap.get(ts.id) ?? [];
+                    const tsOpen = expandedTeamspaces[ts.id] ?? true;
+                    const tsChildrenMap = buildChildrenMap(tsPages);
+                    const isDropHere = dropSectionZone === `ts:${ts.id}`;
+                    const VisibilityIcon =
+                      ts.visibility === 'private'
+                        ? Shield
+                        : ts.visibility === 'closed'
+                          ? Lock
+                          : Globe;
+                    return (
                       <div
-                        data-testid={isFloatingPeek ? undefined : `teamspace-dropzone-${ts.id}`}
-                        className="group flex h-[30px] items-center gap-1 rounded-[6px] px-1.5 text-[13.5px] yesson-hover cursor-pointer"
-                        onClick={() =>
-                          setExpandedTeamspaces((prev) => ({ ...prev, [ts.id]: !tsOpen }))
-                        }
+                        key={ts.id}
+                        data-testid={isFloatingPeek ? undefined : `teamspace-${ts.id}`}
+                        data-visibility={ts.visibility}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setDropSectionZone(`ts:${ts.id}`);
+                        }}
+                        onDragLeave={(e) => {
+                          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                            setDropSectionZone((cur) => (cur === `ts:${ts.id}` ? null : cur));
+                          }
+                        }}
+                        onDrop={(e) => handleDropOnTeamspace(e, ts.id)}
+                        className={`relative rounded-[6px] transition-colors ${
+                          isDropHere ? 'ring-2 ring-[#2383e2] bg-[#2383e2]/10' : ''
+                        }`}
                       >
-                        <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-55">
-                          {tsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                        </span>
-                        <span className="text-xs leading-none shrink-0">{ts.icon}</span>
-                        <span className="min-w-0 flex-1 truncate font-medium">{ts.name}</span>
-                        {ts.visibility !== 'open' && (
-                          <span
-                            title={t('nav.visibilityVisibility', {
-                              visibility: t(`common.visibility.${ts.visibility}`),
-                            })}
-                            className="shrink-0 opacity-45"
-                            data-testid={
-                              isFloatingPeek ? undefined : `teamspace-visibility-badge-${ts.id}`
-                            }
-                          >
-                            <VisibilityIcon size={11} />
-                          </span>
-                        )}
                         <div
-                          className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
-                          onClick={(e) => e.stopPropagation()}
+                          data-testid={isFloatingPeek ? undefined : `teamspace-dropzone-${ts.id}`}
+                          className="group flex h-[30px] items-center gap-1 rounded-[6px] px-1.5 text-[13.5px] yesson-hover cursor-pointer"
+                          onClick={() =>
+                            setExpandedTeamspaces((prev) => ({ ...prev, [ts.id]: !tsOpen }))
+                          }
                         >
-                          <Tooltip content={t('nav.manageName', { name: ts.name })} side="top">
-                            <button
-                              type="button"
+                          <span className="flex h-4 w-4 shrink-0 items-center justify-center opacity-55">
+                            {tsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                          </span>
+                          <span className="text-xs leading-none shrink-0">{ts.icon}</span>
+                          <span className="min-w-0 flex-1 truncate font-medium">{ts.name}</span>
+                          {ts.visibility !== 'open' && (
+                            <span
+                              title={t('nav.visibilityVisibility', {
+                                visibility: t(`common.visibility.${ts.visibility}`),
+                              })}
+                              className="shrink-0 opacity-45"
                               data-testid={
-                                isFloatingPeek ? undefined : `teamspace-menu-btn-${ts.id}`
-                              }
-                              aria-label={t('nav.manageName', { name: ts.name })}
-                              aria-haspopup="menu"
-                              aria-expanded={teamspaceMenuId === ts.id}
-                              aria-controls={
-                                teamspaceMenuId === ts.id ? teamspaceMenuDomId : undefined
-                              }
-                              className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
-                              onClick={(e) => {
-                                teamspaceMenuAnchorRef.current = e.currentTarget;
-                                setTeamspaceMenuId((cur) => (cur === ts.id ? null : ts.id));
-                              }}
-                            >
-                              <MoreHorizontal size={13} />
-                            </button>
-                          </Tooltip>
-                          <Tooltip content={t('nav.addPageToName', { name: ts.name })} side="top">
-                            <button
-                              type="button"
-                              data-testid={
-                                isFloatingPeek ? undefined : `teamspace-add-page-${ts.id}`
-                              }
-                              aria-label={t('nav.addPageToName', { name: ts.name })}
-                              className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
-                              onClick={() =>
-                                onCreatePage(null, { section: 'teamspace', teamspaceId: ts.id })
+                                isFloatingPeek ? undefined : `teamspace-visibility-badge-${ts.id}`
                               }
                             >
-                              <Plus size={13} />
-                            </button>
-                          </Tooltip>
+                              <VisibilityIcon size={11} />
+                            </span>
+                          )}
+                          <div
+                            className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Tooltip content={t('nav.manageName', { name: ts.name })} side="top">
+                              <button
+                                type="button"
+                                data-testid={
+                                  isFloatingPeek ? undefined : `teamspace-menu-btn-${ts.id}`
+                                }
+                                aria-label={t('nav.manageName', { name: ts.name })}
+                                aria-haspopup="menu"
+                                aria-expanded={teamspaceMenuId === ts.id}
+                                aria-controls={
+                                  teamspaceMenuId === ts.id ? teamspaceMenuDomId : undefined
+                                }
+                                className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
+                                onClick={(e) => {
+                                  teamspaceMenuAnchorRef.current = e.currentTarget;
+                                  setTeamspaceMenuId((cur) => (cur === ts.id ? null : ts.id));
+                                }}
+                              >
+                                <MoreHorizontal size={13} />
+                              </button>
+                            </Tooltip>
+                            <Tooltip content={t('nav.addPageToName', { name: ts.name })} side="top">
+                              <button
+                                type="button"
+                                data-testid={
+                                  isFloatingPeek ? undefined : `teamspace-add-page-${ts.id}`
+                                }
+                                aria-label={t('nav.addPageToName', { name: ts.name })}
+                                className="flex h-5 w-5 items-center justify-center rounded-[4px] yesson-hover opacity-75 hover:opacity-100 cursor-pointer"
+                                onClick={() =>
+                                  onCreatePage(null, { section: 'teamspace', teamspaceId: ts.id })
+                                }
+                              >
+                                <Plus size={13} />
+                              </button>
+                            </Tooltip>
+                          </div>
                         </div>
-                      </div>
 
-                      {tsOpen && tsPages.length > 0 && (
-                        <div className="pl-2">{renderTreeNodes(tsChildrenMap, null, 0)}</div>
+                        {tsOpen && tsPages.length > 0 && (
+                          <div className="pl-2">{renderTreeNodes(tsChildrenMap, null, 0)}</div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {archivedTeamspaces.length > 0 && !isFloatingPeek && (
+                    <div className="pt-0.5">
+                      <button
+                        type="button"
+                        data-testid="toggle-archived-teamspaces"
+                        aria-expanded={showArchivedTeamspaces}
+                        className="flex w-full items-center gap-1 rounded px-2 py-1 text-[11.5px] yesson-hover cursor-pointer"
+                        style={{ color: 'var(--yesson-text-muted)' }}
+                        onClick={() => setShowArchivedTeamspaces((v) => !v)}
+                      >
+                        {showArchivedTeamspaces ? (
+                          <ChevronDown size={11} />
+                        ) : (
+                          <ChevronRight size={11} />
+                        )}
+                        {t('nav.archivedCount', { count: archivedTeamspaces.length })}
+                      </button>
+                      {showArchivedTeamspaces && (
+                        <div className="mt-0.5 space-y-0.5 pl-2">
+                          {archivedTeamspaces.map((ts) => (
+                            <div
+                              key={ts.id}
+                              data-testid={`archived-teamspace-${ts.id}`}
+                              className="flex h-[28px] items-center justify-between gap-1 rounded px-2 text-[12px] opacity-70"
+                            >
+                              <span className="truncate">
+                                {ts.icon} {ts.name}
+                              </span>
+                              <button
+                                type="button"
+                                data-testid={`teamspace-restore-${ts.id}`}
+                                className="rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
+                                style={{ borderColor: 'var(--yesson-border)' }}
+                                onClick={() => onRestoreTeamspace(ts.id)}
+                              >
+                                {t('nav.restore')}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
                       )}
                     </div>
-                  );
-                })}
-
-                {archivedTeamspaces.length > 0 && !isFloatingPeek && (
-                  <div className="pt-0.5">
-                    <button
-                      type="button"
-                      data-testid="toggle-archived-teamspaces"
-                      aria-expanded={showArchivedTeamspaces}
-                      className="flex w-full items-center gap-1 rounded px-2 py-1 text-[11.5px] yesson-hover cursor-pointer"
-                      style={{ color: 'var(--yesson-text-muted)' }}
-                      onClick={() => setShowArchivedTeamspaces((v) => !v)}
-                    >
-                      {showArchivedTeamspaces ? (
-                        <ChevronDown size={11} />
-                      ) : (
-                        <ChevronRight size={11} />
-                      )}
-                      {t('nav.archivedCount', { count: archivedTeamspaces.length })}
-                    </button>
-                    {showArchivedTeamspaces && (
-                      <div className="mt-0.5 space-y-0.5 pl-2">
-                        {archivedTeamspaces.map((ts) => (
-                          <div
-                            key={ts.id}
-                            data-testid={`archived-teamspace-${ts.id}`}
-                            className="flex h-[28px] items-center justify-between gap-1 rounded px-2 text-[12px] opacity-70"
-                          >
-                            <span className="truncate">
-                              {ts.icon} {ts.name}
-                            </span>
-                            <button
-                              type="button"
-                              data-testid={`teamspace-restore-${ts.id}`}
-                              className="rounded border px-1.5 py-0.5 text-[10px] yesson-hover cursor-pointer"
-                              style={{ borderColor: 'var(--yesson-border)' }}
-                              onClick={() => onRestoreTeamspace(ts.id)}
-                            >
-                              {t('nav.restore')}
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Shared (hidden when empty for calm Notion sidebar) */}
-          {sharedPages.length > 0 && (
+          {sidebarSections.shared && sharedPages.length > 0 && (
             <section
               className="group/section"
               data-testid={isFloatingPeek ? undefined : 'shared-section'}
@@ -1430,56 +1435,58 @@ export function PageTreeSidebar({
           )}
 
           {/* Private */}
-          <section
-            className={`group/section rounded-[6px] transition-colors ${
-              dropSectionZone === 'private' ? 'ring-2 ring-[#1868b7] bg-[#1868b7]/10' : ''
-            }`}
-            data-testid={isFloatingPeek ? undefined : 'pages-tree-section'}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDropSectionZone('private');
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                setDropSectionZone((cur) => (cur === 'private' ? null : cur));
-              }
-            }}
-            onDrop={handleDropOnPrivate}
-          >
-            <div
-              data-testid={isFloatingPeek ? undefined : 'private-dropzone'}
-              className="mb-0.5 flex h-6 items-center justify-between px-1.5"
+          {sidebarSections.private && (
+            <section
+              className={`group/section rounded-[6px] transition-colors ${
+                dropSectionZone === 'private' ? 'ring-2 ring-[#1868b7] bg-[#1868b7]/10' : ''
+              }`}
+              data-testid={isFloatingPeek ? undefined : 'pages-tree-section'}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDropSectionZone('private');
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setDropSectionZone((cur) => (cur === 'private' ? null : cur));
+                }
+              }}
+              onDrop={handleDropOnPrivate}
             >
-              <button
-                type="button"
-                data-testid={isFloatingPeek ? undefined : 'section-toggle-private'}
-                aria-expanded={privateOpen}
-                aria-controls={privateOpen ? privateListId : undefined}
-                className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
-                style={{ color: 'var(--yesson-text-muted)' }}
-                onClick={() => setPrivateOpen((v) => !v)}
+              <div
+                data-testid={isFloatingPeek ? undefined : 'private-dropzone'}
+                className="mb-0.5 flex h-6 items-center justify-between px-1.5"
               >
-                <span>{t('common.private')}</span>
-              </button>
-              <Tooltip content={t('nav.addAPrivatePage')} side="top">
                 <button
                   type="button"
-                  data-testid={isFloatingPeek ? undefined : 'tree-new-root-page'}
-                  aria-label={t('nav.addAPrivatePage')}
-                  className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+                  data-testid={isFloatingPeek ? undefined : 'section-toggle-private'}
+                  aria-expanded={privateOpen}
+                  aria-controls={privateOpen ? privateListId : undefined}
+                  className="flex items-center gap-1 rounded px-1 py-0.5 text-[12px] font-medium yesson-hover cursor-pointer"
                   style={{ color: 'var(--yesson-text-muted)' }}
-                  onClick={() => onCreatePage(null, { section: 'private' })}
+                  onClick={() => setPrivateOpen((v) => !v)}
                 >
-                  <Plus size={13} />
+                  <span>{t('common.private')}</span>
                 </button>
-              </Tooltip>
-            </div>
-            {privateOpen && (
-              <div id={privateListId} className="space-y-0.5">
-                {renderTreeNodes(privateChildrenByParent, null, 0)}
+                <Tooltip content={t('nav.addAPrivatePage')} side="top">
+                  <button
+                    type="button"
+                    data-testid={isFloatingPeek ? undefined : 'tree-new-root-page'}
+                    aria-label={t('nav.addAPrivatePage')}
+                    className="flex h-5 w-5 items-center justify-center rounded-[4px] opacity-0 group-hover/section:opacity-80 focus:opacity-100 hover:opacity-100 yesson-hover cursor-pointer transition-opacity"
+                    style={{ color: 'var(--yesson-text-muted)' }}
+                    onClick={() => onCreatePage(null, { section: 'private' })}
+                  >
+                    <Plus size={13} />
+                  </button>
+                </Tooltip>
               </div>
-            )}
-          </section>
+              {privateOpen && (
+                <div id={privateListId} className="space-y-0.5">
+                  {renderTreeNodes(privateChildrenByParent, null, 0)}
+                </div>
+              )}
+            </section>
+          )}
         </nav>
 
         {/* 2026 Bottom Footer: Workspace Switcher on left; circular ? Help + 4-dot More menu on right */}

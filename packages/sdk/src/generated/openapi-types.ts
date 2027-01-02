@@ -13350,8 +13350,11 @@ export interface components {
             /** @enum {string} */
             font?: "default" | "serif" | "mono";
             full_width?: boolean;
+            /** @enum {string} */
+            inline_comments_mode?: "expanded" | "minimal" | "off";
             is_favorite?: boolean;
             show_backlinks?: boolean;
+            show_page_discussions?: boolean;
             show_toc?: boolean;
             small_text?: boolean;
         } & {

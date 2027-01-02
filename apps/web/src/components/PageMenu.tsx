@@ -519,6 +519,7 @@ export function PageMenu({
                           key={opt.id}
                           type="button"
                           data-testid={`page-inline-comments-${opt.id}`}
+                          aria-pressed={active}
                           className="rounded-[5px] border py-1 text-[11px] font-medium cursor-pointer yesson-hover"
                           style={{
                             borderColor: active ? 'var(--yesson-accent)' : 'var(--yesson-border)',

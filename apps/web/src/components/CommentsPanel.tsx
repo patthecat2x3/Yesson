@@ -1,4 +1,5 @@
 import { createUuidV7 } from '@yesson/contracts';
+import type { Editor } from '@yesson/editor';
 import { Popover, pushEscapeHandler, Tooltip } from '@yesson/ui';
 import {
   Check,
@@ -12,7 +13,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useEditorSettled } from '../hooks/useEditorSettled';
 import { formatTime } from '../lib/i18n/formatters';
 import { useI18n } from '../lib/i18n/I18nProvider';
 import { uploadWorkspaceMedia, useResolvedMediaUrl } from '../lib/local-blob-store';
@@ -23,6 +34,7 @@ import {
   QUICK_REACTION_EMOJIS,
 } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
+import type { InlineCommentsDisplayMode } from '../types/page';
 
 function extractMentionedPersonIds(body: string, people: readonly WorkspacePerson[]): string[] {
   const ids: string[] = [];
@@ -347,6 +359,8 @@ interface ThreadCardProps {
   apiBaseUrl?: string | undefined;
   enterAddsNewline?: boolean;
   isActive: boolean;
+  /** Beside the page text: the reply box appears once selected and long threads scroll. */
+  inMargin?: boolean;
   onSelect?: () => void;
   onReply: (
     threadId: string,
@@ -369,6 +383,7 @@ function ThreadCard({
   apiBaseUrl,
   enterAddsNewline = false,
   isActive,
+  inMargin = false,
   onSelect,
   onReply,
   onEditMessage,
@@ -520,7 +535,7 @@ function ThreadCard({
       )}
 
       {/* Messages */}
-      <div className="space-y-2.5">
+      <div className={inMargin ? 'max-h-72 space-y-2.5 overflow-y-auto' : 'space-y-2.5'}>
         {thread.messages.map((msg) => {
           const isOwn = msg.authorId === currentUserId;
           const isEditing = editingMsgId === msg.id;
@@ -682,7 +697,7 @@ function ThreadCard({
       </div>
 
       {/* Reply composer */}
-      {canComment && (
+      {canComment && (!inMargin || isActive) && (
         <div
           className="space-y-1.5 border-t pt-2"
           style={{ borderColor: 'var(--yesson-border)' }}
@@ -996,6 +1011,253 @@ export function PageDiscussionsSection({
         </div>
       )}
     </section>
+  );
+}
+
+export type InlineCommentsLayout = 'cards' | 'pills' | 'none';
+
+/** How a page shows its inline comments; cards become pills where there is no room beside the text. */
+export function resolveInlineCommentsLayout(
+  mode: InlineCommentsDisplayMode | undefined,
+  hasCardRoom: boolean,
+): InlineCommentsLayout {
+  if (mode === 'off') return 'none';
+  return mode === 'minimal' || !hasCardRoom ? 'pills' : 'cards';
+}
+
+/** Open threads that belong to a place in the page text. */
+export function getInlineThreads(threads: readonly ClientCommentThread[]): ClientCommentThread[] {
+  return threads.filter(
+    (thread) =>
+      thread.status === 'open' &&
+      (thread.anchorType === 'inline' || thread.anchorType === 'block') &&
+      thread.messages.length > 0,
+  );
+}
+
+/** The commented text, or its block when the text carries no mark. */
+function findThreadAnchor(container: HTMLElement, thread: ClientCommentThread): HTMLElement | null {
+  const byAttribute = (name: string, value: string | null) =>
+    value ? container.querySelector<HTMLElement>(`[${name}="${CSS.escape(value)}"]`) : null;
+  return (
+    (thread.anchorType === 'inline'
+      ? byAttribute('data-comment-id', thread.inlineMarkId ?? thread.id)
+      : null) ?? byAttribute('data-block-id', thread.blockId)
+  );
+}
+
+interface InlineCommentPlace {
+  /** The first thread's ID. */
+  key: string;
+  threads: ClientCommentThread[];
+  top: number;
+}
+
+const CARD_GAP_PX = 8;
+const CARD_ESTIMATED_HEIGHT_PX = 96;
+
+export interface InlineCommentsMarginProps {
+  layout: Exclude<InlineCommentsLayout, 'none'>;
+  /** Without a margin beside the text, pills sit inside its right edge. */
+  insideEdge?: boolean;
+  threads: readonly ClientCommentThread[];
+  editor: Editor | null;
+  editorContainerRef: RefObject<HTMLElement | null>;
+  currentUserId: string;
+  canComment: boolean;
+  people: readonly WorkspacePerson[];
+  workspaceId?: string | undefined;
+  apiBaseUrl?: string | undefined;
+  enterAddsNewline?: boolean;
+  onOpenThread: (threadId: string) => void;
+  onReply: ThreadCardProps['onReply'];
+  onEditMessage?: ThreadCardProps['onEditMessage'];
+  onDeleteMessage?: ThreadCardProps['onDeleteMessage'];
+  onToggleReaction: ThreadCardProps['onToggleReaction'];
+  onSetStatus: ThreadCardProps['onSetStatus'];
+}
+
+/**
+ * Inline comments beside the text they belong to: full cards, or one pill with the number of
+ * comments per block. Threads whose text is not on the page are left to the Comments panel.
+ */
+export function InlineCommentsMargin({
+  layout,
+  insideEdge = false,
+  threads,
+  editor,
+  editorContainerRef,
+  currentUserId,
+  canComment,
+  people,
+  workspaceId,
+  apiBaseUrl,
+  enterAddsNewline = false,
+  onOpenThread,
+  onReply,
+  onEditMessage,
+  onDeleteMessage,
+  onToggleReaction,
+  onSetStatus,
+}: InlineCommentsMarginProps) {
+  const { t } = useI18n();
+  const [places, setPlaces] = useState<readonly InlineCommentPlace[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const inlineThreads = useMemo(() => getInlineThreads(threads), [threads]);
+
+  const place = useCallback(() => {
+    const container = editorContainerRef.current;
+    if (!container) return;
+    const containerTop = container.getBoundingClientRect().top;
+    const found = inlineThreads
+      .flatMap((thread) => {
+        const anchor = findThreadAnchor(container, thread);
+        if (!anchor || anchor.getClientRects().length === 0) return [];
+        const block = anchor.closest('[data-block-id]');
+        const top = Math.max(0, Math.round(anchor.getBoundingClientRect().top - containerTop));
+        return [{ thread, top, groupKey: block?.getAttribute('data-block-id') ?? thread.id }];
+      })
+      .sort((a, b) => a.top - b.top || a.thread.createdAt.localeCompare(b.thread.createdAt));
+
+    const next: InlineCommentPlace[] = [];
+    if (layout === 'pills') {
+      const byBlock = new Map<string, InlineCommentPlace>();
+      for (const { thread, top, groupKey } of found) {
+        const group = byBlock.get(groupKey);
+        if (group) {
+          group.threads.push(thread);
+          continue;
+        }
+        const created = { key: thread.id, threads: [thread], top };
+        byBlock.set(groupKey, created);
+        next.push(created);
+      }
+    } else {
+      let bottom = 0;
+      for (const { thread, top } of found) {
+        const cardTop = Math.max(top, bottom);
+        next.push({ key: thread.id, threads: [thread], top: cardTop });
+        const height = cardRefs.current.get(thread.id)?.offsetHeight ?? CARD_ESTIMATED_HEIGHT_PX;
+        bottom = cardTop + height + CARD_GAP_PX;
+      }
+    }
+    setPlaces((prev) =>
+      prev.length === next.length &&
+      prev.every((p, i) => {
+        const n = next[i]!;
+        return (
+          p.key === n.key &&
+          p.top === n.top &&
+          p.threads.length === n.threads.length &&
+          p.threads.every((thread, j) => thread === n.threads[j])
+        );
+      })
+        ? prev
+        : next,
+    );
+  }, [editorContainerRef, inlineThreads, layout]);
+
+  useLayoutEffect(() => {
+    place();
+    const raf = window.requestAnimationFrame(place);
+    return () => window.cancelAnimationFrame(raf);
+  }, [place]);
+
+  useEditorSettled(editor, place);
+
+  // Follow text that reflows, and cards that grow or shrink.
+  const placeKeys = places.map((p) => p.key).join(' ');
+  useEffect(() => {
+    const container = editorContainerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    let raf = 0;
+    const observer = new ResizeObserver(() => {
+      window.cancelAnimationFrame(raf);
+      raf = window.requestAnimationFrame(place);
+    });
+    observer.observe(container);
+    for (const card of cardRefs.current.values()) observer.observe(card);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, [editorContainerRef, place, placeKeys]);
+
+  if (places.length === 0) return null;
+
+  if (layout === 'pills') {
+    return (
+      <aside
+        aria-label={t('comments.inlineComments')}
+        data-testid="inline-comments-margin"
+        data-layout="pills"
+        className="absolute top-0"
+        style={{ left: insideEdge ? 'calc(100% - 24px)' : 'calc(100% + 4px)' }}
+      >
+        {places.map(({ key, threads: group, top }) => {
+          const count = group.reduce((sum, thread) => sum + thread.messages.length, 0);
+          const label = t('comments.openInlineCount', { count });
+          return (
+            <div key={key} className="absolute left-0" style={{ top }}>
+              <Tooltip content={label} side="top">
+                <button
+                  type="button"
+                  data-testid={`inline-comment-pill-${key}`}
+                  aria-label={label}
+                  onClick={() => onOpenThread(key)}
+                  className="yesson-hover flex h-6 min-w-6 cursor-pointer items-center justify-center gap-0.5 rounded-full px-1 text-[11px] font-medium"
+                  style={{ color: 'var(--yesson-text-muted)' }}
+                >
+                  <MessageSquare size={13} aria-hidden="true" />
+                  <span>{count}</span>
+                </button>
+              </Tooltip>
+            </div>
+          );
+        })}
+      </aside>
+    );
+  }
+
+  return (
+    <aside
+      aria-label={t('comments.inlineComments')}
+      data-testid="inline-comments-margin"
+      data-layout="cards"
+      className="absolute top-0 left-full ml-6 w-64"
+    >
+      {places.map(({ key, threads: [thread], top }) => (
+        <div
+          key={key}
+          ref={(el) => {
+            if (el) cardRefs.current.set(key, el);
+            else cardRefs.current.delete(key);
+          }}
+          data-testid={`inline-comment-card-${key}`}
+          className="absolute inset-x-0"
+          style={{ top, zIndex: activeThreadId === key ? 1 : undefined }}
+        >
+          <ThreadCard
+            thread={thread!}
+            inMargin
+            currentUserId={currentUserId}
+            canComment={canComment}
+            people={people}
+            workspaceId={workspaceId}
+            apiBaseUrl={apiBaseUrl}
+            enterAddsNewline={enterAddsNewline}
+            isActive={activeThreadId === key}
+            onSelect={() => setActiveThreadId(key)}
+            onReply={onReply}
+            onEditMessage={onEditMessage}
+            onDeleteMessage={onDeleteMessage}
+            onToggleReaction={onToggleReaction}
+            onSetStatus={onSetStatus}
+          />
+        </div>
+      ))}
+    </aside>
   );
 }
 

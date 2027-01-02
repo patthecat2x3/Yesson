@@ -1,5 +1,5 @@
 import type { PeekMode } from '@yesson/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NavLocation, ShellPrimaryView } from '../types/workspace';
 
 export function parseLocationFromUrl(
@@ -75,12 +75,15 @@ interface HistoryState {
   index: number;
 }
 
-export function useNavigationHistory(defaultPageId: string) {
+/** `startLocation` is where the app opens when its address names no page or view. */
+export function useNavigationHistory(defaultPageId: string, startLocation?: NavLocation | null) {
   const [history, setHistory] = useState<HistoryState>(() => {
-    const initial = parseLocationFromUrl(
-      typeof window !== 'undefined' ? window.location.search : '',
-      defaultPageId,
-    );
+    const initial =
+      startLocation ??
+      parseLocationFromUrl(
+        typeof window !== 'undefined' ? window.location.search : '',
+        defaultPageId,
+      );
     return { entries: [initial], index: 0 };
   });
 
@@ -103,6 +106,14 @@ export function useNavigationHistory(defaultPageId: string) {
     },
     [defaultPageId],
   );
+
+  // Put the start page in the address, so leaving it adds a step that Back and reload can use.
+  const startLocationRef = useRef(startLocation);
+  useEffect(() => {
+    const start = startLocationRef.current;
+    startLocationRef.current = null;
+    if (start) syncUrl(start, 'replace');
+  }, [syncUrl]);
 
   const navigate = useCallback(
     (patch: Partial<NavLocation>, options?: { replace?: boolean }) => {

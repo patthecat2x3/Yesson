@@ -2,6 +2,7 @@ import { hasActiveOverlay, type PeekMode } from '@yesson/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SettingsTab } from '../components/SettingsModal';
 import { isContentEditableElement, isTextInputElement, matchShortcutEvent } from '../lib/shortcuts';
+import { readLastVisitedPageId, resolveStartLocation } from '../lib/start-page';
 import type { PageSection } from '../types/page';
 import type { PageEditorHandle, UserPreferences } from '../types/workspace';
 import { useLocalizedToast } from './useLocalizedToast';
@@ -50,7 +51,19 @@ export function useOverlayManager({
   updatePreferences,
   toggleSidebarCollapsed,
 }: UseOverlayManagerOptions) {
-  const nav = useNavigationHistory(initialPageId);
+  const [startLocation] = useState(() =>
+    typeof window === 'undefined'
+      ? null
+      : resolveStartLocation({
+          pathname: window.location.pathname,
+          search: window.location.search,
+          historyState: window.history.state as unknown,
+          startPage: prefs.defaultStartPage,
+          lastVisitedPageId: readLastVisitedPageId(),
+          defaultPageId: initialPageId,
+        }),
+  );
+  const nav = useNavigationHistory(initialPageId, startLocation);
   const activeView = nav.current.view;
   const activePageId = nav.current.pageId;
   const peekPageId = nav.current.peekPageId;

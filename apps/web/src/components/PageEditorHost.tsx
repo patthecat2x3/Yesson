@@ -266,6 +266,7 @@ export function PageEditorHost({
       onSetCommentThreadStatus={(threadId, status) =>
         collab.handleSetCommentThreadStatus(page.id, threadId, status)
       }
+      commentsPanelOpen={overlay.commentsOpen}
       onSelectCommentThread={(threadId) => {
         collab.setActiveCommentThreadId(threadId);
         overlay.setCommentsOpen(true);

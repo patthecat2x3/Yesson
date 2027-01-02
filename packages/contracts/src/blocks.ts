@@ -88,6 +88,8 @@ export const PageSettingsSchema = z
     full_width: z.boolean().optional(),
     small_text: z.boolean().optional(),
     show_toc: z.boolean().optional(),
+    show_page_discussions: z.boolean().optional(),
+    inline_comments_mode: z.enum(['expanded', 'minimal', 'off']).optional(),
     show_backlinks: z.boolean().optional(),
     backlinks_mode: z.enum(['expanded', 'popover', 'off']).optional(),
     is_favorite: z.boolean().optional(),

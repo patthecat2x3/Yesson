@@ -230,6 +230,7 @@ export function DesktopWorkspaceShell({
           activePageId={activePage.id}
           sidebarWidth={prefs.sidebarWidth}
           sidebarCollapsed={prefs.sidebarCollapsed}
+          sidebarSections={prefs.sidebarSections}
           hoverPeekOpen={overlay.hoverPeekOpen}
           onHoverPeekChange={overlay.setHoverPeekOpen}
           onResizeSidebar={(w) => updatePreferences({ sidebarWidth: w })}

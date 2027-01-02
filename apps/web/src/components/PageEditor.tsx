@@ -75,7 +75,13 @@ import { MediaBlockPortals } from './blocks/MediaBlockPortals';
 import { SimpleTablePortals } from './blocks/SimpleTablePortal';
 import { SyncedBlockPortals } from './blocks/SyncedBlockPortal';
 import { TabsBlockPortals } from './blocks/TabsBlockPortal';
-import { PageDiscussionsSection } from './CommentsPanel';
+import {
+  getInlineThreads,
+  InlineCommentsMargin,
+  PageDiscussionsSection,
+  resolveInlineCommentsLayout,
+} from './CommentsPanel';
+import { PageTableOfContents } from './PageTableOfContents';
 import { SuggestionsMargin } from './SuggestionsMargin';
 import { BlockActionMenu, type WorkspacePageSummary } from './BlockActionMenu';
 import { EmojiPickerPopover } from './EmojiPickerPopover';
@@ -86,6 +92,7 @@ import { PageChrome } from './PageChrome';
 import { PageHistoryDrawer } from './PageHistoryDrawer';
 import { MobileEditorToolbar } from './MobileEditorToolbar';
 import { SelectionToolbar } from './SelectionToolbar';
+import { usePageCanvasSize } from '../hooks/usePageCanvasSize';
 import { useResponsiveViewport } from '../hooks/useResponsiveViewport';
 import { getSlashItemText, orderSlashItemsByCategory, SlashMenuPopover } from './SlashMenuPopover';
 import { DatabaseBlockPortals } from '../features/databases/DatabaseBlockPortals';
@@ -190,6 +197,8 @@ export interface PageEditorProps {
   onToggleCommentReaction?: (threadId: string, messageId: string, emoji: string) => void;
   onSetCommentThreadStatus?: (threadId: string, status: 'open' | 'resolved') => void;
   onSelectCommentThread?: (threadId: string) => void;
+  /** The Comments panel already lists every thread, so the page margin does not repeat them. */
+  commentsPanelOpen?: boolean;
   onCommentProperty?: (propertyId: string, propertyName: string) => void;
   onSuggestionAction?: (
     action: 'created' | 'accepted' | 'rejected',
@@ -425,6 +434,7 @@ export function PageEditor({
   onToggleCommentReaction,
   onSetCommentThreadStatus,
   onSelectCommentThread,
+  commentsPanelOpen = false,
   onCommentProperty,
   onSuggestionAction,
   onOpenTemplates,
@@ -470,6 +480,7 @@ export function PageEditor({
   const deferEmptyContentSeedRef = useRef(deferEmptyContentSeed);
   deferEmptyContentSeedRef.current = deferEmptyContentSeed;
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasSize = usePageCanvasSize(containerRef);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const { pushToast } = useToast();
@@ -2941,6 +2952,17 @@ export function PageEditor({
       editor!.state.doc.firstChild?.type.name === 'paragraph') &&
     editor!.state.doc.textContent.trim().length === 0;
 
+  const inlineCommentsLayout = resolveInlineCommentsLayout(
+    pageSettings.inlineCommentsMode,
+    canvasSize === 'wide',
+  );
+  const showInlineComments =
+    inlineCommentsLayout !== 'none' &&
+    !commentsPanelOpen &&
+    getInlineThreads(commentThreads).length > 0;
+  const hasCommentCards = showInlineComments && inlineCommentsLayout === 'cards';
+  const pillsInsideEdge = canvasSize === 'phone';
+
   const contentColumnClass = compact
     ? 'mx-auto w-full max-w-full px-4 sm:px-12'
     : pageSettings.fullWidth
@@ -2955,6 +2977,7 @@ export function PageEditor({
       data-small-text={pageSettings.smallText ? 'true' : 'false'}
       data-full-width={pageSettings.fullWidth ? 'true' : 'false'}
       data-page-locked={isLocked ? 'true' : 'false'}
+      data-comment-cards={hasCommentCards ? 'true' : undefined}
       className="relative min-h-full w-full pb-24"
       onMouseMove={handleCanvasMouseMove}
       onMouseLeave={handleCanvasMouseLeave}
@@ -2965,6 +2988,13 @@ export function PageEditor({
       onPointerDown={handleCanvasPointerDown}
       onClick={handleCanvasClick}
     >
+      {pageSettings.showTableOfContents && (
+        <PageTableOfContents
+          editor={editor}
+          variant={canvasSize === 'medium' || canvasSize === 'wide' ? 'rail' : 'pill'}
+        />
+      )}
+
       {/* Full-Bleed Page Header: Cover Banner, Overlapping 78x78 Icon, Hover Action Strip & Multi-Line 40px Title */}
       {!hideChrome && (
         <PageChrome
@@ -3020,7 +3050,7 @@ export function PageEditor({
       )}
 
       {/* Aligned Page Content Column */}
-      <div data-marquee-zone="true" className={contentColumnClass}>
+      <div data-marquee-zone="true" className={`yesson-page-column ${contentColumnClass}`}>
         {/* Synced block paste bar (shown strictly when a synced block reference is on clipboard) */}
         {copiedSyncGroupId && !effectiveReadOnly && (
           <div className="mb-3 flex items-center">
@@ -3311,8 +3341,12 @@ export function PageEditor({
             />
           )}
 
-        {/* ProseMirror / Tiptap Editor Canvas + Right-Margin Suggestion Cards */}
-        <div className="flex items-start gap-4">
+        {/* ProseMirror / Tiptap Editor Canvas + Right-Margin Suggestion & Comment Cards */}
+        <div
+          className={`relative flex items-start gap-4 ${
+            showInlineComments && pillsInsideEdge ? 'pr-6' : ''
+          }`}
+        >
           <div
             ref={mountRef}
             data-testid={editorTestId}
@@ -3372,6 +3406,31 @@ export function PageEditor({
               showToast(t('editor.rejectedSuggestedEdit'));
             }}
           />
+
+          {showInlineComments &&
+            onReplyComment &&
+            onToggleCommentReaction &&
+            onSetCommentThreadStatus && (
+              <InlineCommentsMargin
+                layout={inlineCommentsLayout}
+                insideEdge={pillsInsideEdge}
+                threads={commentThreads}
+                editor={editor}
+                editorContainerRef={mountRef}
+                currentUserId={currentUser?.id ?? 'local-user'}
+                canComment={canComment}
+                people={people}
+                workspaceId={workspaceId}
+                apiBaseUrl={apiBaseUrl}
+                enterAddsNewline={enterAddsNewline}
+                onOpenThread={(threadId) => onSelectCommentThread?.(threadId)}
+                onReply={onReplyComment}
+                onEditMessage={onEditCommentMessage}
+                onDeleteMessage={onDeleteCommentMessage}
+                onToggleReaction={onToggleCommentReaction}
+                onSetStatus={onSetCommentThreadStatus}
+              />
+            )}
         </div>
 
         {/* Inline/Hover Block NodeView Portals (P-M07-03 — zero detached bottom piles) */}

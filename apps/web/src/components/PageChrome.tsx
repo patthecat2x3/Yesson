@@ -554,7 +554,7 @@ export function PageChrome({
 
       {/* Centered Page Header Column: Overlapping 78x78 Icon, Hover Action Strip & Title Slot */}
       <div
-        className={`group/header ${columnClass} ${
+        className={`group/header yesson-page-column ${columnClass} ${
           cover ? (icon ? 'pt-0' : 'pt-7') : compact ? 'pt-4' : 'pt-8'
         }`}
       >

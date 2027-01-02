@@ -8,7 +8,7 @@ import {
   type ThemePreference,
 } from '@yesson/ui';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { UserPreferences } from '../types/workspace';
+import type { SidebarSectionsPreferences, UserPreferences } from '../types/workspace';
 
 const STORAGE_KEY = 'yesson:prefs:v1';
 
@@ -20,6 +20,13 @@ export function clampRightPanelWidth(width: number): number {
   if (!Number.isFinite(width)) return RIGHT_PANEL_WIDTH_DEFAULT;
   return Math.max(RIGHT_PANEL_WIDTH_MIN, Math.min(RIGHT_PANEL_WIDTH_MAX, Math.round(width)));
 }
+
+export const DEFAULT_SIDEBAR_SECTIONS: SidebarSectionsPreferences = {
+  favorites: true,
+  teamspaces: true,
+  shared: true,
+  private: true,
+};
 
 function detectDefaultTimezone(): string {
   try {
@@ -47,6 +54,8 @@ export function getDefaultPreferences(): UserPreferences {
     },
     sidebarWidth: SIDEBAR_WIDTH_DEFAULT,
     sidebarCollapsed: false,
+    sidebarSections: { ...DEFAULT_SIDEBAR_SECTIONS },
+    defaultStartPage: 'last_visited',
     rightPanelWidth: RIGHT_PANEL_WIDTH_DEFAULT,
     peekWidth: PEEK_WIDTH_DEFAULT,
     language: 'en-US',
@@ -55,7 +64,7 @@ export function getDefaultPreferences(): UserPreferences {
   };
 }
 
-function loadStoredPreferences(): UserPreferences {
+export function loadStoredPreferences(): UserPreferences {
   const defaults = getDefaultPreferences();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -113,6 +122,30 @@ function loadStoredPreferences(): UserPreferences {
         typeof parsed.sidebarCollapsed === 'boolean'
           ? parsed.sidebarCollapsed
           : defaults.sidebarCollapsed,
+      sidebarSections: {
+        favorites:
+          typeof parsed.sidebarSections?.favorites === 'boolean'
+            ? parsed.sidebarSections.favorites
+            : defaults.sidebarSections.favorites,
+        teamspaces:
+          typeof parsed.sidebarSections?.teamspaces === 'boolean'
+            ? parsed.sidebarSections.teamspaces
+            : defaults.sidebarSections.teamspaces,
+        shared:
+          typeof parsed.sidebarSections?.shared === 'boolean'
+            ? parsed.sidebarSections.shared
+            : defaults.sidebarSections.shared,
+        private:
+          typeof parsed.sidebarSections?.private === 'boolean'
+            ? parsed.sidebarSections.private
+            : defaults.sidebarSections.private,
+      },
+      defaultStartPage:
+        parsed.defaultStartPage === 'last_visited' ||
+        parsed.defaultStartPage === 'home' ||
+        parsed.defaultStartPage === 'inbox'
+          ? parsed.defaultStartPage
+          : defaults.defaultStartPage,
       rightPanelWidth:
         typeof parsed.rightPanelWidth === 'number'
           ? clampRightPanelWidth(parsed.rightPanelWidth)

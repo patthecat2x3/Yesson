@@ -908,6 +908,20 @@ export const enUS = {
   'settings.collapsedSidebar': 'Collapsed sidebar',
   'settings.hideTheLeftSidebarByDefault': 'Hide the left sidebar by default. Toggle anytime with',
   'settings.toggleCollapsedSidebar': 'Toggle collapsed sidebar',
+  'settings.defaultStartPage': 'Default start page',
+  'settings.chooseWhatOpensWhenYouStart': 'Choose what opens when you start Yesson.',
+  'settings.lastVisitedPage': 'Last visited page',
+  'settings.sidebarWidth': 'Sidebar width',
+  'settings.sidebarWidthIsPixels':
+    'Currently {width} px. Drag the edge of the sidebar to change it.',
+  'settings.resetSidebarWidth': 'Reset sidebar width',
+  'settings.sidebarSections': 'Sidebar sections',
+  'settings.chooseWhichSectionsAppear':
+    'Choose which sections appear in the sidebar. Pages in hidden sections stay in search.',
+  'settings.showPagesYouAddedToFavorites': 'Pages you added to favorites.',
+  'settings.showTeamspacesAndTheirPages': 'Teamspaces and their pages.',
+  'settings.showPagesSharedWithYou': 'Pages shared with specific people.',
+  'settings.showYourPrivatePages': 'Pages outside any teamspace.',
   'settings.activeCollaboratorAndPermissionLevel': 'Active Collaborator & Permission Level',
   'settings.simulateCollaboratorRolesAndAclPermission':
     'Simulate collaborator roles and ACL permission levels locally. Current:',
@@ -1636,6 +1650,8 @@ export const enUS = {
   'pageMenu.smallText': 'Small text',
   'pageMenu.fullWidth': 'Full width',
   'pageMenu.tableOfContents': 'Table of contents',
+  'pageMenu.tableOfContentsCount':
+    '{count, plural, one {Table of contents, # heading} other {Table of contents, # headings}}',
   'pageMenu.pageDiscussions': 'Page discussions',
   'pageMenu.inlineComments': 'Inline comments',
   'pageMenu.backlinks': 'Backlinks',
@@ -1747,6 +1763,8 @@ export const enUS = {
   'comments.addReaction': 'Add reaction',
   'comments.quickReactions': 'Quick reactions',
   'comments.inline': 'Inline',
+  'comments.inlineComments': 'Inline comments',
+  'comments.openInlineCount': '{count, plural, one {Open # comment} other {Open # comments}}',
   'comments.field': 'Field',
   'comments.propertyPropertyName': 'Property: {propertyName}',
   'comments.block': 'Block',
