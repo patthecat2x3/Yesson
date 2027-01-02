@@ -45,3 +45,9 @@ eda4ca681d660ba564e738baf84550a0648efb5b:apps/server/src/p-m17-02.storage-migrat
 e9034b249b895656e9f1c64cacf9bd23034947a5:apps/web/src/lib/hosting.test.ts:generic-api-key:79
 4fb1fb273ea0b01351d0ccddfd5c1db94eaf9119:apps/desktop/src-tauri/src/host_manager.rs:generic-api-key:2428
 8f9ced4b59e9b715ad2f33af721dc9f30aadf4f1:apps/desktop/src-tauri/src/host_manager.rs:generic-api-key:2428
+
+# Session storage slot name in identity-api.ts
+f43ca50b829c3630ef9ea8d72f5c12abd428563d:apps/web/src/lib/identity-api.ts:generic-api-key:173
+
+# Made-up key for the mock translation provider in an E2E test
+1c6769bf2008e713856b7922b9a3b4b4b2e727ea:e2e/p-m23e-06-translation.spec.ts:generic-api-key:16

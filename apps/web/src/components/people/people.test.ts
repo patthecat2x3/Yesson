@@ -331,7 +331,10 @@ describe('SignedInProfileRows', () => {
     const file = new File(['x'], 'me.png', { type: 'image/png' });
     Object.defineProperty(input, 'files', { configurable: true, value: [file] });
     act(() => void input.dispatchEvent(new Event('change', { bubbles: true })));
-    await settle();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(find('profile-avatar-upload-btn')?.textContent).toBe('Upload photo');
+    });
   }
 
   it('uploads a picture and stores its media path', async () => {

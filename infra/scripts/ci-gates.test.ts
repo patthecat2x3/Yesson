@@ -482,6 +482,31 @@ describe('CI Gate: Version-Sync CLI (infra/scripts/bump-version.mjs)', () => {
   });
 });
 
+describe('CI Gate: E2E specs that need Postgres (.github/workflows/ci.yml)', () => {
+  it('runs them only in the job that has a database', () => {
+    const workflow = fs.readFileSync(path.join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8');
+    const excluded = /const dbSpecs = new Set\(\[([^\]]*)\]\)/.exec(workflow)?.[1] ?? '';
+    const fullstack =
+      /Run Fullstack Live-Postgres E2E Specs([\s\S]*?)- name:/.exec(workflow)?.[1] ?? '';
+    const specNames = (text: string) =>
+      [...text.matchAll(/[\w.-]+\.spec\.ts/g)].map((m) => m[0]).sort();
+
+    const e2eDir = path.join(REPO_ROOT, 'e2e');
+    const needPostgres = fs
+      .readdirSync(e2eDir)
+      .filter((name) => name.endsWith('.spec.ts'))
+      .filter((name) =>
+        /from 'pg'|DATABASE_URL|helpers\/isolated-server/.test(
+          fs.readFileSync(path.join(e2eDir, name), 'utf8'),
+        ),
+      )
+      .sort();
+
+    expect(specNames(excluded)).toEqual(needPostgres);
+    expect(specNames(fullstack)).toEqual(needPostgres);
+  });
+});
+
 describe('Vitest isolation of timing- and lock-sensitive tests', () => {
   it('lists every test file that measures time, runs a benchmark, issues ANALYZE, or counts all rows', () => {
     const needsIsolation =
