@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createUuidV7 } from '../packages/contracts/src/index';
 
 test.describe('P-M10-01: Tauri Desktop Shell (Server Picker, Multi-Tab Bar, Deep Links, Tray & Notifications)', () => {
   test('renders desktop server picker, multi-tab shortcuts, middle-click background tabs, yesson:// deep links, quick capture & OS notification bridge', async ({
@@ -107,6 +108,27 @@ test.describe('P-M10-01: Tauri Desktop Shell (Server Picker, Multi-Tab Bar, Deep
     });
 
     // Mock the configured self-hosted Yesson server (no backend runs during web E2E)
+    const now = new Date().toISOString();
+    const workspaceId = createUuidV7();
+    const serverPages = ['Welcome', 'Roadmap'].map((title) => ({
+      id: createUuidV7(),
+      workspace_id: workspaceId,
+      teamspace_id: null,
+      parent_id: null,
+      type: 'page',
+      title,
+      icon_cover: {},
+      page_settings: {},
+      properties: {},
+      sort_key: 'a0',
+      is_locked: false,
+      restrict_access: false,
+      archived_at: null,
+      deleted_at: null,
+      created_at: now,
+      updated_at: now,
+    }));
+    await page.routeWebSocket('ws://127.0.0.1:1234/**', () => {});
     await page.route('http://127.0.0.1:3001/**', async (route) => {
       const url = new URL(route.request().url());
       const headers = {
@@ -144,7 +166,19 @@ test.describe('P-M10-01: Tauri Desktop Shell (Server Picker, Multi-Tab Bar, Deep
         });
         return;
       }
-      await route.fulfill({ status: 200, headers, body: JSON.stringify({ notifications: [] }) });
+      let results: unknown[] = [];
+      if (url.pathname === '/internal/workspaces') {
+        results = [
+          { id: workspaceId, slug: 'acme', name: 'Acme', created_at: now, updated_at: now },
+        ];
+      } else if (url.pathname === `/internal/workspaces/${workspaceId}/pages`) {
+        results = serverPages;
+      }
+      await route.fulfill({
+        status: 200,
+        headers,
+        body: JSON.stringify({ results, items: [], notifications: [] }),
+      });
     });
 
     await page.goto('/');

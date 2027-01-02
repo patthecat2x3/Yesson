@@ -217,7 +217,12 @@ export function useWorkspaceStore({
   const adapterRef = useRef(adapter);
   adapterRef.current = adapter;
   const adapterMode: AdapterMode = adapter.mode;
+  /**
+   * Whether the workspace has loaded since access was granted. Until then the store holds
+   * placeholder records, and whatever is changed in them is lost (BUG-053).
+   */
   const [serverHydrated, setServerHydrated] = useState(false);
+  const [workspaceLoadFailed, setWorkspaceLoadFailed] = useState(false);
 
   // Sync Local-Only API barrier so relative /api/* calls never hit static HTML fallback
   useEffect(() => {
@@ -436,6 +441,7 @@ export function useWorkspaceStore({
   const reloadWorkspaceAdapter = useCallback(
     async (options?: { preserveActivePage?: boolean }) => {
       const epoch = ++hydrationEpochRef.current;
+      setWorkspaceLoadFailed(false);
       const nextAdapter = await WorkspaceDataAdapter.create();
       if (epoch !== hydrationEpochRef.current) return;
       adapterRef.current = nextAdapter;
@@ -524,7 +530,7 @@ export function useWorkspaceStore({
           return;
         }
         if (epoch === hydrationEpochRef.current) {
-          setServerHydrated(true);
+          setWorkspaceLoadFailed(true);
         }
       }
     },
@@ -543,6 +549,7 @@ export function useWorkspaceStore({
     void reloadWorkspaceAdapter();
     return () => {
       hydrationEpochRef.current += 1;
+      setServerHydrated(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady]);
@@ -1243,6 +1250,7 @@ export function useWorkspaceStore({
     adapterRef,
     adapterMode,
     serverHydrated,
+    workspaceLoadFailed,
     workspaces,
     setWorkspaces,
     activeWorkspaceId,

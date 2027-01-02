@@ -98,13 +98,13 @@ function buildEphemeralDbUrl(
 }
 
 /**
- * Runs `use` on the first page of a new workspace, signed in as its owner. The server has an
- * empty database of its own; `env` adds to its settings.
+ * Runs `use` on the setup screen of a new server; `signUp` creates its owner and the workspace
+ * "Acme". The server has an empty database of its own; `env` adds to its settings.
  */
-export async function withServer(
+export async function withNewServer(
   browser: Browser,
   env: Record<string, string>,
-  use: (page: Page) => Promise<void>,
+  use: (page: Page, signUp: () => Promise<void>) => Promise<void>,
 ): Promise<void> {
   const dbName = `yesson_e2e_isolated_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
   const { adminUrl, ephemeralUrl } = buildEphemeralDbUrl(BASE_DATABASE_URL, dbName);
@@ -146,23 +146,34 @@ export async function withServer(
     await waitForHttpOk(`${apiOrigin}/health`);
     const page = await context.newPage();
     await page.goto(`/?api=${encodeURIComponent(apiOrigin)}`);
-    await page.getByTestId('bootstrap-name-input').fill('Olivia Owner');
-    await page.getByTestId('bootstrap-email-input').fill('olivia@example.com');
-    await page.getByTestId('bootstrap-password-input').fill(PASSWORD);
-    await page.getByTestId('bootstrap-confirm-password-input').fill(PASSWORD);
-    await page.getByTestId('bootstrap-workspace-name-input').fill('Acme');
-    await page.getByTestId('bootstrap-submit-btn').click();
-    await expect(page.locator('[data-adapter-mode="server-api"]')).toBeVisible({
-      timeout: 15_000,
+    await use(page, async () => {
+      await page.getByTestId('bootstrap-name-input').fill('Olivia Owner');
+      await page.getByTestId('bootstrap-email-input').fill('olivia@example.com');
+      await page.getByTestId('bootstrap-password-input').fill(PASSWORD);
+      await page.getByTestId('bootstrap-confirm-password-input').fill(PASSWORD);
+      await page.getByTestId('bootstrap-workspace-name-input').fill('Acme');
+      await page.getByTestId('bootstrap-submit-btn').click();
     });
-
-    // The first page list replaces what the app showed while it was loading.
-    await page.waitForLoadState('networkidle');
-    await use(page);
   } finally {
     await context.close();
     await stopChildProcess(serverProc);
     await adminPool.query(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`).catch(() => {});
     await adminPool.end();
   }
+}
+
+/** Runs `use` on the first page of a new workspace, signed in as its owner. */
+export async function withServer(
+  browser: Browser,
+  env: Record<string, string>,
+  use: (page: Page) => Promise<void>,
+): Promise<void> {
+  await withNewServer(browser, env, async (page, signUp) => {
+    await signUp();
+    await expect(page.locator('[data-adapter-mode="server-api"]')).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.waitForLoadState('networkidle');
+    await use(page);
+  });
 }

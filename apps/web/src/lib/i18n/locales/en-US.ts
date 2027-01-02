@@ -110,6 +110,8 @@ export const enUS = {
   'common.splitPageEditor': 'Split page editor',
   'common.resizeSplitView': 'Resize split view',
   'common.loadingWorkspace': 'Loading workspace...',
+  'common.workspaceLoadFailed': 'Your workspace could not be loaded.',
+  'common.tryAgain': 'Try again',
   'common.selectPlaceholder': 'Select…',
   'common.options': 'Options',
   'common.menu': 'Menu',

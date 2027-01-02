@@ -111,6 +111,8 @@ export const viVN: MessageCatalog = {
   'common.splitPageEditor': 'Trình soạn thảo trang chia đôi',
   'common.resizeSplitView': 'Đổi kích thước màn hình chia đôi',
   'common.loadingWorkspace': 'Đang tải không gian làm việc...',
+  'common.workspaceLoadFailed': 'Không thể tải không gian làm việc của bạn.',
+  'common.tryAgain': 'Thử lại',
   'common.selectPlaceholder': 'Chọn…',
   'common.options': 'Tùy chọn',
   'common.menu': 'Trình đơn',

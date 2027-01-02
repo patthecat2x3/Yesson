@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@yesson/ui';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AppShellModals } from './components/AppShellModals';
 import { AuthGateView, FirstRunBootstrapView } from './components/auth';
 import { DesktopWorkspaceShell } from './components/DesktopWorkspaceShell';
@@ -220,6 +221,9 @@ export function App() {
     pagesCtrl.setProtectedTabPageIds(desktop.openTabPageIds);
   }, [desktop.openTabPageIds, pagesCtrl]);
 
+  // Until the workspace has loaded, the store holds placeholders; pages made in it would be lost.
+  const isWorkspaceLoaded = auth.canHydrateWorkspace && workspace.serverHydrated;
+
   useGlobalShortcuts(overlay, {
     activePageId: pagesCtrl.activePage.id,
     activePageParentId: pagesCtrl.activePage.parentId,
@@ -231,8 +235,12 @@ export function App() {
     secondaryEditorHandleRef: pagesCtrl.secondaryEditorHandleRef,
     peekEditorHandleRef: pagesCtrl.peekEditorHandleRef,
     onToggleTheme: toggleThemeQuick,
-    onCreatePage: pagesCtrl.handleCreatePage,
-    onDuplicatePage: pagesCtrl.handleDuplicatePage,
+    onCreatePage: (parentId, options) => {
+      if (isWorkspaceLoaded) pagesCtrl.handleCreatePage(parentId, options);
+    },
+    onDuplicatePage: (pageId) => {
+      if (isWorkspaceLoaded) pagesCtrl.handleDuplicatePage(pageId);
+    },
     onClearPendingComment: () => {
       collab.setPendingCommentTarget(null);
       collab.pendingInlineMarkApplierRef.current = null;
@@ -289,20 +297,22 @@ export function App() {
     );
   }
 
+  const renderLoadingScreen = (testId: string, content: ReactNode) => (
+    <div
+      data-testid={testId}
+      data-theme={resolvedTheme}
+      className="flex h-screen w-screen flex-col items-center justify-center gap-4 px-6 text-center text-xs"
+      style={{
+        backgroundColor: 'var(--yesson-bg)',
+        color: 'var(--yesson-text-muted)',
+      }}
+    >
+      {content}
+    </div>
+  );
+
   if (auth.gate === 'checking') {
-    return (
-      <div
-        data-testid="auth-session-checking"
-        data-theme={resolvedTheme}
-        className="flex h-screen w-screen items-center justify-center text-xs"
-        style={{
-          backgroundColor: 'var(--yesson-bg)',
-          color: 'var(--yesson-text-muted)',
-        }}
-      >
-        {t('common.loadingWorkspace')}
-      </div>
-    );
+    return renderLoadingScreen('auth-session-checking', t('common.loadingWorkspace'));
   }
 
   if (auth.gate === 'startup_picker') {
@@ -348,6 +358,34 @@ export function App() {
         onMfaVerified={auth.handleMfaVerified}
         onSignOut={auth.handleSignOut}
       />
+    );
+  }
+
+  if (!isWorkspaceLoaded) {
+    if (!workspace.workspaceLoadFailed) {
+      return renderLoadingScreen('workspace-loading', t('common.loadingWorkspace'));
+    }
+    return renderLoadingScreen(
+      'workspace-load-failed',
+      <>
+        <p role="alert">{t('common.workspaceLoadFailed')}</p>
+        <div className="flex gap-2">
+          <Button
+            variant="primary"
+            data-testid="workspace-load-retry-btn"
+            onClick={() => void workspace.reloadWorkspaceAdapter()}
+          >
+            {t('common.tryAgain')}
+          </Button>
+          <Button
+            variant="secondary"
+            data-testid="workspace-load-switch-server-btn"
+            onClick={auth.openStartupModePicker}
+          >
+            {t('startup.switchServer')}
+          </Button>
+        </div>
+      </>,
     );
   }
 

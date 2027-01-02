@@ -2,7 +2,7 @@
 import { createUuidV7 } from '@yesson/contracts';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { DatabaseStoreProvider } from '../features/databases/store';
 import * as offlineCache from '../lib/offline-cache';
 import {
@@ -34,13 +34,20 @@ const workspaces = [{ id: WS, name: 'Acme', icon: 'A' }];
 
 let root: Root;
 let nav: ReturnType<typeof useNavigationHistory>;
+let store: ReturnType<typeof useWorkspaceStore>;
 let answer: () => void;
 
-function Harness({ initial }: { initial: ReturnType<typeof computeInitialWorkspaceBootstrap> }) {
+interface HarnessProps {
+  initial: ReturnType<typeof computeInitialWorkspaceBootstrap>;
+  authReady?: boolean;
+}
+
+function Harness({ initial, authReady = true }: HarnessProps) {
   nav = useNavigationHistory(initial.defaultPageId);
-  useWorkspaceStore({
+  store = useWorkspaceStore({
     initialBootstrap: initial,
     isOnline: true,
+    authReady,
     location: nav.current,
     currentUserId: 'local-user',
     currentUserName: 'Olivia',
@@ -50,13 +57,15 @@ function Harness({ initial }: { initial: ReturnType<typeof computeInitialWorkspa
   return null;
 }
 
+const render = (props: HarnessProps) =>
+  act(async () => {
+    root.render(createElement(DatabaseStoreProvider, null, createElement(Harness, props)));
+  });
+
 /** Opens the app at `url`; the workspace arrives only when `finishLoading` is called. */
 async function open(url: string) {
   window.history.replaceState(null, '', url);
-  const initial = computeInitialWorkspaceBootstrap();
-  await act(async () => {
-    root.render(createElement(DatabaseStoreProvider, null, createElement(Harness, { initial })));
-  });
+  await render({ initial: computeInitialWorkspaceBootstrap() });
 }
 
 async function finishLoading() {
@@ -125,6 +134,14 @@ describe.each(['server', 'cached copy'] as const)('startup navigation (%s)', (so
     }
   });
 
+  it('counts as loaded only once the workspace has arrived (BUG-053)', async () => {
+    await open('/');
+    expect(store.serverHydrated).toBe(false);
+    await finishLoading();
+    expect(store.serverHydrated).toBe(true);
+    expect(store.pages.map((p) => p.id)).toEqual(pages.map((p) => p.id));
+  });
+
   it('opens the initial page when nothing else was chosen', async () => {
     await open('/');
     await finishLoading();
@@ -188,5 +205,53 @@ describe.each(['server', 'cached copy'] as const)('startup navigation (%s)', (so
     await open(`/?p=${SECOND}&peek=${MISSING}&pm=side`);
     await finishLoading();
     expect(nav.current).toMatchObject({ pageId: SECOND, peekPageId: null, peekMode: 'full' });
+  });
+});
+
+describe('loading again (BUG-053)', () => {
+  const boot = () => ({
+    mode: 'server-api' as const,
+    actorId: null,
+    workspaces,
+    activeWorkspaceId: WS,
+    teamspaces: [],
+    pages,
+    collections: [],
+    publishedPages: {},
+    initialPageId: FIRST,
+  });
+  let load: MockInstance<WorkspaceDataAdapter['bootstrapWorkspace']>;
+
+  beforeEach(() => {
+    const adapter = new WorkspaceDataAdapter('server-api', null);
+    vi.spyOn(WorkspaceDataAdapter, 'create').mockResolvedValue(adapter);
+    load = vi.spyOn(adapter, 'bootstrapWorkspace').mockImplementation(async () => boot());
+  });
+
+  it('reports a failed load, and recovers on the next try', async () => {
+    load.mockRejectedValueOnce(new Error('down'));
+    await open('/');
+    expect(store).toMatchObject({ serverHydrated: false, workspaceLoadFailed: true });
+    await act(async () => store.reloadWorkspaceAdapter());
+    expect(store).toMatchObject({ serverHydrated: true, workspaceLoadFailed: false });
+  });
+
+  it('keeps a loaded workspace open when a later reload fails', async () => {
+    await open('/');
+    load.mockRejectedValueOnce(new Error('down'));
+    await act(async () => store.reloadWorkspaceAdapter());
+    expect(store.serverHydrated).toBe(true);
+  });
+
+  it('has to load again after signing out', async () => {
+    window.history.replaceState(null, '', '/');
+    const initial = computeInitialWorkspaceBootstrap();
+    await render({ initial });
+    expect(store.serverHydrated).toBe(true);
+    await render({ initial, authReady: false });
+    expect(store.serverHydrated).toBe(false);
+    load.mockReturnValueOnce(new Promise(() => {}));
+    await render({ initial });
+    expect(store.serverHydrated).toBe(false);
   });
 });
