@@ -1,105 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
-import { type Browser, expect, type Locator, type Page, test } from '@playwright/test';
-import { type ChildProcess, spawn } from 'node:child_process';
-import crypto from 'node:crypto';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import http from 'node:http';
-import net from 'node:net';
 import path from 'node:path';
-import { Pool } from 'pg';
+import { getFreePort, withServer } from './helpers/isolated-server';
 
-const REPO_ROOT = path.resolve(process.cwd());
 const QA_SCREENSHOT_DIR = process.env['QA_SCREENSHOT_DIR'] ?? '';
-const BASE_DATABASE_URL =
-  process.env['DATABASE_URL'] ??
-  'postgres://yesson:yesson_dev_password_change_me@localhost:5432/yesson_dev';
-const PASSWORD = 'CorrectHorseBattery123!';
 const API_KEY = 'e2e-translation-key';
-
-async function getFreePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.unref();
-    srv.on('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const addr = srv.address();
-      if (!addr || typeof addr === 'string') {
-        srv.close(() => reject(new Error('Could not allocate free port')));
-        return;
-      }
-      const { port } = addr;
-      srv.close(() => resolve(port));
-    });
-  });
-}
-
-async function waitForHttpOk(url: string, timeoutMs = 60_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return;
-    } catch {
-      // Server still booting
-    }
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  throw new Error(`Timed out waiting for ${url}`);
-}
-
-async function runPnpmCommand(
-  args: string[],
-  env: Record<string, string | undefined>,
-): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', args, {
-      cwd: REPO_ROOT,
-      shell: process.platform === 'win32',
-      env: { ...process.env, ...env },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stderr = '';
-    child.stderr?.on('data', (chunk) => {
-      stderr += String(chunk);
-    });
-    child.on('exit', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`pnpm ${args.join(' ')} failed (${code}): ${stderr}`));
-    });
-    child.on('error', reject);
-  });
-}
-
-async function stopChildProcess(child: ChildProcess | null): Promise<void> {
-  if (!child || child.killed || child.pid === undefined) return;
-  if (process.platform === 'win32') {
-    await new Promise<void>((resolve) => {
-      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
-        stdio: 'ignore',
-      });
-      killer.on('exit', () => resolve());
-      killer.on('error', () => resolve());
-    });
-  } else {
-    child.kill('SIGTERM');
-  }
-}
-
-function buildEphemeralDbUrl(
-  baseUrl: string,
-  dbName: string,
-): {
-  adminUrl: string;
-  ephemeralUrl: string;
-} {
-  const parsed = new URL(baseUrl);
-  const admin = new URL(baseUrl);
-  admin.pathname = '/postgres';
-  parsed.pathname = `/${dbName}`;
-  return {
-    adminUrl: admin.toString(),
-    ephemeralUrl: parsed.toString(),
-  };
-}
 
 async function capture(page: Page, name: string) {
   if (!QA_SCREENSHOT_DIR) return;
@@ -151,59 +57,6 @@ async function startMockLibreTranslate() {
   };
 }
 
-/** Runs `use` against a server in local-only mode with an empty database of its own. */
-async function withServer(
-  browser: Browser,
-  use: (page: Page, appUrl: string) => Promise<void>,
-): Promise<void> {
-  const dbName = `yesson_e2e_m23e06_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-  const { adminUrl, ephemeralUrl } = buildEphemeralDbUrl(BASE_DATABASE_URL, dbName);
-  const adminPool = new Pool({ connectionString: adminUrl });
-  const apiPort = await getFreePort();
-  const apiOrigin = `http://localhost:${apiPort}`;
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  // Fail well before the test timeout, so cleanup below always gets to run.
-  context.setDefaultTimeout(10_000);
-  let serverProc: ChildProcess | null = null;
-  try {
-    await adminPool.query(`CREATE DATABASE "${dbName}"`);
-    await runPnpmCommand(['--filter', '@yesson/server', 'db:migrate'], {
-      DATABASE_URL: ephemeralUrl,
-    });
-    serverProc = spawn(
-      process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-      ['--filter', '@yesson/server', 'exec', 'tsx', 'src/index.ts'],
-      {
-        cwd: REPO_ROOT,
-        shell: process.platform === 'win32',
-        env: {
-          ...process.env,
-          NODE_ENV: 'development',
-          HOST: '127.0.0.1',
-          PORT: String(apiPort),
-          DATABASE_URL: ephemeralUrl,
-          // The mock service runs on this computer, which only this mode allows.
-          YESSON_LOCAL_ONLY: 'true',
-          REQUIRE_AUTH: 'true',
-          AUTH_SECRET: 'yesson-e2e-m23e06-high-entropy-auth-secret-32bytes',
-          AUTH_BASE_URL: apiOrigin,
-          AUTH_TRUSTED_ORIGINS: 'http://localhost:5173',
-          ENABLE_HOCUSPOCUS: 'false',
-          ENABLE_PG_BOSS: 'false',
-        },
-        stdio: 'ignore',
-      },
-    );
-    await waitForHttpOk(`${apiOrigin}/health`);
-    await use(await context.newPage(), `/?api=${encodeURIComponent(apiOrigin)}`);
-  } finally {
-    await context.close();
-    await stopChildProcess(serverProc);
-    await adminPool.query(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`).catch(() => {});
-    await adminPool.end();
-  }
-}
-
 async function openTranslationSettings(page: Page) {
   await page.getByTestId('sidebar-more-btn').click();
   await page.getByTestId('open-settings-btn').click();
@@ -228,21 +81,8 @@ test('translation stays hidden until it is turned on, then changes a page only w
   test.setTimeout(100_000);
   const mock = await startMockLibreTranslate();
   try {
-    await withServer(browser, async (page, appUrl) => {
-      await page.goto(appUrl);
-      await page.getByTestId('bootstrap-name-input').fill('Olivia Owner');
-      await page.getByTestId('bootstrap-email-input').fill('olivia@example.com');
-      await page.getByTestId('bootstrap-password-input').fill(PASSWORD);
-      await page.getByTestId('bootstrap-confirm-password-input').fill(PASSWORD);
-      await page.getByTestId('bootstrap-workspace-name-input').fill('Acme');
-      await page.getByTestId('bootstrap-submit-btn').click();
-      await expect(page.locator('[data-adapter-mode="server-api"]')).toBeVisible({
-        timeout: 15_000,
-      });
-
-      // The first page list replaces what the app showed while it was loading.
-      await page.waitForLoadState('networkidle');
-
+    // The mock service runs on this computer, which only this mode allows.
+    await withServer(browser, { YESSON_LOCAL_ONLY: 'true' }, async (page) => {
       const editor = page.getByTestId('yesson-editor').locator('.ProseMirror').first();
       const title = page.getByTestId('page-title-input').first();
       await page.getByTestId('sidebar-new-page-btn').first().click();

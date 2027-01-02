@@ -52,6 +52,38 @@ export function stopYjsUndoCapturing(state: EditorState): void {
   stock?.undoManager?.stopCapturing();
 }
 
+/**
+ * True for the empty line an editor shows when its page has no content, or none that has loaded
+ * yet. It may have a block ID, which menus need, but nothing that anybody wrote or chose.
+ */
+function isEmptyPlaceholder(doc: ProseMirrorNode): boolean {
+  const block = doc.childCount === 1 ? doc.firstChild! : null;
+  if (block?.type.name !== 'paragraph' || block.content.size > 0) return false;
+  const blank = block.type.create({ blockId: block.attrs['blockId'] as unknown });
+  return block.sameMarkup(blank);
+}
+
+/**
+ * Nothing may be written to a page that looks empty until somebody changes it. Its saved content
+ * can still be on the way, and Yjs would keep both: the page gained an empty line on every load.
+ */
+function isUntouchedPage(fragment: Y.XmlFragment, doc: ProseMirrorNode): boolean {
+  return fragment.length === 0 && isEmptyPlaceholder(doc);
+}
+
+/** `ySyncPlugin`, but leaving untouched pages alone. */
+function createStockSyncPlugin(fragment: Y.XmlFragment): Plugin {
+  const plugin = ySyncPlugin(fragment) as Plugin<{
+    binding: { _prosemirrorChanged: (doc: ProseMirrorNode) => void };
+  }>;
+  const { binding } = plugin.spec.state!.init({}, undefined as never);
+  const writeDocument = binding._prosemirrorChanged.bind(binding);
+  binding._prosemirrorChanged = (doc) => {
+    if (!isUntouchedPage(fragment, doc)) writeDocument(doc);
+  };
+  return plugin;
+}
+
 interface CachedHydratedYDoc {
   field: string;
   schema: Schema;
@@ -172,7 +204,7 @@ declare module '@tiptap/core' {
     yjsBinding: {
       yjsUndo: () => ReturnType;
       yjsRedo: () => ReturnType;
-      rebindYjsDocument: (nextYdoc: Y.Doc, options?: { deferEmptySeed?: boolean }) => ReturnType;
+      rebindYjsDocument: (nextYdoc: Y.Doc) => ReturnType;
     };
   }
 }
@@ -421,9 +453,7 @@ export class TargetedYjsSyncController {
   readonly fragment: Y.XmlFragment;
   readonly undoManager: Y.UndoManager | null;
   /** @internal Attached by `YjsBindingExtension` plugin view to enable O(1) in-place page switching (PERF-003). */
-  rebindHandler?:
-    | ((view: EditorView, nextYdoc: Y.Doc, options?: { deferEmptySeed?: boolean }) => boolean)
-    | undefined;
+  rebindHandler?: ((view: EditorView, nextYdoc: Y.Doc) => boolean) | undefined;
   private readonly blockIndex = new Map<string, Y.XmlElement>();
   private readonly nestedBlockIndex = new Map<string, Y.XmlElement>();
   private indexDirty = true;
@@ -544,6 +574,9 @@ export class TargetedYjsSyncController {
     tr: Transaction,
   ): 'fast' | 'structural' | 'noop' {
     if (!tr.docChanged || tr.getMeta('yjsRemoteUpdate')) {
+      return 'noop';
+    }
+    if (isUntouchedPage(this.fragment, newState.doc)) {
       return 'noop';
     }
 
@@ -872,7 +905,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
           return controller.redo();
         },
       rebindYjsDocument:
-        (nextYdoc: Y.Doc, options?: { deferEmptySeed?: boolean }) =>
+        (nextYdoc: Y.Doc) =>
         ({ tr, state, view, dispatch }) => {
           tr.setMeta('preventDispatch', true);
           if (this.options.syncMode === 'stock' || Boolean(this.options.awareness)) {
@@ -883,7 +916,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
             return false;
           }
           if (!dispatch) return true;
-          return controller.rebindHandler(view, nextYdoc, options);
+          return controller.rebindHandler(view, nextYdoc);
         },
     };
   },
@@ -906,7 +939,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
 
     if (this.options.syncMode === 'stock' || Boolean(this.options.awareness)) {
       const fragment = this.options.document.getXmlFragment(this.options.field);
-      const plugins: Plugin[] = [ySyncPlugin(fragment)];
+      const plugins: Plugin[] = [createStockSyncPlugin(fragment)];
       if (this.options.enableUndo) {
         const undoManager = new Y.UndoManager(fragment, {
           trackedOrigins: new Set([ySyncPluginKey, YESSON_YJS_RESTORE_ORIGIN]),
@@ -955,10 +988,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
           },
         },
         view(editorView) {
-          const hydrateControllerIntoView = (
-            controller: TargetedYjsSyncController,
-            deferEmptySeed = false,
-          ) => {
+          const hydrateControllerIntoView = (controller: TargetedYjsSyncController) => {
             const schema = editorView.state.schema;
             if (controller.fragment.length > 0) {
               const cachedDoc = getCachedHydratedProseMirrorDoc(
@@ -993,35 +1023,8 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
                   controller.rebuildIndex();
                 }
               }
-            } else if (!deferEmptySeed) {
-              const emptyPara = schema.nodes['paragraph']?.createAndFill();
-              if (emptyPara) {
-                const resetTr = editorView.state.tr
-                  .replaceWith(0, editorView.state.doc.content.size, emptyPara)
-                  .setMeta('yjsRemoteUpdate', true)
-                  .setMeta('yjsInitialHydrate', true)
-                  .setMeta('addToHistory', false);
-                try {
-                  resetTr.setSelection(TextSelection.atStart(resetTr.doc));
-                } catch {
-                  // ignore
-                }
-                editorView.dispatch(resetTr);
-              }
-              if (editorView.state.doc.content.size > 0) {
-                controller.ydoc.transact(() => {
-                  prosemirrorToYXmlFragment(editorView.state.doc, controller.fragment);
-                }, YESSON_YJS_INITIAL_SEED_ORIGIN);
-                setCachedHydratedProseMirrorDoc(
-                  controller.ydoc,
-                  controller.field,
-                  schema,
-                  editorView.state.doc,
-                );
-                controller.rebuildIndex();
-              }
             } else {
-              // Deferred seed (waiting on IDB or remote sync): clear previous page's content cleanly
+              // No content, or none that has loaded yet: show an empty line in its place.
               const emptyPara = schema.nodes['paragraph']?.createAndFill();
               if (emptyPara) {
                 const clearTr = editorView.state.tr
@@ -1253,11 +1256,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
             );
           };
 
-          const rebindHandler = (
-            _view: EditorView,
-            nextYdoc: Y.Doc,
-            options?: { deferEmptySeed?: boolean },
-          ): boolean => {
+          const rebindHandler = (_view: EditorView, nextYdoc: Y.Doc): boolean => {
             if (holder.current.ydoc === nextYdoc) {
               return true;
             }
@@ -1283,7 +1282,7 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
             nextController.rebindHandler = rebindHandler;
             holder.current = nextController;
             nextController.fragment.observeDeep(onRemoteChange);
-            hydrateControllerIntoView(nextController, options?.deferEmptySeed ?? false);
+            hydrateControllerIntoView(nextController);
             return true;
           };
 
@@ -1292,8 +1291,8 @@ export const YjsBindingExtension = Extension.create<YjsBindingOptions>({
           // Initial hydration on mount
           const initialController = holder.current;
           if (initialController.fragment.length > 0) {
-            hydrateControllerIntoView(initialController, false);
-          } else if (editorView.state.doc.content.size > 0) {
+            hydrateControllerIntoView(initialController);
+          } else if (!isEmptyPlaceholder(editorView.state.doc)) {
             initialController.ydoc.transact(() => {
               prosemirrorToYXmlFragment(editorView.state.doc, initialController.fragment);
             }, YESSON_YJS_INITIAL_SEED_ORIGIN);

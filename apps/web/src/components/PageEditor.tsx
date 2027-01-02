@@ -221,7 +221,6 @@ export interface PageEditorProps {
   disableBuiltInHistoryDrawer?: boolean | undefined;
   verificationSlot?: React.ReactNode;
   isOffline?: boolean | undefined;
-  deferEmptyContentSeed?: boolean | undefined;
   /** Defers Tiptap `new Editor(...)` by one animation frame so Side Peek shell renders immediately without a >50ms frame spike (PERF-003). */
   deferEditorMount?: boolean | undefined;
 }
@@ -453,7 +452,6 @@ export function PageEditor({
   disableBuiltInHistoryDrawer = false,
   verificationSlot,
   isOffline = false,
-  deferEmptyContentSeed = false,
   deferEditorMount = false,
 }: PageEditorProps) {
   const { formatPrefs, t, tSource } = useI18n();
@@ -480,8 +478,6 @@ export function PageEditor({
   const knownSuggestionIdsRef = useRef<Set<string>>(new Set());
   const onSuggestionActionRef = useRef(onSuggestionAction);
   onSuggestionActionRef.current = onSuggestionAction;
-  const deferEmptyContentSeedRef = useRef(deferEmptyContentSeed);
-  deferEmptyContentSeedRef.current = deferEmptyContentSeed;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasSize = usePageCanvasSize(containerRef);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -1173,8 +1169,6 @@ export function PageEditor({
       if (ownsYdoc) {
         ownedYdoc = ydoc;
       }
-      const hasInitialContent =
-        deferEmptyContentSeedRef.current || ydoc.getXmlFragment('prosemirror').length > 0;
       const initUser = currentUserRef.current;
 
       const created = new Editor({
@@ -1199,14 +1193,6 @@ export function PageEditor({
             suggestingModeRef.current && canCommentRef.current && !isLockedRef.current,
           ...(initUser ? { suggestionAuthor: { id: initUser.id, name: initUser.name } } : {}),
         }),
-        ...(hasInitialContent
-          ? {}
-          : {
-              content: {
-                type: 'doc',
-                content: [{ type: 'paragraph', content: [] }],
-              },
-            }),
         onTransaction: ({ editor: ed, transaction }) => {
           syncUiFromEditorRef.current(ed, transaction);
           if (transaction.docChanged && !transaction.getMeta('yjsInitialHydrate')) {
@@ -1363,9 +1349,7 @@ export function PageEditor({
       }
     }
     if (!hasCollaborativeAwareness && externalYdoc) {
-      editor.commands.rebindYjsDocument(externalYdoc, {
-        deferEmptySeed: deferEmptyContentSeedRef.current,
-      });
+      editor.commands.rebindYjsDocument(externalYdoc);
     }
   }, [
     editor,

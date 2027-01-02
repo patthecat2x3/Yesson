@@ -214,10 +214,6 @@ export function PageEditorHost({
       jumpBlockNonce={isPrimary ? pagesCtrl.jumpBlockNonce : 0}
       ydoc={paneYDoc}
       isOffline={isOffline}
-      deferEmptyContentSeed={
-        effectiveRealtime.canConnectRemote ||
-        !pagesCtrl.offlineYjsRef.current.get(workspace.activeWorkspaceId, page.id)?.synced
-      }
       awareness={effectiveUseCollaborativeAwareness ? effectiveRealtime.awareness : null}
       presenceUser={pagesCtrl.localPresenceUser}
       syncedBlockRegistry={pagesCtrl.syncedRegistry}
