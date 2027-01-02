@@ -1,10 +1,11 @@
+import type { ShareSnapshot } from '@yesson/contracts';
 import type { ClientPermissionLevel } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import type { WorkspacePageRecord } from '../types/page';
 
 export type ClientGeneralAccessMode = 'private' | 'workspace' | 'public_link';
 
-export type ClientShareSubjectType = 'user' | 'group' | 'guest';
+export type ClientShareSubjectType = 'user' | 'group' | 'guest' | 'teamspace';
 
 export interface ClientWorkspaceGroup {
   id: string;
@@ -63,6 +64,8 @@ export interface ResolvedPageShareState {
   restrictAccess: boolean;
   generalAccess: ResolvedGeneralAccess;
   entries: ResolvedShareEntry[];
+  /** Whether the signed-in person may change sharing. Set for pages on a connected server. */
+  canShare?: boolean;
 }
 
 export const EMPTY_SHARE_CONFIG: ClientPageShareConfig = {
@@ -80,7 +83,7 @@ const LEVEL_RANK: Record<ClientPermissionLevel, number> = {
 };
 
 export function personEmail(person: WorkspacePerson): string {
-  return `${person.handle}@yesson.local`;
+  return person.email || `${person.handle}@yesson.local`;
 }
 
 /**
@@ -218,4 +221,103 @@ export function removeShareRuleFromConfig(
 export function isValidEmailAddress(value: string): boolean {
   const trimmed = value.trim();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+}
+
+/** Identifies an invite that was sent to an email address and is not accepted yet. */
+export function pendingInviteSubjectId(email: string): string {
+  return `guest:${email}`;
+}
+
+/** Share Menu state for a page whose sharing is stored on a server. */
+export function shareSnapshotToState(
+  snapshot: ShareSnapshot,
+  people: readonly WorkspacePerson[],
+  groups: readonly ClientWorkspaceGroup[],
+): ResolvedPageShareState {
+  const entries = snapshot.entries.map((entry): ResolvedShareEntry => {
+    const avatar =
+      entry.subject_type === 'group'
+        ? (groups.find((g) => g.id === entry.subject_id)?.icon ?? '👥')
+        : entry.subject_type === 'teamspace'
+          ? '🏛️'
+          : (people.find((p) => p.id === entry.subject_id)?.avatar ??
+            (entry.display_name.charAt(0).toUpperCase() || '👤'));
+    return {
+      id: entry.rule_id,
+      subjectType: entry.subject_type,
+      subjectId: entry.subject_id,
+      displayName: entry.display_name,
+      email: entry.email,
+      avatar,
+      level: entry.level,
+      inherited: entry.inherited,
+      sourcePageId: entry.source_block_id,
+      sourcePageTitle: entry.source_block_title || 'Untitled',
+    };
+  });
+  const pending = snapshot.pending_invites.map((invite): ResolvedShareEntry => ({
+    id: invite.id,
+    subjectType: 'guest',
+    subjectId: pendingInviteSubjectId(invite.email),
+    displayName: invite.email,
+    email: invite.email,
+    avatar: '✉️',
+    level: invite.level,
+    pending: true,
+    inherited: false,
+    sourcePageId: snapshot.block_id,
+    sourcePageTitle: snapshot.title,
+  }));
+  const general = snapshot.general_access;
+  return {
+    pageId: snapshot.block_id,
+    isChildPage: !snapshot.is_top_level,
+    restrictAccess: snapshot.restrict_access,
+    generalAccess: {
+      mode: general.mode,
+      level: general.level,
+      source: general.source,
+      inheritedFromPageId: general.inherited_from_block_id,
+      inheritedFromTitle:
+        general.source === 'inherited' ? general.inherited_from_title || 'Untitled' : null,
+    },
+    entries: [...entries, ...pending],
+    canShare: snapshot.capabilities.can_share,
+  };
+}
+
+/** The state to show while a new or changed entry is being saved. */
+export function withShareEntry(
+  state: ResolvedPageShareState,
+  rule: ClientShareRule,
+): ResolvedPageShareState {
+  const saved: ResolvedShareEntry = {
+    ...rule,
+    inherited: false,
+    sourcePageId: state.pageId,
+    sourcePageTitle: '',
+  };
+  const index = state.entries.findIndex(
+    (e) => e.subjectType === rule.subjectType && e.subjectId === rule.subjectId,
+  );
+  return {
+    ...state,
+    entries:
+      index < 0
+        ? [...state.entries, saved]
+        : state.entries.map((entry, i) => (i === index ? { ...entry, ...saved } : entry)),
+  };
+}
+
+export function withoutShareEntry(
+  state: ResolvedPageShareState,
+  subjectType: ClientShareSubjectType,
+  subjectId: string,
+): ResolvedPageShareState {
+  return {
+    ...state,
+    entries: state.entries.filter(
+      (e) => !(e.subjectType === subjectType && e.subjectId === subjectId),
+    ),
+  };
 }

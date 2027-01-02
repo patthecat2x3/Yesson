@@ -2,6 +2,7 @@ import { type EffectiveSecurityPolicy, type SearchQueryInput, isUuidV7 } from '@
 import { useCallback, useMemo } from 'react';
 import type { AuthSessionController } from '../hooks/useAuthSession';
 import type { CollaborationController } from '../hooks/useCollaborationController';
+import type { NotificationPreferencesController } from '../hooks/useNotificationPreferencesSync';
 import type { DesktopIntegration } from '../hooks/useDesktopIntegration';
 import type { OverlayManager } from '../hooks/useOverlayManager';
 import type { PagesController } from '../hooks/usePagesController';
@@ -33,6 +34,7 @@ export interface AppShellModalsProps {
   desktop: DesktopIntegration;
   prefs: UserPreferences;
   updatePreferences: (patch: Partial<UserPreferences>) => void;
+  notificationPreferences: NotificationPreferencesController;
   resolvedTheme: 'light' | 'dark';
   isOffline: boolean;
   onToggleTheme: () => void;
@@ -49,6 +51,7 @@ export function AppShellModals({
   desktop,
   prefs,
   updatePreferences,
+  notificationPreferences,
   resolvedTheme,
   isOffline,
   onToggleTheme,
@@ -131,7 +134,11 @@ export function AppShellModals({
                 embedded
                 pageTitle={peekPage.title}
                 shareState={collab.peekPageShareState}
-                canShare={collab.permissionLevel === 'full_access'}
+                canShare={
+                  collab.permissionLevel === 'full_access' &&
+                  collab.peekPageShareState.canShare !== false
+                }
+                onOpen={() => void collab.refreshShare(peekPage.id).catch(() => {})}
                 people={workspace.workspacePeople}
                 groups={workspace.workspaceGroups}
                 onInvite={(payload) => collab.handleShareInviteForPage(peekPage.id, payload)}
@@ -209,6 +216,12 @@ export function AppShellModals({
           initialTab={overlay.settingsInitialTab}
           prefs={prefs}
           onUpdatePrefs={updatePreferences}
+          notificationPreferences={notificationPreferences}
+          onLoadTeamspaceMembers={
+            workspace.adapterMode === 'server-api' && auth.authenticatedUser
+              ? workspace.loadTeamspaceMembers
+              : undefined
+          }
           activeWorkspace={workspace.activeWorkspace}
           teamspaces={workspaceTeamspaces}
           onRenameWorkspace={workspace.handleRenameWorkspace}

@@ -29,6 +29,9 @@ import { CommentsService } from './modules/comments/service.js';
 import { registerInboxRoutes } from './modules/inbox/routes.js';
 import { InboxService, ReminderScheduler } from './modules/inbox/service.js';
 import { registerNotificationRoutes } from './modules/notifications/routes.js';
+import { registerCustomEmojiRoutes } from './modules/emojis/routes.js';
+import { CustomEmojiService } from './modules/emojis/service.js';
+import { NotificationPreferencesService } from './modules/notifications/preferences.js';
 import { type EmailDigestTransport, SmtpEmailTransport } from './modules/notifications/smtp.js';
 import { NotificationWorker, NotificationWorkerScheduler } from './modules/notifications/worker.js';
 import { registerUpdateRoutes } from './modules/updates/routes.js';
@@ -753,7 +756,13 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       emailTransport,
       config.smtpFrom,
     );
-    registerNotificationRoutes(app, notificationWorker, securityPolicyService);
+    registerNotificationRoutes(
+      app,
+      notificationWorker,
+      new NotificationPreferencesService(db),
+      securityPolicyService,
+    );
+    registerCustomEmojiRoutes(app, new CustomEmojiService(db, identityService));
 
     const graphService = new GraphService(db, undefined, permissionsService);
     registerGraphRoutes(app, graphService);
@@ -891,7 +900,11 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
           routeUrl.includes('/general-access') ||
           routeUrl.includes('/restrict-access')
         ) {
-          const blockId = params['id'] ?? params['blockId'] ?? params['pageId'];
+          const blockId =
+            params['id'] ??
+            params['blockId'] ??
+            params['pageId'] ??
+            request.changedPermissionBlockId;
           if (blockId) {
             activeRealtime.revokeConnections({
               blockId,

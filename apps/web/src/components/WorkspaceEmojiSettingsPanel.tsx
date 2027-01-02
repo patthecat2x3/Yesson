@@ -9,6 +9,8 @@ import {
   useCustomEmojis,
 } from '../lib/custom-emoji';
 import { useI18n } from '../lib/i18n/I18nProvider';
+import { localizeNotice } from '../lib/i18n/translate';
+import { IdentityApiError } from '../lib/identity-api';
 import { useResolvedMediaUrl } from '../lib/local-blob-store';
 
 function CustomEmojiThumb({ url, alt }: { url: string; alt: string }) {
@@ -35,7 +37,7 @@ export function WorkspaceEmojiSettingsPanel({
   workspaceId,
   currentUserName = 'Local User',
 }: WorkspaceEmojiSettingsPanelProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const emojis = useCustomEmojis(workspaceId);
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
@@ -44,6 +46,7 @@ export function WorkspaceEmojiSettingsPanel({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -108,14 +111,27 @@ export function WorkspaceEmojiSettingsPanel({
       });
       resetForm();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('emoji.couldNotSaveCustomEmoji'));
+      setError(
+        err instanceof IdentityApiError && err.status === 409
+          ? t('emoji.nameAlreadyTaken')
+          : err instanceof Error
+            ? localizeNotice(locale, err.message)
+            : t('emoji.couldNotSaveCustomEmoji'),
+      );
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = (item: CustomWorkspaceEmoji) => {
-    deleteCustomEmoji(workspaceId, item.id);
+    setDeleteError(null);
+    deleteCustomEmoji(workspaceId, item.id).catch((err: unknown) =>
+      setDeleteError(
+        err instanceof IdentityApiError && err.status === 403
+          ? t('emoji.onlyCreatorOrAdminCanDelete')
+          : t('emoji.couldNotDeleteCustomEmoji'),
+      ),
+    );
   };
 
   return (
@@ -234,6 +250,12 @@ export function WorkspaceEmojiSettingsPanel({
         </div>
       )}
 
+      {deleteError && (
+        <Callout variant="critical" data-testid="emoji-delete-error">
+          {deleteError}
+        </Callout>
+      )}
+
       {emojis.length > 0 && (
         <div
           className="yesson-input-shell flex h-8 max-w-xs items-center gap-2 rounded-[var(--yesson-radius-sm,6px)] border px-2.5"
@@ -293,7 +315,9 @@ export function WorkspaceEmojiSettingsPanel({
                     :{item.shortcode}:
                   </div>
                   <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                    {t('emoji.addedByCreatedBy', { createdBy: item.createdBy })}
+                    {item.createdBy
+                      ? t('emoji.addedByCreatedBy', { createdBy: item.createdBy })
+                      : t('emoji.addedByFormerMember')}
                   </div>
                 </div>
               </div>

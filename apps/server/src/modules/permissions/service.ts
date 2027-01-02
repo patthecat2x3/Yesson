@@ -8,11 +8,16 @@ import {
   levelSatisfiesAction,
   rankToEffectivePermissionLevel,
 } from '@yesson/contracts';
-import { type Kysely, type RawBuilder, sql } from 'kysely';
+import { type Kysely, type RawBuilder, type Transaction, sql } from 'kysely';
 import type { Database, PermissionRuleRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { IdentityService, ResolvedActorContext } from '../identity/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
+import {
+  hasOtherFullAccessRule,
+  pinFullAccess,
+  preserveImplicitAccess,
+} from './implicit-access.js';
 import { buildAclCteBody, buildReadableBlockIdsSubquery } from './sql-predicates.js';
 import { toIso } from '../../lib/helpers.js';
 
@@ -28,6 +33,15 @@ function serializeRule(row: PermissionRuleRow): PermissionRule {
     created_at: toIso(row.created_at),
     updated_at: toIso(row.updated_at),
   };
+}
+
+function isOwnFullAccessRule(row: PermissionRuleRow, actorId: string | null): boolean {
+  return (
+    actorId !== null &&
+    row.subject_id === actorId &&
+    (row.subject_type === 'user' || row.subject_type === 'guest') &&
+    row.level === 'full_access'
+  );
 }
 
 interface EffectiveAclQueryRow {
@@ -243,6 +257,14 @@ export class PermissionsService {
 
       const existing = await existingQuery.executeTakeFirst();
 
+      if (existing) {
+        if (isOwnFullAccessRule(existing, actorId) && input.level !== 'full_access') {
+          await this.assertNotLastFullAccess(trx, existing);
+        }
+      } else if (input.keep_general_access) {
+        await preserveImplicitAccess(trx, input.workspace_id, input.block_id);
+      }
+
       const saved = existing
         ? await trx
             .updateTable('permission_rule')
@@ -289,11 +311,25 @@ export class PermissionsService {
     });
   }
 
+  /** Keeps people from removing their own way to manage a page that nobody else can manage. */
+  private async assertNotLastFullAccess(
+    trx: Transaction<Database>,
+    rule: PermissionRuleRow,
+  ): Promise<void> {
+    if (!(await hasOtherFullAccessRule(trx, rule.workspace_id, rule.block_id, rule.id))) {
+      throw new HttpError(
+        409,
+        'conflict',
+        'Give someone else full access before you give up your own',
+      );
+    }
+  }
+
   async deleteRule(
     workspaceId: string,
     ruleId: string,
     actorId: string | null = null,
-  ): Promise<{ deleted: true; id: string }> {
+  ): Promise<{ deleted: true; id: string; block_id: string }> {
     const existing = await this.db
       .selectFrom('permission_rule')
       .selectAll()
@@ -308,6 +344,9 @@ export class PermissionsService {
     await this.assertCan(workspaceId, existing.block_id, actorId, 'share');
 
     await this.db.transaction().execute(async (trx) => {
+      if (isOwnFullAccessRule(existing, actorId)) {
+        await this.assertNotLastFullAccess(trx, existing);
+      }
       await trx
         .deleteFrom('permission_rule')
         .where('workspace_id', '=', workspaceId)
@@ -330,7 +369,7 @@ export class PermissionsService {
         .execute();
     });
 
-    return { deleted: true, id: ruleId };
+    return { deleted: true, id: ruleId, block_id: existing.block_id };
   }
 
   async setRestrictAccess(
@@ -343,7 +382,7 @@ export class PermissionsService {
 
     const block = await this.db
       .selectFrom('block')
-      .select(['id', 'deleted_at'])
+      .select(['id', 'parent_id', 'restrict_access', 'deleted_at'])
       .where('workspace_id', '=', workspaceId)
       .where('id', '=', blockId)
       .executeTakeFirst();
@@ -354,6 +393,11 @@ export class PermissionsService {
 
     const now = new Date();
     await this.db.transaction().execute(async (trx) => {
+      if (!restrictAccess && block.restrict_access && block.parent_id) {
+        // The page inherits again. If its parent is only implicitly open, the rules this page
+        // gathered while restricted would keep it closed.
+        await preserveImplicitAccess(trx, workspaceId, blockId, block.parent_id);
+      }
       await trx
         .updateTable('block')
         .set({ restrict_access: restrictAccess, updated_at: now })
@@ -363,31 +407,7 @@ export class PermissionsService {
 
       // When enabling restrict_access, ensure the acting user retains explicit full_access
       if (restrictAccess && actorId) {
-        const existingActorRule = await trx
-          .selectFrom('permission_rule')
-          .select('id')
-          .where('workspace_id', '=', workspaceId)
-          .where('block_id', '=', blockId)
-          .where('subject_type', '=', 'user')
-          .where('subject_id', '=', actorId)
-          .executeTakeFirst();
-
-        if (!existingActorRule) {
-          await trx
-            .insertInto('permission_rule')
-            .values({
-              id: createUuidV7(),
-              workspace_id: workspaceId,
-              block_id: blockId,
-              subject_type: 'user',
-              subject_id: actorId,
-              level: 'full_access',
-              created_by: actorId,
-              created_at: now,
-              updated_at: now,
-            })
-            .execute();
-        }
+        await pinFullAccess(trx, workspaceId, blockId, actorId);
       }
 
       await trx

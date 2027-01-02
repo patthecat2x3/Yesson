@@ -1,8 +1,11 @@
 import { APP_VERSION } from '../lib/app-version';
 import { areTestHooksEnabled } from '../lib/test-hooks';
+import type { NotificationPreferencesController } from '../hooks/useNotificationPreferencesSync';
 import type {
+  DigestCadence,
   HealthResponse,
   MetaResponse,
+  NotificationPreferencesPatch,
   SecurityToggleKey,
   TeamspaceSecurityPolicy,
   User as AuthUser,
@@ -129,6 +132,10 @@ export interface SettingsModalProps {
   statusError: string | null;
   statusLoading: boolean;
   onRefreshStatus: () => void;
+  /** Saves notification choices to the server while connected to one. */
+  notificationPreferences?: NotificationPreferencesController | undefined;
+  /** Given when teamspace members are stored on a server and have to be loaded. */
+  onLoadTeamspaceMembers?: ((teamspaceId: string) => Promise<void>) | undefined;
   currentUser?: WorkspacePerson;
   people?: readonly WorkspacePerson[];
   permissionLevel?: ClientPermissionLevel;
@@ -232,6 +239,8 @@ export function SettingsModal({
   statusError,
   statusLoading,
   onRefreshStatus,
+  notificationPreferences,
+  onLoadTeamspaceMembers,
   currentUser,
   people = [],
   permissionLevel = 'full_access',
@@ -287,6 +296,13 @@ export function SettingsModal({
     initialTab === 'status' ? 'workspace' : initialTab === 'mcp' ? 'connections' : initialTab,
   );
   const [isMaximized, setIsMaximized] = useState(false);
+  const teamspaceIds = teamspaces.map((ts) => ts.id).join(' ');
+  useEffect(() => {
+    if (tab !== 'teamspaces' || !onLoadTeamspaceMembers) return;
+    for (const teamspaceId of teamspaceIds.split(' ').filter(Boolean)) {
+      void onLoadTeamspaceMembers(teamspaceId);
+    }
+  }, [onLoadTeamspaceMembers, tab, teamspaceIds]);
   const [showServerTabsInLocal, setShowServerTabsInLocal] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(initialTab === 'status');
   const [searchQuery, setSearchQuery] = useState('');
@@ -297,18 +313,10 @@ export function SettingsModal({
   const notifyMentions = prefs.notifications?.mentions ?? true;
   const notifyReplies = prefs.notifications?.replies ?? true;
   const notifyReminders = prefs.notifications?.reminders ?? true;
-  const updateNotificationPref = (
-    patch: Partial<{ mentions: boolean; replies: boolean; reminders: boolean }>,
-  ) => {
-    onUpdatePrefs({
-      notifications: {
-        mentions: notifyMentions,
-        replies: notifyReplies,
-        reminders: notifyReminders,
-        ...patch,
-      },
-    });
-  };
+  const notifyPageUpdates = prefs.notifications?.pageUpdates ?? true;
+  const serverNotificationPrefs = notificationPreferences?.serverPrefs ?? null;
+  const updateNotificationPref = (patch: NotificationPreferencesPatch) =>
+    notificationPreferences?.updateNotificationPreferences(patch);
   const [quickSearchKeyDraft, setQuickSearchKeyDraft] = useState(
     desktopConfig?.quickSearchShortcut ?? 'CmdOrControl+Shift+Space',
   );
@@ -1189,7 +1197,7 @@ export function SettingsModal({
                     <Switch
                       data-testid="settings-notify-replies-switch"
                       checked={notifyReplies}
-                      onCheckedChange={(checked) => updateNotificationPref({ replies: checked })}
+                      onCheckedChange={(checked) => updateNotificationPref({ comments: checked })}
                       ariaLabel={t('settings.toggleCommentReplyNotifications')}
                     />
                   </div>
@@ -1207,6 +1215,76 @@ export function SettingsModal({
                       ariaLabel={t('settings.toggleReminderNotifications')}
                     />
                   </div>
+                  <div className="flex items-center justify-between gap-4 py-3.5">
+                    <div className="space-y-0.5">
+                      <div className="text-[13.5px] font-medium">{t('settings.pageUpdates')}</div>
+                      <div className="text-[12px]" style={{ color: 'var(--yesson-text-muted)' }}>
+                        {t('settings.notifyWhenFollowedPagesChange')}
+                      </div>
+                    </div>
+                    <Switch
+                      data-testid="settings-notify-page-updates-switch"
+                      checked={notifyPageUpdates}
+                      onCheckedChange={(checked) =>
+                        updateNotificationPref({ page_updates: checked })
+                      }
+                      ariaLabel={t('settings.togglePageUpdateNotifications')}
+                    />
+                  </div>
+                  {serverNotificationPrefs && (
+                    <>
+                      <div className="flex items-center justify-between gap-4 py-3.5">
+                        <div className="space-y-0.5">
+                          <div className="text-[13.5px] font-medium">
+                            {t('settings.desktopNotifications')}
+                          </div>
+                          <div
+                            className="text-[12px]"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            {t('settings.showNewInboxItemsOutsideTheApp')}
+                          </div>
+                        </div>
+                        <Switch
+                          data-testid="settings-notify-desktop-switch"
+                          checked={serverNotificationPrefs.desktop_enabled}
+                          onCheckedChange={(checked) =>
+                            updateNotificationPref({ desktop_enabled: checked })
+                          }
+                          ariaLabel={t('settings.toggleDesktopNotifications')}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-4 py-3.5">
+                        <div className="space-y-0.5">
+                          <div className="text-[13.5px] font-medium">
+                            {t('settings.emailSummary')}
+                          </div>
+                          <div
+                            className="text-[12px]"
+                            style={{ color: 'var(--yesson-text-muted)' }}
+                          >
+                            {t('settings.emailUnreadInboxItems')}
+                          </div>
+                        </div>
+                        <Select
+                          size="sm"
+                          data-testid="settings-notify-digest-select"
+                          ariaLabel={t('settings.emailSummary')}
+                          value={serverNotificationPrefs.digest_cadence}
+                          onValueChange={(value) =>
+                            updateNotificationPref({ digest_cadence: value as DigestCadence })
+                          }
+                          className="min-w-[148px]"
+                          options={[
+                            { value: 'instant', label: t('settings.digestAsSoonAsPossible') },
+                            { value: 'daily', label: t('settings.digestDaily') },
+                            { value: 'weekly', label: t('settings.digestWeekly') },
+                            { value: 'off', label: t('settings.digestOff') },
+                          ]}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               </section>
             )}
@@ -1694,7 +1772,8 @@ export function SettingsModal({
                         ];
                       const effectiveMembers =
                         ts.members ??
-                        (currentUser
+                        // On a server, an unknown list must not look like a list of one.
+                        (currentUser && !onLoadTeamspaceMembers
                           ? [
                               {
                                 userId: currentUser.id,
@@ -1759,7 +1838,7 @@ export function SettingsModal({
                             />
                           )}
 
-                          {onUpdateTeamspaceGovernance && (
+                          {onUpdateTeamspaceGovernance && effectiveMembers.length > 0 && (
                             <div
                               data-testid={`teamspace-${ts.id}-members`}
                               className="py-3 space-y-2.5"
@@ -1797,10 +1876,9 @@ export function SettingsModal({
                                       });
                                     }}
                                     className="min-w-[144px]"
-                                    options={people.map((p) => ({
-                                      value: p.id,
-                                      label: p.name,
-                                    }))}
+                                    options={people
+                                      .filter((p) => !p.isGuest)
+                                      .map((p) => ({ value: p.id, label: p.name }))}
                                   />
                                 )}
                               </div>

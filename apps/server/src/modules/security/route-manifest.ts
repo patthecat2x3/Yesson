@@ -948,6 +948,26 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
   secured('DELETE', '/internal/reminders/:id', 'workspace_acl', 'Delete reminder'),
   secured('POST', '/internal/reminders/process-due', 'workspace_admin', 'Process due reminders'),
   secured('GET', '/internal/inbox', 'workspace_acl', 'List inbox notifications'),
+  secured(
+    'GET',
+    '/api/notifications/preferences',
+    'workspace_acl',
+    'Read own notification preferences',
+  ),
+  secured(
+    'PATCH',
+    '/api/notifications/preferences',
+    'workspace_acl',
+    'Update own notification preferences',
+  ),
+  secured('GET', '/api/workspaces/:workspaceId/emojis', 'workspace_acl', 'List custom emoji'),
+  secured('POST', '/api/workspaces/:workspaceId/emojis', 'workspace_acl', 'Add a custom emoji'),
+  secured(
+    'DELETE',
+    '/api/workspaces/:workspaceId/emojis/:emojiId',
+    'workspace_acl',
+    'Delete a custom emoji',
+  ),
   secured('POST', '/internal/inbox', 'workspace_acl', 'Create inbox notification'),
   secured('PATCH', '/internal/inbox/:id', 'workspace_acl', 'Update inbox notification'),
   secured(

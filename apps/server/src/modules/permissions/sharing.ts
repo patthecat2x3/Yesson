@@ -14,6 +14,7 @@ import type { Database } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import type { IdentityService } from '../identity/service.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
+import { pinFullAccess } from './implicit-access.js';
 import type { PermissionsService } from './service.js';
 
 interface ChainRow {
@@ -373,33 +374,16 @@ export class SharingService {
           .execute();
       }
 
-      if (input.mode === 'private' && actor?.userId) {
-        // Pin the acting user so the page never falls back to implicit workspace access.
-        const subjectType = actor.workspaceRole === 'guest' ? 'guest' : 'user';
-        const existing = await trx
-          .selectFrom('permission_rule')
-          .select('id')
-          .where('workspace_id', '=', workspaceId)
-          .where('block_id', '=', blockId)
-          .where('subject_type', '=', subjectType)
-          .where('subject_id', '=', actor.userId)
-          .executeTakeFirst();
-        if (!existing) {
-          await trx
-            .insertInto('permission_rule')
-            .values({
-              id: createUuidV7(),
-              workspace_id: workspaceId,
-              block_id: blockId,
-              subject_type: subjectType,
-              subject_id: actor.userId,
-              level: 'full_access',
-              created_by: ctx.actorId,
-              created_at: now,
-              updated_at: now,
-            })
-            .execute();
-        }
+      if (actor?.userId && input.level !== 'full_access') {
+        // Pin the acting user: these rules replace the implicit access they may be relying on,
+        // and a private page without rules would be open to the workspace again.
+        await pinFullAccess(
+          trx,
+          workspaceId,
+          blockId,
+          actor.userId,
+          actor.workspaceRole === 'guest' ? 'guest' : 'user',
+        );
       }
 
       await trx
@@ -451,6 +435,7 @@ export class SharingService {
           subject_type: 'group',
           subject_id: input.group_id,
           level: input.level,
+          keep_general_access: true,
         },
         ctx.actorId,
       );
@@ -477,6 +462,7 @@ export class SharingService {
           subject_type: subjectType,
           subject_id: user.id,
           level: input.level,
+          keep_general_access: true,
         },
         ctx.actorId,
       );

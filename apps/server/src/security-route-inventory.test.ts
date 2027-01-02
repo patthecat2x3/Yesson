@@ -123,6 +123,7 @@ function materializeRouteUrl(
     .replace(':deliveryId', ids.deliveryId)
     .replace(':grantId', ids.grantId)
     .replace(':jobId', ids.jobId)
+    .replace(':emojiId', ids.jobId)
     .replace(':chunkId', ids.jobId)
     .replace(':remoteId', ids.jobId)
     .replace(':slug', ids.slug)
@@ -281,6 +282,15 @@ function buildStrictProbeRequest(
   }
 
   // Route-specific minimal valid payloads targeting Workspace A
+  if (tpl === '/api/notifications/preferences') {
+    return { url: finalUrl, payload: { workspace_id: ids.workspaceId, mentions: false } };
+  }
+  if (tpl.endsWith('/emojis')) {
+    return {
+      url: finalUrl,
+      payload: { shortcode: 'probe', media_url: `/internal/blobs/${ids.blobId}` },
+    };
+  }
   if (tpl.endsWith('/members') && tpl.includes('/workspaces/')) {
     return { url: finalUrl, payload: { user_id: ids.userId, role: 'member' } };
   }

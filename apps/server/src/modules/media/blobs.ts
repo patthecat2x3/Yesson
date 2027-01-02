@@ -961,6 +961,18 @@ export class BlobAssetService {
     return row !== undefined;
   }
 
+  /** True while `asset` is registered as a custom emoji of its own workspace. */
+  async isCustomEmoji(asset: BlobAsset): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('workspace_custom_emojis')
+      .select('id')
+      .where('workspace_id', '=', asset.workspace_id)
+      .where('media_url', '=', `/internal/blobs/${asset.id}`)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   /**
    * Finds all active (non-deleted) block IDs in `workspaceId` that own or
    * reference `blobId` (used to enforce page-level ACLs when `block_id` is omitted).

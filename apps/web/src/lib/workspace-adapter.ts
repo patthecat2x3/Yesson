@@ -282,6 +282,9 @@ export function teamspaceDtoToRecord(dto: Teamspace): TeamspaceRecord {
     description: dto.description ?? '',
     visibility: dto.visibility,
     isDefault: dto.is_default,
+    memberCount: dto.member_count,
+    currentUserRole: dto.current_user_role,
+    isMember: dto.is_member,
     securityPolicy: dto.security_policy,
     archivedAt: dto.archived_at ?? null,
   };
@@ -972,6 +975,7 @@ export class WorkspaceDataAdapter {
     icon?: string;
     description?: string;
     visibility?: 'open' | 'closed' | 'private';
+    isDefault?: boolean;
   }): Promise<Teamspace> {
     return this.requestJson<Teamspace>(`${getApiBaseUrl()}/teamspaces`, {
       method: 'POST',
@@ -982,6 +986,7 @@ export class WorkspaceDataAdapter {
         ...(input.icon ? { icon: input.icon } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.visibility ? { visibility: input.visibility } : {}),
+        ...(input.isDefault !== undefined ? { is_default: input.isDefault } : {}),
         ...(this.actorId ? { actor_id: this.actorId } : {}),
       }),
     });
@@ -995,6 +1000,7 @@ export class WorkspaceDataAdapter {
       icon?: string;
       description?: string;
       visibility?: 'open' | 'closed' | 'private';
+      isDefault?: boolean;
     },
   ): Promise<Teamspace> {
     return this.requestJson<Teamspace>(
@@ -1007,6 +1013,7 @@ export class WorkspaceDataAdapter {
           ...(input.icon !== undefined ? { icon: input.icon } : {}),
           ...(input.description !== undefined ? { description: input.description } : {}),
           ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+          ...(input.isDefault !== undefined ? { is_default: input.isDefault } : {}),
           ...(this.actorId ? { actor_id: this.actorId } : {}),
         }),
       },
@@ -1447,6 +1454,7 @@ export class WorkspaceDataAdapter {
       propertyId?: string | null;
       quotedText?: string;
       body: string;
+      mentions?: readonly string[];
       authorName?: string;
     },
   ): Promise<ClientCommentThread> {
@@ -1464,6 +1472,7 @@ export class WorkspaceDataAdapter {
             : {}),
           ...(input.quotedText ? { quoted_text: input.quotedText } : {}),
           body: input.body,
+          ...(input.mentions?.length ? { mentions: input.mentions } : {}),
           ...(this.actorId ? { author_id: this.actorId } : {}),
           ...(input.authorName ? { author_name: input.authorName } : {}),
         }),
@@ -1477,6 +1486,7 @@ export class WorkspaceDataAdapter {
     input: {
       workspaceId: string;
       body: string;
+      mentions?: readonly string[];
       authorName?: string;
     },
   ): Promise<ClientCommentMessage> {
@@ -1487,6 +1497,7 @@ export class WorkspaceDataAdapter {
         body: JSON.stringify({
           workspace_id: input.workspaceId,
           body: input.body,
+          ...(input.mentions?.length ? { mentions: input.mentions } : {}),
           ...(this.actorId ? { author_id: this.actorId } : {}),
           ...(input.authorName ? { author_name: input.authorName } : {}),
         }),

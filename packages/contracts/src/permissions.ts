@@ -86,6 +86,11 @@ export const UpsertPermissionRuleRequestSchema = z
     subject_id: uuidV7Schema.nullable().optional().default(null),
     level: PermissionLevelSchema,
     actor_id: uuidV7Schema.nullable().optional(),
+    /**
+     * Without rules, a page is open to its whole workspace or teamspace, and its first rule
+     * closes it to everyone else. Set this to add someone without closing it.
+     */
+    keep_general_access: z.boolean().optional(),
   })
   .superRefine((val, ctx) => {
     const needsSubjectId =

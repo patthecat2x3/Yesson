@@ -319,6 +319,15 @@ import {
   UpdateReminderRequestSchema,
 } from './inbox.js';
 import {
+  CreateWorkspaceCustomEmojiRequestSchema,
+  WorkspaceCustomEmojiListResponseSchema,
+  WorkspaceCustomEmojiSchema,
+} from './emojis.js';
+import {
+  NotificationPreferencesSchema,
+  UpdateNotificationPreferencesRequestSchema,
+} from './notifications.js';
+import {
   BlobAssetSchema,
   OEmbedMetadataSchema,
   UnfurlRequestSchema,
@@ -1771,6 +1780,86 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
         description: 'Email digest delivery stats',
         content: { 'application/json': { schema: SendEmailDigestResponseSchema } },
       },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/notifications/preferences',
+    summary: "Read the signed-in user's notification preferences for a workspace",
+    tags: ['Notifications'],
+    request: { query: z.object({ workspace_id: uuidV7Schema }) },
+    responses: {
+      200: {
+        description: 'Saved preferences, or the defaults when none are saved',
+        content: { 'application/json': { schema: NotificationPreferencesSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/notifications/preferences',
+    summary: "Change the signed-in user's notification preferences for a workspace",
+    tags: ['Notifications'],
+    request: {
+      body: {
+        content: { 'application/json': { schema: UpdateNotificationPreferencesRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated preferences',
+        content: { 'application/json': { schema: NotificationPreferencesSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/emojis',
+    summary: 'List custom workspace emoji',
+    tags: ['Custom Emoji'],
+    request: { params: z.object({ workspaceId: uuidV7Schema }) },
+    responses: {
+      200: {
+        description: 'Custom emoji, newest first',
+        content: { 'application/json': { schema: WorkspaceCustomEmojiListResponseSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/emojis',
+    summary: 'Add a custom emoji from an image the caller uploaded',
+    tags: ['Custom Emoji'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+      body: {
+        content: { 'application/json': { schema: CreateWorkspaceCustomEmojiRequestSchema } },
+      },
+    },
+    responses: {
+      201: {
+        description: 'Created custom emoji',
+        content: { 'application/json': { schema: WorkspaceCustomEmojiSchema } },
+      },
+      409: {
+        description: 'The name is already taken in this workspace',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/workspaces/{workspaceId}/emojis/{emojiId}',
+    summary: 'Delete a custom emoji (its creator or a workspace administrator)',
+    tags: ['Custom Emoji'],
+    request: { params: z.object({ workspaceId: uuidV7Schema, emojiId: uuidV7Schema }) },
+    responses: {
+      200: { description: 'Deletion confirmation' },
     },
   });
 
@@ -3481,6 +3570,42 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
     tags: ['Teamspaces'],
     responses: {
       200: { description: 'Leave confirmation' },
+    },
+  });
+  registry.registerPath({
+    method: 'get',
+    path: '/api/teamspaces/{teamspaceId}/members',
+    summary: 'List teamspace members',
+    tags: ['Teamspaces'],
+    responses: {
+      200: {
+        description: 'Teamspace members',
+        content: { 'application/json': { schema: TeamspaceMemberDetailListResponseSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/teamspaces/{teamspaceId}/members',
+    summary: 'Add a workspace member to a teamspace (owner or administrator)',
+    tags: ['Teamspaces'],
+    request: {
+      body: { content: { 'application/json': { schema: AddTeamspaceMemberRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'Added teamspace member',
+        content: { 'application/json': { schema: TeamspaceMemberDetailSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/teamspaces/{teamspaceId}/members/{userId}',
+    summary: 'Remove a teamspace member (blocked for the last owner)',
+    tags: ['Teamspaces'],
+    responses: {
+      200: { description: 'Removal confirmation' },
     },
   });
   registry.registerPath({

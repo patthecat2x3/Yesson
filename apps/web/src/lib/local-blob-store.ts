@@ -1,5 +1,6 @@
 import type { UploadedMediaAsset } from '@yesson/editor';
 import { useEffect, useState } from 'react';
+import { useServerMediaSource } from './server-media';
 import { apiFetch, parseJsonResponse } from './api-fetch';
 import { isDesktopTauri } from './desktop-bridge';
 
@@ -441,7 +442,8 @@ export function useResolvedMediaUrl(rawUrl: string | null | undefined): string {
     };
   }, [trimmed]);
 
-  return resolved;
+  // Same-origin locations pass through; files on another server need the session to load.
+  return useServerMediaSource(resolved) ?? '';
 }
 
 interface TauriLocalBlobPutResult {

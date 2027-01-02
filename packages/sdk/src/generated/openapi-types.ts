@@ -3387,6 +3387,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the signed-in user's notification preferences for a workspace */
+        get: {
+            parameters: {
+                query: {
+                    workspace_id: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Saved preferences, or the defaults when none are saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationPreferences"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change the signed-in user's notification preferences for a workspace */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateNotificationPreferencesRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationPreferences"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/pages/{id}/analytics": {
         parameters: {
             query?: never;
@@ -4636,6 +4698,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/teamspaces/{teamspaceId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List teamspace members */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Teamspace members */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamspaceMemberDetailListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a workspace member to a teamspace (owner or administrator) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["AddTeamspaceMemberRequest"];
+                };
+            };
+            responses: {
+                /** @description Added teamspace member */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamspaceMemberDetail"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teamspaces/{teamspaceId}/members/{userId}": {
         parameters: {
             query?: never;
@@ -4646,7 +4768,25 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Remove a teamspace member (blocked for the last owner) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removal confirmation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         /** Update a teamspace member role (owner/member) */
@@ -5023,6 +5163,116 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/emojis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List custom workspace emoji */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Custom emoji, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceCustomEmojiListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a custom emoji from an image the caller uploaded */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CreateWorkspaceCustomEmojiRequest"];
+                };
+            };
+            responses: {
+                /** @description Created custom emoji */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceCustomEmoji"];
+                    };
+                };
+                /** @description The name is already taken in this workspace */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/emojis/{emojiId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a custom emoji (its creator or a workspace administrator) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    emojiId: string;
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deletion confirmation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -10916,6 +11166,7 @@ export interface components {
         };
         CreateReminderRequest: {
             block_uuid?: string | null;
+            id?: string;
             page_id: string;
             /** Format: date-time */
             remind_at: string;
@@ -11001,6 +11252,10 @@ export interface components {
         CreateWebhookSubscriptionResponse: {
             signing_secret: string;
             subscription: components["schemas"]["WebhookSubscription"];
+        };
+        CreateWorkspaceCustomEmojiRequest: {
+            media_url: string;
+            shortcode: components["schemas"]["EmojiShortcode"];
         };
         CreateWorkspaceGroupRequest: {
             actor_id?: string | null;
@@ -11338,6 +11593,8 @@ export interface components {
          * @enum {string}
          */
         DependencyShiftMode: "shift_only_when_overlapping" | "shift_and_maintain_time" | "do_not_shift";
+        /** @enum {string} */
+        DigestCadence: "instant" | "daily" | "weekly" | "off";
         DuplicatePageRequest: {
             actor_id?: string | null;
             parent_id?: string | null;
@@ -11431,6 +11688,7 @@ export interface components {
         };
         /** @enum {string} */
         EgressPolicyMode: "ssrf_blocklist" | "domain_allowlist" | "deny_all";
+        EmojiShortcode: string;
         EnableDependenciesRequest: {
             actor_id?: string | null;
             /** @default Blocked by */
@@ -12340,7 +12598,19 @@ export interface components {
             total: number;
         };
         /** @enum {string} */
-        NotificationKind: "reminder" | "mention" | "comment_reply" | "suggestion" | "page_update" | "verification_expired";
+        NotificationKind: "reminder" | "mention" | "comment_reply" | "suggestion" | "page_update" | "verification_expired" | "automation";
+        NotificationPreferences: {
+            comments: boolean;
+            desktop_enabled: boolean;
+            digest_cadence: components["schemas"]["DigestCadence"];
+            mentions: boolean;
+            page_updates: boolean;
+            reminders: boolean;
+            /** Format: date-time */
+            updated_at: string | null;
+            user_id: string;
+            workspace_id: string;
+        };
         NotionAnnotations: {
             /** @default false */
             bold: boolean;
@@ -15195,6 +15465,15 @@ export interface components {
             redirect_uris?: string[];
             workspace_id: string;
         };
+        UpdateNotificationPreferencesRequest: {
+            comments?: boolean;
+            desktop_enabled?: boolean;
+            digest_cadence?: components["schemas"]["DigestCadence"];
+            mentions?: boolean;
+            page_updates?: boolean;
+            reminders?: boolean;
+            workspace_id: string;
+        };
         UpdatePageLayoutRequest: {
             actor_id?: string | null;
             page_layout: components["schemas"]["PageLayoutConfig"];
@@ -15388,6 +15667,7 @@ export interface components {
         UpsertPermissionRuleRequest: {
             actor_id?: string | null;
             block_id: string;
+            keep_general_access?: boolean;
             level: components["schemas"]["PermissionLevel"];
             /** @default null */
             subject_id: string | null;
@@ -15558,6 +15838,21 @@ export interface components {
             role: "workspace_owner";
             user_id: string;
             workspace_id: string;
+        };
+        WorkspaceCustomEmoji: {
+            /** Format: date-time */
+            created_at: string;
+            created_by: string | null;
+            created_by_name: string | null;
+            id: string;
+            media_url: string;
+            shortcode: components["schemas"]["EmojiShortcode"];
+            workspace_id: string;
+        };
+        WorkspaceCustomEmojiListResponse: {
+            /** @enum {string} */
+            object: "list";
+            results: components["schemas"]["WorkspaceCustomEmoji"][];
         };
         WorkspaceGroup: {
             /** Format: date-time */

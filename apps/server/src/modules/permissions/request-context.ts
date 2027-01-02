@@ -17,6 +17,8 @@ declare module 'fastify' {
     actorId: string | null;
     isPublicLinkRequest: boolean;
     allowActorSpoofing: boolean;
+    /** Page whose rules this request changed, when the URL does not name it. */
+    changedPermissionBlockId?: string;
   }
 }
 

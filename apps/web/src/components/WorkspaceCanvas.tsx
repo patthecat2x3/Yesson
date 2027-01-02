@@ -98,41 +98,17 @@ export function WorkspaceCanvas({
           onOpenSearch={() => overlay.setSearchOpen(true)}
           onOpenTemplates={() => overlay.setTemplatesOpen(true)}
           onOpenDatabaseRow={pagesCtrl.handleOpenDatabaseRowPage}
-          onDismissReminder={(remId) =>
-            collab.setReminders((prev) =>
-              prev.map((r) => (r.id === remId ? { ...r, status: 'dismissed' } : r)),
-            )
-          }
+          onDismissReminder={collab.handleDismissReminder}
         />
       ) : overlay.activeView === 'inbox' ? (
         <InboxView
           notifications={collab.workspaceNotifications}
           pages={workspace.activePages}
           getPagePlainText={pagesCtrl.getPagePlainText}
-          onToggleRead={(id, isRead) =>
-            collab.setNotifications((p) => p.map((n) => (n.id === id ? { ...n, isRead } : n)))
-          }
-          onToggleArchive={(id, isArchived) =>
-            collab.setNotifications((p) => p.map((n) => (n.id === id ? { ...n, isArchived } : n)))
-          }
-          onMarkAllRead={() =>
-            collab.setNotifications((p) =>
-              p.map((n) =>
-                n.workspaceId === workspace.activeWorkspaceId && !n.isArchived
-                  ? { ...n, isRead: true }
-                  : n,
-              ),
-            )
-          }
-          onArchiveAll={() =>
-            collab.setNotifications((p) =>
-              p.map((n) =>
-                n.workspaceId === workspace.activeWorkspaceId && !n.isArchived
-                  ? { ...n, isArchived: true }
-                  : n,
-              ),
-            )
-          }
+          onToggleRead={collab.handleSetNotificationRead}
+          onToggleArchive={collab.handleSetNotificationArchived}
+          onMarkAllRead={collab.handleMarkAllNotificationsRead}
+          onArchiveAll={collab.handleArchiveAllNotifications}
           onJumpToBlock={pagesCtrl.handleJumpToPageAndBlock}
           onOpenPeek={overlay.handleOpenPageInPeek}
         />

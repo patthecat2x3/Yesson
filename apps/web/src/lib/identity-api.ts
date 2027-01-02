@@ -24,8 +24,12 @@ export class IdentityApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await apiFetch(`${getApiBaseUrl()}${path}`, {
+/**
+ * Signed-in JSON request. `path` is relative to the API base, or a full URL for routes outside it.
+ */
+export async function requestJson<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const url = /^\/(?!internal\/)/.test(path) ? `${getApiBaseUrl()}${path}` : path;
+  const res = await apiFetch(url, {
     method,
     ...(body !== undefined
       ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
@@ -41,7 +45,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 async function list<T>(path: string): Promise<T[]> {
-  return (await request<{ results: T[] }>('GET', path)).results;
+  return (await requestJson<{ results: T[] }>('GET', path)).results;
 }
 
 const workspacePath = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}`;
@@ -51,7 +55,7 @@ const groupPath = (workspaceId: string, groupId: string) =>
 // --- Signed-in profile -------------------------------------------------------
 
 export function updateCurrentUserProfile(patch: UpdateCurrentUserProfileRequest): Promise<User> {
-  return request('PATCH', '/users/me', patch);
+  return requestJson('PATCH', '/users/me', patch);
 }
 
 /**
@@ -81,7 +85,7 @@ export function inviteWorkspaceMember(
   email: string,
   role: WorkspaceRole,
 ): Promise<WorkspaceMember> {
-  return request('POST', `${workspacePath(workspaceId)}/members`, { email, role });
+  return requestJson('POST', `${workspacePath(workspaceId)}/members`, { email, role });
 }
 
 export function updateWorkspaceMemberRole(
@@ -89,13 +93,20 @@ export function updateWorkspaceMemberRole(
   userId: string,
   role: WorkspaceRole,
 ): Promise<WorkspaceMember> {
-  return request('PATCH', `${workspacePath(workspaceId)}/members/${encodeURIComponent(userId)}`, {
-    role,
-  });
+  return requestJson(
+    'PATCH',
+    `${workspacePath(workspaceId)}/members/${encodeURIComponent(userId)}`,
+    {
+      role,
+    },
+  );
 }
 
 export function removeWorkspaceMember(workspaceId: string, userId: string): Promise<unknown> {
-  return request('DELETE', `${workspacePath(workspaceId)}/members/${encodeURIComponent(userId)}`);
+  return requestJson(
+    'DELETE',
+    `${workspacePath(workspaceId)}/members/${encodeURIComponent(userId)}`,
+  );
 }
 
 // --- Groups ------------------------------------------------------------------
@@ -105,7 +116,7 @@ export function listWorkspaceGroups(workspaceId: string): Promise<WorkspaceGroup
 }
 
 export function createWorkspaceGroup(workspaceId: string, name: string): Promise<WorkspaceGroup> {
-  return request('POST', `${workspacePath(workspaceId)}/groups`, { name });
+  return requestJson('POST', `${workspacePath(workspaceId)}/groups`, { name });
 }
 
 export function renameWorkspaceGroup(
@@ -113,11 +124,11 @@ export function renameWorkspaceGroup(
   groupId: string,
   name: string,
 ): Promise<WorkspaceGroup> {
-  return request('PATCH', groupPath(workspaceId, groupId), { name });
+  return requestJson('PATCH', groupPath(workspaceId, groupId), { name });
 }
 
 export function deleteWorkspaceGroup(workspaceId: string, groupId: string): Promise<unknown> {
-  return request('DELETE', groupPath(workspaceId, groupId));
+  return requestJson('DELETE', groupPath(workspaceId, groupId));
 }
 
 export function addWorkspaceGroupMember(
@@ -125,7 +136,7 @@ export function addWorkspaceGroupMember(
   groupId: string,
   userId: string,
 ): Promise<unknown> {
-  return request('POST', `${groupPath(workspaceId, groupId)}/members`, { user_id: userId });
+  return requestJson('POST', `${groupPath(workspaceId, groupId)}/members`, { user_id: userId });
 }
 
 export function removeWorkspaceGroupMember(
@@ -133,7 +144,7 @@ export function removeWorkspaceGroupMember(
   groupId: string,
   userId: string,
 ): Promise<unknown> {
-  return request(
+  return requestJson(
     'DELETE',
     `${groupPath(workspaceId, groupId)}/members/${encodeURIComponent(userId)}`,
   );
@@ -149,7 +160,7 @@ export function createGuestInvite(
   workspaceId: string,
   input: { email: string; blockId: string; level: PermissionLevel },
 ): Promise<GuestInvite> {
-  return request('POST', `${workspacePath(workspaceId)}/guest-invites`, {
+  return requestJson('POST', `${workspacePath(workspaceId)}/guest-invites`, {
     email: input.email,
     block_id: input.blockId,
     permission_level: input.level,
@@ -157,7 +168,7 @@ export function createGuestInvite(
 }
 
 export function revokeGuestInvite(workspaceId: string, inviteId: string): Promise<GuestInvite> {
-  return request(
+  return requestJson(
     'DELETE',
     `${workspacePath(workspaceId)}/guest-invites/${encodeURIComponent(inviteId)}`,
   );
@@ -166,7 +177,7 @@ export function revokeGuestInvite(workspaceId: string, inviteId: string): Promis
 export function acceptGuestInvite(
   token: string,
 ): Promise<{ invite: GuestInvite; member: WorkspaceMember }> {
-  return request('POST', '/guest-invites/accept', { token });
+  return requestJson('POST', '/guest-invites/accept', { token });
 }
 
 const GUEST_INVITE_PARAM = 'guest_invite';

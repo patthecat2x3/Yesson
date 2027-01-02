@@ -38,6 +38,7 @@ import * as m0024 from './migrations/0024_blob_asset_block_ownership.js';
 import * as m0025 from './migrations/0025_synced_block_state.js';
 import * as m0026 from './migrations/0026_page_snapshot_label.js';
 import * as m0027 from './migrations/0027_page_viewer_history.js';
+import * as m0028 from './migrations/0028_notification_preferences_and_custom_emojis.js';
 
 export const migrations: Record<string, Migration> = {
   '0001_initial_workspace_and_healthcheck': m0001,
@@ -67,6 +68,7 @@ export const migrations: Record<string, Migration> = {
   '0025_synced_block_state': m0025,
   '0026_page_snapshot_label': m0026,
   '0027_page_viewer_history': m0027,
+  '0028_notification_preferences_and_custom_emojis': m0028,
 };
 
 /**

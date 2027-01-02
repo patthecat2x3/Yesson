@@ -1,7 +1,7 @@
-import { isUuidV7, type HealthResponse, type MetaResponse } from '@yesson/contracts';
+import { type HealthResponse, type MetaResponse } from '@yesson/contracts';
 import { createYessonSchema, type JSONContent, populateYDocFromJson, type Y } from '@yesson/editor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch, clearCachedCsrfTokens } from '../lib/api-fetch';
+import { clearCachedCsrfTokens } from '../lib/api-fetch';
 import { APP_VERSION } from '../lib/app-version';
 import { parseYessonDeepLink } from '../lib/deep-link';
 import {
@@ -27,12 +27,8 @@ import {
   listenDesktopUpdateProgress,
   LOCAL_ONLY_UPDATE_DISABLED_REASON,
 } from '../lib/desktop-bridge';
-import {
-  getServerRootUrl,
-  setConfiguredServerOrigin,
-  setExplicitLocalOnlyOptIn,
-} from '../lib/server-config';
-import type { LocalInboxNotification, LocalNotificationKind } from '../types/inbox';
+import { setConfiguredServerOrigin, setExplicitLocalOnlyOptIn } from '../lib/server-config';
+import type { LocalInboxNotification } from '../types/inbox';
 import { iconToShortString, type PageSection, type WorkspacePageRecord } from '../types/page';
 import type { NavLocation, ShellPrimaryView } from '../types/workspace';
 import { sameNavLocation, useDesktopTabs } from './useDesktopTabs';
@@ -67,8 +63,6 @@ export interface UseDesktopIntegrationOptions {
   activeView: ShellPrimaryView;
   activePage: WorkspacePageRecord;
   activePages: readonly WorkspacePageRecord[];
-  activeWorkspaceId: string;
-  currentUserId: string;
   navCurrent: NavLocation;
   onNavigate: (next: Partial<NavLocation>, options?: { replace?: boolean }) => void;
   getYDocForPage: (pageId: string) => Y.Doc;
@@ -81,7 +75,8 @@ export interface UseDesktopIntegrationOptions {
   setSearchOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setSearchInitialQuery: React.Dispatch<React.SetStateAction<string | undefined>>;
   workspaceNotifications: readonly LocalInboxNotification[];
-  setNotifications: React.Dispatch<React.SetStateAction<LocalInboxNotification[]>>;
+  /** The person's own choice to get notifications outside the app. Defaults to on. */
+  desktopNotificationsEnabled?: boolean | undefined;
   loadStatus: () => Promise<void>;
   reloadWorkspaceAdapter: (options?: { preserveActivePage?: boolean }) => Promise<void>;
   refreshAuthSession: (opts?: {
@@ -99,8 +94,6 @@ export function useDesktopIntegration({
   activeView,
   activePage,
   activePages,
-  activeWorkspaceId,
-  currentUserId,
   navCurrent,
   onNavigate,
   getYDocForPage,
@@ -110,7 +103,7 @@ export function useDesktopIntegration({
   setSearchOpen,
   setSearchInitialQuery,
   workspaceNotifications,
-  setNotifications,
+  desktopNotificationsEnabled = true,
   loadStatus,
   reloadWorkspaceAdapter,
   refreshAuthSession,
@@ -676,91 +669,21 @@ export function useDesktopIntegration({
   ]);
 
   // Native OS notification bridge from Yesson Inbox
-  const notifiedIdsRef = useRef<Set<string> | null>(null);
+  const notifiedIdsRef = useRef(new Set<string>());
+  const openedAtRef = useRef(Date.now());
+  const showNative = desktopConfig.nativeNotifications && desktopNotificationsEnabled;
   useEffect(() => {
     if (!isNativeApp) return;
-    if (notifiedIdsRef.current === null) {
-      notifiedIdsRef.current = new Set(workspaceNotifications.map((n) => n.id));
-      return;
-    }
-    if (!desktopConfig.nativeNotifications) return;
     for (const n of workspaceNotifications) {
-      if (!notifiedIdsRef.current.has(n.id)) {
-        notifiedIdsRef.current.add(n.id);
-        if (!n.isRead && !n.isArchived) {
-          void desktopSendNotification({ title: n.title, body: n.body });
-        }
+      if (notifiedIdsRef.current.has(n.id)) continue;
+      notifiedIdsRef.current.add(n.id);
+      // The Inbox loads after the app opens; what was already waiting there is not news.
+      const isNew = Date.parse(n.createdAt) >= openedAtRef.current;
+      if (showNative && isNew && !n.isRead && !n.isArchived) {
+        void desktopSendNotification({ title: n.title, body: n.body });
       }
     }
-  }, [isNativeApp, desktopConfig.nativeNotifications, workspaceNotifications]);
-
-  // Self-hosted server inbox polling in native app mode
-  useEffect(() => {
-    if (!isNativeApp || !desktopConfig.activeServerUrl || !isUuidV7(activeWorkspaceId)) return;
-    let cancelled = false;
-    const pollInbox = async () => {
-      try {
-        const root = getServerRootUrl();
-        const url = `${root}/internal/inbox?workspace_id=${encodeURIComponent(activeWorkspaceId)}&user_id=${encodeURIComponent(currentUserId)}&filter=unread`;
-        const res = await apiFetch(url, { credentials: 'include' });
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as {
-          notifications?: Array<{
-            id: string;
-            workspace_id: string;
-            user_id: string;
-            kind: LocalNotificationKind;
-            title: string;
-            body: string;
-            page_id?: string | null;
-            block_id?: string | null;
-            is_read: boolean;
-            is_archived: boolean;
-            created_at: string;
-          }>;
-        };
-        if (!Array.isArray(data.notifications) || cancelled) return;
-        setNotifications((prev) => {
-          const existing = new Set(prev.map((item) => item.id));
-          const incoming: LocalInboxNotification[] = [];
-          for (const item of data.notifications ?? []) {
-            if (existing.has(item.id)) continue;
-            incoming.push({
-              id: item.id,
-              workspaceId: item.workspace_id,
-              userId: item.user_id,
-              kind: item.kind,
-              title: item.title,
-              body: item.body,
-              pageId: item.page_id ?? null,
-              pageTitle: '',
-              blockUuid: item.block_id ?? null,
-              actorName: null,
-              reminderId: null,
-              isRead: item.is_read,
-              isArchived: item.is_archived,
-              createdAt: item.created_at,
-            });
-          }
-          return incoming.length > 0 ? [...incoming, ...prev] : prev;
-        });
-      } catch {
-        // Ignore transient network errors
-      }
-    };
-    void pollInbox();
-    const timer = window.setInterval(() => void pollInbox(), 30_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [
-    isNativeApp,
-    desktopConfig.activeServerUrl,
-    activeWorkspaceId,
-    currentUserId,
-    setNotifications,
-  ]);
+  }, [isNativeApp, showNative, workspaceNotifications]);
 
   const handleMiddleClickAux = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {

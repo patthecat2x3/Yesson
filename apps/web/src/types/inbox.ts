@@ -5,6 +5,9 @@ export interface WorkspacePerson {
   /** Initials or an emoji. A picture belongs in `avatarUrl`. */
   avatar: string;
   avatarUrl?: string | null;
+  /** Known for people on a connected server. */
+  email?: string | null;
+  isGuest?: boolean;
 }
 
 export interface LocalReminder {
@@ -22,7 +25,13 @@ export interface LocalReminder {
 }
 
 export type LocalNotificationKind =
-  'reminder' | 'mention' | 'comment_reply' | 'suggestion' | 'page_update' | 'verification_expired';
+  | 'reminder'
+  | 'mention'
+  | 'comment_reply'
+  | 'suggestion'
+  | 'page_update'
+  | 'verification_expired'
+  | 'automation';
 export type LocalInboxFilter = 'unread' | 'all' | 'mentions' | 'comments' | 'archived';
 
 export interface LocalInboxNotification {
@@ -35,6 +44,8 @@ export interface LocalInboxNotification {
   pageId: string | null;
   pageTitle?: string;
   blockUuid: string | null;
+  /** Set on notifications from a server; the name and picture are looked up when shown. */
+  actorId?: string | null;
   actorName?: string | null;
   reminderId: string | null;
   isRead: boolean;

@@ -7,6 +7,7 @@ import {
 import { type Kysely, sql } from 'kysely';
 import type { Database, PageVerificationRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
+import { isNotificationWanted } from '../notifications/preferences.js';
 import type { PermissionsService } from '../permissions/service.js';
 import { toIso } from '../../lib/helpers.js';
 
@@ -259,7 +260,10 @@ export class WikiVerificationService {
         );
 
         let notified = false;
-        if (canRead) {
+        if (
+          canRead &&
+          (await isNotificationWanted(trx, row.workspace_id, row.owner_id, 'verification_expired'))
+        ) {
           const expiredDateLabel = new Date(row.expires_at).toISOString().slice(0, 10);
           await trx
             .insertInto('inbox_notification')

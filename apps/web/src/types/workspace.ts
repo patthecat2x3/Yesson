@@ -44,6 +44,8 @@ export interface NotificationPreferences {
   mentions: boolean;
   replies: boolean;
   reminders: boolean;
+  /** Edits and permission changes on followed pages. */
+  pageUpdates?: boolean;
 }
 
 export interface UserPreferences {

@@ -33,6 +33,7 @@ export function registerPermissionRoutes(
       const body = parseOrThrow(UpsertPermissionRuleRequestSchema, request.body);
       const actorId = resolveRequestActorId(request, body.actor_id);
       const saved = await permissionsService.upsertRule(body, actorId);
+      request.changedPermissionBlockId = saved.block_id;
       return reply.status(200).send(PermissionRuleSchema.parse(saved));
     });
 
@@ -46,6 +47,7 @@ export function registerPermissionRoutes(
       const workspaceId = parseOrThrow(uuidV7Schema, body['workspace_id'] ?? q['workspace_id']);
       const actorId = resolveRequestActorId(request, body['actor_id'] ?? q['actor_id']);
       const result = await permissionsService.deleteRule(workspaceId, ruleId, actorId);
+      request.changedPermissionBlockId = result.block_id;
       return reply.status(200).send(result);
     });
 

@@ -8,6 +8,7 @@ import {
 import { type Kysely, type Transaction, sql } from 'kysely';
 import type { Database } from '../../db/types.js';
 import type { PermissionsService } from '../permissions/service.js';
+import { isNotificationWanted } from './preferences.js';
 import type { EmailDigestTransport } from './smtp.js';
 
 export const NOTIFICATIONS_WORKER_NAME = 'notifications';
@@ -36,6 +37,17 @@ function asString(val: unknown): string | null {
 function asStringArray(val: unknown): string[] {
   if (!Array.isArray(val)) return [];
   return val.filter((v): v is string => typeof v === 'string' && v.length > 0);
+}
+
+/** Turns a stored level such as `can_edit` into readable text. */
+function describeAccessLevel(level: string | null): string {
+  return level ? `Updated access level to ${level.replaceAll('_', ' ')}` : 'Updated access';
+}
+
+function describeGeneralAccess(mode: string | null): string {
+  if (mode === 'private') return 'Changed general access to private';
+  if (mode === 'public_link') return 'Changed general access to anyone with the link';
+  return 'Changed general access to anyone in the workspace';
 }
 
 /**
@@ -155,6 +167,7 @@ export class NotificationWorker {
             if (!recipientId || recipientId === actorId || recipientsNotified.has(recipientId)) {
               return;
             }
+            if (!(await isNotificationWanted(trx, ws.id, recipientId, kind))) return;
             const readable = await this.canRecipientReadPage(ws.id, pageId, recipientId);
             if (!readable) return;
 
@@ -267,7 +280,8 @@ export class NotificationWorker {
             ev.event_type === 'block.updated' ||
             ev.event_type === 'permission_rule.upserted' ||
             ev.event_type === 'permission_rule.deleted' ||
-            ev.event_type === 'block.restrict_access_updated'
+            ev.event_type === 'block.restrict_access_updated' ||
+            ev.event_type === 'share.general_access_updated'
           ) {
             const isPermission = ev.event_type !== 'block.updated';
             const summary = isPermission
@@ -275,7 +289,9 @@ export class NotificationWorker {
                 ? `Updated restricted access (${payload['restrict_access'] ? 'enabled' : 'disabled'})`
                 : ev.event_type === 'permission_rule.deleted'
                   ? 'Removed a permission rule'
-                  : `Updated access level to ${asString(payload['level']) ?? 'updated'}`
+                  : ev.event_type === 'share.general_access_updated'
+                    ? describeGeneralAccess(asString(payload['mode']))
+                    : describeAccessLevel(asString(payload['level']))
               : `Edited "${pageTitle}"`;
 
             if (pageId && isUuidV7(pageId)) {
@@ -353,16 +369,38 @@ export class NotificationWorker {
     }
 
     let query = this.db
-      .selectFrom('inbox_notification')
-      .selectAll()
-      .where('emailed_at', 'is', null)
-      .where('is_read', '=', false)
-      .where('is_archived', '=', false)
-      .orderBy('created_at', 'asc')
+      .selectFrom('inbox_notification as n')
+      .leftJoin('user_notification_preferences as p', (join) =>
+        join
+          .onRef('p.workspace_id', '=', 'n.workspace_id')
+          .on(sql<boolean>`p.user_id::text = n.user_id::text`),
+      )
+      .selectAll('n')
+      .where('n.emailed_at', 'is', null)
+      .where('n.is_read', '=', false)
+      .where('n.is_archived', '=', false)
+      // A little under a full period, so a job that runs at the same time each day is not skipped.
+      .where(
+        sql<boolean>`CASE COALESCE(p.digest_cadence, 'instant')
+          WHEN 'instant' THEN true
+          WHEN 'off' THEN false
+          ELSE NOT EXISTS (
+            SELECT 1
+            FROM inbox_notification sent
+            WHERE sent.workspace_id = n.workspace_id
+              AND sent.user_id = n.user_id
+              AND sent.emailed_at > now() - CASE p.digest_cadence
+                WHEN 'weekly' THEN interval '167 hours'
+                ELSE interval '23 hours'
+              END
+          )
+        END`,
+      )
+      .orderBy('n.created_at', 'asc')
       .limit(500);
 
     if (workspaceId) {
-      query = query.where('workspace_id', '=', workspaceId);
+      query = query.where('n.workspace_id', '=', workspaceId);
     }
 
     const pending = await query.execute();

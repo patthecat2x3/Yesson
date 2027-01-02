@@ -321,7 +321,7 @@ export function UpdatesDrawer({
                 const actorDisplay =
                   item.actorId === currentUser.id
                     ? t('common.you')
-                    : item.actorName || t('common.you');
+                    : item.actorName || t('updates.formerMember');
                 const actionVerb =
                   item.category === 'comment'
                     ? t('updates.commentedOn')

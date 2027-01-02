@@ -865,6 +865,21 @@ export const viVN: MessageCatalog = {
   'settings.surfaceScheduledRemindNotificationsWhenThey':
     'Hiển thị thông báo @remind đã lên lịch khi đến hạn.',
   'settings.toggleReminderNotifications': 'Bật/tắt thông báo lời nhắc',
+  'settings.pageUpdates': 'Cập nhật trang',
+  'settings.notifyWhenFollowedPagesChange':
+    'Thông báo khi một trang bạn theo dõi được chỉnh sửa hoặc đổi quyền.',
+  'settings.togglePageUpdateNotifications': 'Bật/tắt thông báo cập nhật trang',
+  'settings.desktopNotifications': 'Thông báo trên máy tính',
+  'settings.showNewInboxItemsOutsideTheApp':
+    'Hiển thị mục mới trong Hộp thư đến bên ngoài ứng dụng máy tính.',
+  'settings.toggleDesktopNotifications': 'Bật/tắt thông báo trên máy tính',
+  'settings.emailSummary': 'Email tổng hợp',
+  'settings.emailUnreadInboxItems':
+    'Gửi email các mục chưa đọc trong Hộp thư đến, khi máy chủ này có gửi email.',
+  'settings.digestAsSoonAsPossible': 'Mỗi lần gửi',
+  'settings.digestDaily': 'Mỗi ngày một lần',
+  'settings.digestWeekly': 'Mỗi tuần một lần',
+  'settings.digestOff': 'Không bao giờ',
   'settings.workspaceName': 'Tên không gian làm việc',
   'settings.exportAllWorkspaceContent': 'Xuất toàn bộ nội dung không gian làm việc',
   'settings.downloadAZipArchiveOfAll':
@@ -1801,6 +1816,7 @@ export const viVN: MessageCatalog = {
   'updates.closeUpdates2': 'Đóng Cập nhật',
   'updates.noActivityRecordedForThisPage': 'Chưa ghi nhận hoạt động nào cho trang này.',
   'updates.edited': 'đã sửa',
+  'updates.formerMember': 'Một thành viên cũ',
   'updates.commentedOn': 'đã bình luận về',
   'updates.updatedAccessOn': 'đã cập nhật quyền truy cập của',
   'updates.suggestedChangesOn': 'đã đề xuất thay đổi cho',
@@ -4062,6 +4078,13 @@ export const viVN: MessageCatalog = {
   'emoji.customEmojiImagesMustBe512': 'Ảnh biểu tượng cảm xúc tùy chỉnh phải từ 512 KB trở xuống.',
   'emoji.chooseAnImageFileFirst': 'Hãy chọn tệp ảnh trước.',
   'emoji.couldNotSaveCustomEmoji': 'Không lưu được biểu tượng cảm xúc tùy chỉnh.',
+  'emoji.couldNotDeleteCustomEmoji': 'Không xóa được biểu tượng cảm xúc này.',
+  'emoji.onlyCreatorOrAdminCanDelete':
+    'Chỉ người đã thêm biểu tượng cảm xúc này hoặc quản trị viên không gian làm việc mới xóa được.',
+  'emoji.nameAlreadyTaken':
+    'Một biểu tượng cảm xúc khác trong không gian làm việc này đã dùng tên này.',
+  'emoji.couldNotUploadImage': 'Không tải lên được hình ảnh này.',
+  'emoji.addedByFormerMember': 'Do một thành viên cũ thêm',
   'emoji.uploadCustomEmojiToUseAs':
     'Tải lên biểu tượng cảm xúc tùy chỉnh để dùng làm biểu tượng trang, trong chú thích nổi bật và khi gõ',
   'emoji.picksAcrossYourWorkspace': 'trong không gian làm việc của bạn.',
@@ -4599,6 +4622,18 @@ export const viVN: MessageCatalog = {
   'toast.backOnline': 'Đã có mạng — đang đồng bộ các chỉnh sửa chờ trên thiết bị.',
   'toast.workspaceCreateFailed': 'Không tạo được không gian làm việc',
   'toast.teamspaceDenied': 'Bạn không có quyền tạo không gian nhóm',
+  'toast.teamspaceCreateFailed': 'Không tạo được không gian nhóm này',
+  'toast.teamspaceSaveFailed': 'Không lưu được thay đổi của không gian nhóm',
+  'toast.teamspaceChangeDenied': 'Bạn không có quyền thay đổi không gian nhóm này',
+  'toast.teamspaceMemberConflict': 'Không gian nhóm cần có chủ sở hữu và khách không thể tham gia',
+  'toast.shareSaveFailed': 'Không lưu được thay đổi chia sẻ',
+  'toast.shareDenied': 'Bạn không có quyền thay đổi chia sẻ của trang này',
+  'toast.shareLastFullAccess':
+    'Hãy cấp toàn quyền truy cập cho người khác trước khi bỏ quyền của bạn',
+  'toast.reminderSaveFailed': 'Không lưu được lời nhắc này',
+  'toast.inboxUpdateFailed': 'Không cập nhật được Hộp thư đến',
+  'toast.followFailed': 'Không cập nhật được thông báo của trang',
+  'toast.notificationPrefsFailed': 'Không lưu được tùy chọn thông báo',
   'toast.pageVerified': 'Đã xác minh trang',
   'toast.verificationRemoved': 'Đã gỡ xác minh',
   'toast.upToDate': 'Yesson đã là phiên bản mới nhất.',

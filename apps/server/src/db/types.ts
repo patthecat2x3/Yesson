@@ -1,4 +1,5 @@
 import type { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely';
+import type { DigestCadence } from '@yesson/contracts';
 
 export interface WorkspaceTable {
   id: string;
@@ -598,6 +599,28 @@ export interface PageViewerHistoryPrefTable {
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
+export interface UserNotificationPreferencesTable {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  mentions: ColumnType<boolean, boolean | undefined, boolean>;
+  comments: ColumnType<boolean, boolean | undefined, boolean>;
+  reminders: ColumnType<boolean, boolean | undefined, boolean>;
+  page_updates: ColumnType<boolean, boolean | undefined, boolean>;
+  digest_cadence: ColumnType<DigestCadence, DigestCadence | undefined, DigestCadence>;
+  desktop_enabled: ColumnType<boolean, boolean | undefined, boolean>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface WorkspaceCustomEmojisTable {
+  id: string;
+  workspace_id: string;
+  shortcode: string;
+  media_url: string;
+  created_by: string | null;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
 export interface PageViewHistoryTable {
   workspace_id: string;
   block_id: string;
@@ -664,6 +687,8 @@ export interface Database {
   page_view_viewer_daily: PageViewViewerDailyTable;
   page_viewer_history_pref: PageViewerHistoryPrefTable;
   page_view_history: PageViewHistoryTable;
+  user_notification_preferences: UserNotificationPreferencesTable;
+  workspace_custom_emojis: WorkspaceCustomEmojisTable;
   workspace_retention_policy: WorkspaceRetentionPolicyTable;
   published_page: PublishedPageTable;
   export_job: ExportJobTable;

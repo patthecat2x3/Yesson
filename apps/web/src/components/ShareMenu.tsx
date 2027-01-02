@@ -102,6 +102,8 @@ export interface ShareMenuProps {
   ) => void;
   onToggleRestrictAccess: (restrict: boolean) => void;
   onCopyLink: () => void;
+  /** Called when the menu opens, to load changes other people made. */
+  onOpen?: (() => void) | undefined;
   embedded?: boolean;
   securityPolicy?: EffectiveSecurityPolicy | undefined;
   publishState?: LocalPublishedPageRecord | null | undefined;
@@ -143,6 +145,7 @@ export function ShareMenu({
   onUpdateGeneralAccess,
   onToggleRestrictAccess,
   onCopyLink,
+  onOpen,
   embedded = false,
   securityPolicy,
   publishState = null,
@@ -188,6 +191,12 @@ export function ShareMenu({
     setSlugError(null);
     onPublishUpdate?.({ slug: parsed.data, is_published: true });
   };
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
+  useEffect(() => {
+    onOpenRef.current?.();
+  }, []);
+
   const publicSharingDisabled = Boolean(securityPolicy?.disable_public_page_sharing);
   const guestInvitesDisabled = Boolean(securityPolicy?.disable_guest_invites);
   const permissionSelectOptions = useMemo<readonly SelectOption<ClientPermissionLevel>[]>(

@@ -14,6 +14,7 @@ import {
   createUuidV7,
 } from '@yesson/contracts';
 import { type Kysely, sql } from 'kysely';
+import { isNotificationWanted } from '../notifications/preferences.js';
 import type { Database, InboxNotificationRow, ReminderRow } from '../../db/types.js';
 import { HttpError } from '../blocks/errors.js';
 import { toIso } from '../../lib/helpers.js';
@@ -62,7 +63,7 @@ export class InboxService {
   constructor(private readonly db: Kysely<Database>) {}
 
   async createReminder(input: CreateReminderRequest): Promise<Reminder> {
-    const id = createUuidV7();
+    const id = input.id ?? createUuidV7();
     const row = await this.db.transaction().execute(async (trx) => {
       const page = await trx
         .selectFrom('block')
@@ -89,8 +90,12 @@ export class InboxService {
           remind_at: input.remind_at,
           status: 'scheduled',
         })
+        .onConflict((oc) => oc.column('id').doNothing())
         .returningAll()
-        .executeTakeFirstOrThrow();
+        .executeTakeFirst();
+      if (!inserted) {
+        throw new HttpError(409, 'conflict', `Reminder ${id} already exists`);
+      }
 
       await trx
         .insertInto('event_outbox')
@@ -332,6 +337,8 @@ export class InboxService {
           })
           .where('id', '=', rem.id)
           .execute();
+
+        if (!(await isNotificationWanted(trx, rem.workspace_id, rem.user_id, 'reminder'))) continue;
 
         const notifId = createUuidV7();
         const inserted = await trx

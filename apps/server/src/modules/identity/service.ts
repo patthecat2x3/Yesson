@@ -34,6 +34,7 @@ import { HttpError } from '../blocks/errors.js';
 import type { SecurityPolicyService } from '../security/policy-service.js';
 import { autoJoinDefaultTeamspaces } from '../teamspaces/default-join.js';
 import { toIso } from '../../lib/helpers.js';
+import { preserveImplicitAccess } from '../permissions/implicit-access.js';
 
 function serializeUser(row: UserRow): User {
   return {
@@ -1117,6 +1118,17 @@ export class IdentityService {
     }));
   }
 
+  /** Only active, non-guest workspace members can belong to a teamspace. */
+  private async assertCanJoinTeamspace(workspaceId: string, userId: string): Promise<void> {
+    const target = await this.resolveActorContext(workspaceId, userId);
+    if (target.isLegacyOpenWorkspace || target.isNonGuestMember) return;
+    throw new HttpError(
+      409,
+      'conflict',
+      'Only workspace members who are not guests can join a teamspace',
+    );
+  }
+
   async addTeamspaceMember(
     teamspaceId: string,
     input: AddTeamspaceMemberRequest,
@@ -1131,8 +1143,21 @@ export class IdentityService {
     );
 
     const role = input.role ?? 'member';
+    await this.assertCanJoinTeamspace(input.workspace_id, input.user_id);
     const row = await this.db.transaction().execute(async (trx) => {
       const now = new Date();
+      if (role !== 'owner') {
+        const owners = await trx
+          .selectFrom('teamspace_member')
+          .select('user_id')
+          .where('workspace_id', '=', input.workspace_id)
+          .where('teamspace_id', '=', teamspaceId)
+          .where('role', '=', 'owner')
+          .execute();
+        if (owners.length === 1 && owners[0]?.user_id === input.user_id) {
+          throw new HttpError(409, 'conflict', 'Cannot demote the last owner of a teamspace');
+        }
+      }
       const saved = await trx
         .insertInto('teamspace_member')
         .values({
@@ -1486,6 +1511,7 @@ export class IdentityService {
           .where('id', '=', existingRule.id)
           .execute();
       } else {
+        await preserveImplicitAccess(trx, invite.workspace_id, invite.block_id);
         await trx
           .insertInto('permission_rule')
           .values({

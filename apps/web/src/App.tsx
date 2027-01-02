@@ -8,6 +8,8 @@ import { StandaloneFormView } from './components/StandaloneFormView';
 import { StartupModePicker } from './components/StartupModePicker';
 import { useAuthSession } from './hooks/useAuthSession';
 import { useCollaborationController } from './hooks/useCollaborationController';
+import { useNotificationPreferencesSync } from './hooks/useNotificationPreferencesSync';
+import { useCustomEmojiSync } from './lib/custom-emoji';
 import { useDesktopIntegration } from './hooks/useDesktopIntegration';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { useGuestInviteAcceptance } from './hooks/useGuestInviteAcceptance';
@@ -110,6 +112,21 @@ export function App() {
       ? (workspace.activePages.find((p) => p.id === overlay.peekPageId) ?? null)
       : null;
 
+  // A server without sign-in has no person to store these for, so they stay on this device.
+  const serverSync =
+    workspace.adapterMode === 'server-api' &&
+    auth.authenticatedUser !== null &&
+    auth.authenticatedUser.id === currentUser.id;
+
+  const notificationPreferences = useNotificationPreferencesSync({
+    serverSync,
+    workspaceId: workspace.activeWorkspaceId,
+    prefs,
+    updatePreferences,
+    pushToast: overlay.pushToast,
+  });
+  useCustomEmojiSync(workspace.activeWorkspaceId, serverSync);
+
   const collab = useCollaborationController({
     adapterRef: workspace.adapterRef,
     adapterMode: workspace.adapterMode,
@@ -123,6 +140,10 @@ export function App() {
     currentUser,
     setCurrentUser,
     notificationPrefs: prefs.notifications,
+    people: workspace.workspacePeople,
+    groups: workspace.workspaceGroups,
+    serverSync,
+    pushToast: overlay.pushToast,
   });
 
   const pagesCtrl = usePagesController({
@@ -157,8 +178,6 @@ export function App() {
     activeView: overlay.activeView,
     activePage: pagesCtrl.activePage,
     activePages: workspace.activePages,
-    activeWorkspaceId: workspace.activeWorkspaceId,
-    currentUserId: currentUser.id,
     navCurrent: overlay.nav.current,
     onNavigate: overlay.nav.navigate,
     getYDocForPage: pagesCtrl.getYDocForPage,
@@ -168,7 +187,7 @@ export function App() {
     setSearchOpen: overlay.setSearchOpen,
     setSearchInitialQuery: overlay.setSearchInitialQuery,
     workspaceNotifications: collab.workspaceNotifications,
-    setNotifications: collab.setNotifications,
+    desktopNotificationsEnabled: notificationPreferences.serverPrefs?.desktop_enabled,
     loadStatus: workspace.loadStatus,
     reloadWorkspaceAdapter: workspace.reloadWorkspaceAdapter,
     refreshAuthSession: auth.refreshAuthSession,
@@ -380,6 +399,7 @@ export function App() {
         desktop={desktop}
         prefs={prefs}
         updatePreferences={updatePreferences}
+        notificationPreferences={notificationPreferences}
         resolvedTheme={resolvedTheme}
         isOffline={isOffline}
         onToggleTheme={toggleThemeQuick}

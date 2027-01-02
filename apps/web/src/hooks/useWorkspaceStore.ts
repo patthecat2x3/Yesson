@@ -15,7 +15,17 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDatabaseStore } from '../features/databases/store';
 import { apiFetch, setLocalOnlyApiMode } from '../lib/api-fetch';
-import { getPageVerification, recordPageView, unverifyPage, verifyPage } from '../lib/governance';
+import {
+  addTeamspaceMember,
+  getPageVerification,
+  listTeamspaceMembers,
+  recordPageView,
+  removeTeamspaceMember,
+  unverifyPage,
+  updateTeamspaceMemberRole,
+  verifyPage,
+} from '../lib/governance';
+import { enqueueRequest } from '../lib/request-queue';
 import {
   getOfflinePins,
   loadDatabaseSlicesForWorkspace,
@@ -57,6 +67,7 @@ import { DEFAULT_PAGE_SETTINGS, iconToShortString, type WorkspacePageRecord } fr
 import type {
   NavLocation,
   ShellPrimaryView,
+  TeamspaceMemberSummary,
   TeamspaceRecord,
   TeamspaceVisibility,
   WorkspaceRecord,
@@ -143,6 +154,15 @@ export function computeInitialWorkspaceBootstrap(): InitialWorkspaceBootstrap {
   };
 }
 
+/** HTTP status of a refused request, or `null` when the server was never reached. */
+function statusOf(err: unknown): number | null {
+  const status =
+    err && typeof err === 'object' && 'status' in err
+      ? Number((err as { status: unknown }).status)
+      : 0;
+  return status > 0 ? status : null;
+}
+
 export interface UseWorkspaceStoreOptions {
   initialBootstrap: InitialWorkspaceBootstrap;
   isOnline: boolean;
@@ -190,7 +210,23 @@ export function useWorkspaceStore({
   const activeWorkspaceIdRef = useRef(activeWorkspaceId);
   activeWorkspaceIdRef.current = activeWorkspaceId;
 
-  const [teamspaces, setTeamspaces] = useState<TeamspaceRecord[]>(initialBootstrap.teamspaces);
+  const [storedTeamspaces, setTeamspaces] = useState<TeamspaceRecord[]>(
+    initialBootstrap.teamspaces,
+  );
+  // Members come from their own request, so reloading the teamspaces does not lose them.
+  const [teamspaceMembers, setTeamspaceMembers] = useState<
+    Record<string, readonly TeamspaceMemberSummary[]>
+  >({});
+  const teamspaceMembersRef = useRef(teamspaceMembers);
+  const teamspacesRef = useRef(storedTeamspaces);
+  teamspacesRef.current = storedTeamspaces;
+  const teamspaces = useMemo(
+    () =>
+      storedTeamspaces.map((ts) =>
+        teamspaceMembers[ts.id] ? { ...ts, members: teamspaceMembers[ts.id] } : ts,
+      ),
+    [storedTeamspaces, teamspaceMembers],
+  );
   const [pages, setPages] = useState<WorkspacePageRecord[]>(initialBootstrap.pages);
   const [navTreeHydrated, setNavTreeHydrated] = useState(false);
   const [offlinePins, setOfflinePins] = useState<OfflinePagePin[]>([]);
@@ -251,6 +287,8 @@ export function useWorkspaceStore({
                 handle,
                 avatar: displayName.slice(0, 1).toUpperCase() || '👤',
                 avatarUrl: m.user?.avatar_url ?? null,
+                email: m.user?.email ?? null,
+                isGuest: m.role === 'guest',
               };
             });
             setLivePeople(mapped);
@@ -331,8 +369,6 @@ export function useWorkspaceStore({
   }, []);
   const workspacesRef = useRef(workspaces);
   workspacesRef.current = workspaces;
-  const teamspacesRef = useRef(teamspaces);
-  teamspacesRef.current = teamspaces;
   const pagesStateRef = useRef(pages);
   pagesStateRef.current = pages;
   const onNavigateRef = useRef(onNavigate);
@@ -896,29 +932,156 @@ export function useWorkspaceStore({
           description: input.description,
           visibility: input.visibility,
           isDefault: Boolean(input.isDefault),
-          members: [{ userId: currentUserId, name: currentUserName, role: 'owner' }],
+          // On a server the stored list is loaded instead: changes made to a guess are not saved.
+          ...(adapterRef.current.mode === 'server-api'
+            ? {}
+            : {
+                members: [{ userId: currentUserId, name: currentUserName, role: 'owner' as const }],
+              }),
           archivedAt: null,
         },
       ]);
       if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId)) {
-        void adapterRef.current
-          .createTeamspace({
+        void enqueueRequest(`teamspace:${id}`, () =>
+          adapterRef.current.createTeamspace({
             id,
             workspaceId: wsId,
             name: input.name,
             icon: input.icon || '🏛️',
             description: input.description,
             visibility: input.visibility,
-          })
-          .catch((err) => {
-            if (err && typeof err === 'object' && 'status' in err && Number(err.status) === 403) {
-              setTeamspaces((prev) => prev.filter((t) => t.id !== id));
-              pushToast({ message: 'Permission denied creating teamspace' });
-            }
+            isDefault: Boolean(input.isDefault),
+          }),
+        ).catch((err: unknown) => {
+          // Offline, the teamspace stays; anything else means the server turned it down.
+          const status = statusOf(err);
+          if (status === null) return;
+          setTeamspaces((prev) => prev.filter((t) => t.id !== id));
+          pushToast({
+            message:
+              status === 403
+                ? 'Permission denied creating teamspace'
+                : 'Could not create this teamspace',
           });
+        });
       }
     },
     [currentUserId, currentUserName, pushToast],
+  );
+
+  /** Loads who belongs to a teamspace. Someone who may not see that gets no list. */
+  const loadTeamspaceMembers = useCallback(async (teamspaceId: string): Promise<void> => {
+    const wsId = activeWorkspaceIdRef.current;
+    if (!isUuidV7(wsId) || !isUuidV7(teamspaceId)) return;
+    let members: Awaited<ReturnType<typeof listTeamspaceMembers>> | null = null;
+    // Members cannot be changed until the list is known, so one failed request must not end it.
+    for (const waitMs of [0, 500, 2_000, 5_000]) {
+      if (waitMs) await new Promise((resolve) => setTimeout(resolve, waitMs));
+      if (activeWorkspaceIdRef.current !== wsId) return;
+      members = await listTeamspaceMembers(wsId, teamspaceId).catch(() => null);
+      if (members) break;
+    }
+    if (!members) return;
+    const summaries = members.map((m) => ({
+      userId: m.user_id,
+      name: m.user?.name || m.user?.email || `Member ${m.user_id.slice(-6)}`,
+      role: m.role,
+    }));
+    teamspaceMembersRef.current = { ...teamspaceMembersRef.current, [teamspaceId]: summaries };
+    setTeamspaceMembers(teamspaceMembersRef.current);
+  }, []);
+
+  /** Shows a change at once, and takes it back with a notice if the server refuses it. */
+  const saveTeamspace = useCallback(
+    (teamspaceId: string, patch: Partial<TeamspaceRecord>, send: () => Promise<unknown>) => {
+      const before = teamspacesRef.current.find((ts) => ts.id === teamspaceId);
+      const apply = (values: Partial<TeamspaceRecord>) => {
+        teamspacesRef.current = teamspacesRef.current.map((ts) =>
+          ts.id === teamspaceId ? { ...ts, ...values } : ts,
+        );
+        setTeamspaces((prev) =>
+          prev.map((ts) => (ts.id === teamspaceId ? { ...ts, ...values } : ts)),
+        );
+      };
+      apply(patch);
+      const wsId = activeWorkspaceIdRef.current;
+      if (
+        !before ||
+        adapterRef.current.mode !== 'server-api' ||
+        !isUuidV7(wsId) ||
+        !isUuidV7(teamspaceId)
+      ) {
+        return;
+      }
+      void enqueueRequest(`teamspace:${teamspaceId}`, send).catch((err: unknown) => {
+        const current = teamspacesRef.current.find((ts) => ts.id === teamspaceId);
+        // Undo only what nobody changed again since.
+        const undo = Object.fromEntries(
+          (Object.keys(patch) as Array<keyof TeamspaceRecord>)
+            .filter((key) => current?.[key] === patch[key])
+            .map((key) => [key, before[key]]),
+        );
+        apply(undo);
+        pushToast({
+          message:
+            statusOf(err) === 403
+              ? 'You do not have permission to change this teamspace'
+              : 'Could not save teamspace changes',
+        });
+      });
+    },
+    [pushToast],
+  );
+
+  const saveTeamspaceMembers = useCallback(
+    (teamspaceId: string, next: readonly TeamspaceMemberSummary[]) => {
+      const wsId = activeWorkspaceIdRef.current;
+      const before = teamspaceMembersRef.current[teamspaceId];
+      if (!before) return false;
+      teamspaceMembersRef.current = { ...teamspaceMembersRef.current, [teamspaceId]: next };
+      setTeamspaceMembers(teamspaceMembersRef.current);
+
+      const changes: Array<() => Promise<unknown>> = [];
+      // Promotions go first, so handing over the last owner role is never refused halfway.
+      for (const member of [...next].sort(
+        (a, b) => Number(b.role === 'owner') - Number(a.role === 'owner'),
+      )) {
+        const old = before.find((m) => m.userId === member.userId);
+        if (!old) {
+          changes.push(() => addTeamspaceMember(wsId, teamspaceId, member.userId, member.role));
+        } else if (old.role !== member.role) {
+          changes.push(() =>
+            updateTeamspaceMemberRole(wsId, teamspaceId, member.userId, member.role),
+          );
+        }
+      }
+      for (const member of before) {
+        if (!next.some((m) => m.userId === member.userId)) {
+          changes.push(() => removeTeamspaceMember(wsId, teamspaceId, member.userId));
+        }
+      }
+      void enqueueRequest(`teamspace:${teamspaceId}`, async () => {
+        for (const change of changes) await change();
+      }).catch((err: unknown) => {
+        const status = statusOf(err);
+        pushToast({
+          message:
+            status === 403
+              ? 'You do not have permission to change this teamspace'
+              : status === 409
+                ? 'A teamspace needs an owner, and guests cannot join it'
+                : 'Could not save teamspace changes',
+        });
+        if (teamspaceMembersRef.current[teamspaceId] === next) {
+          teamspaceMembersRef.current = { ...teamspaceMembersRef.current, [teamspaceId]: before };
+          setTeamspaceMembers(teamspaceMembersRef.current);
+        }
+        // Some of the changes may have been saved before the one that failed.
+        void loadTeamspaceMembers(teamspaceId);
+      });
+      return true;
+    },
+    [loadTeamspaceMembers, pushToast],
   );
 
   const handleUpdateTeamspace = useCallback(
@@ -933,43 +1096,39 @@ export function useWorkspaceStore({
         members?: ReadonlyArray<{ userId: string; name: string; role: 'owner' | 'member' }>;
       },
     ) => {
-      setTeamspaces((prev) => prev.map((ts) => (ts.id === teamspaceId ? { ...ts, ...patch } : ts)));
-      const wsId = activeWorkspaceIdRef.current;
-      if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(teamspaceId)) {
-        void adapterRef.current
-          .updateTeamspace(teamspaceId, {
-            workspaceId: wsId,
-            ...(patch.name !== undefined ? { name: patch.name } : {}),
-            ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
-            ...(patch.description !== undefined ? { description: patch.description } : {}),
-            ...(patch.visibility !== undefined ? { visibility: patch.visibility } : {}),
-          })
-          .catch(() => {});
+      const { members, ...settings } = patch;
+      if (members && !saveTeamspaceMembers(teamspaceId, members)) {
+        setTeamspaces((prev) =>
+          prev.map((ts) => (ts.id === teamspaceId ? { ...ts, members } : ts)),
+        );
+      }
+      if (Object.keys(settings).length > 0) {
+        saveTeamspace(teamspaceId, settings, () =>
+          adapterRef.current.updateTeamspace(teamspaceId, {
+            workspaceId: activeWorkspaceIdRef.current,
+            ...settings,
+          }),
+        );
       }
     },
-    [],
+    [saveTeamspace, saveTeamspaceMembers],
   );
 
-  const handleArchiveTeamspace = useCallback((teamspaceId: string) => {
-    const nowIso = new Date().toISOString();
-    setTeamspaces((prev) =>
-      prev.map((ts) => (ts.id === teamspaceId ? { ...ts, archivedAt: nowIso } : ts)),
-    );
-    const wsId = activeWorkspaceIdRef.current;
-    if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(teamspaceId)) {
-      void adapterRef.current.archiveTeamspace(wsId, teamspaceId).catch(() => {});
-    }
-  }, []);
+  const handleArchiveTeamspace = useCallback(
+    (teamspaceId: string) =>
+      saveTeamspace(teamspaceId, { archivedAt: new Date().toISOString() }, () =>
+        adapterRef.current.archiveTeamspace(activeWorkspaceIdRef.current, teamspaceId),
+      ),
+    [saveTeamspace],
+  );
 
-  const handleRestoreTeamspace = useCallback((teamspaceId: string) => {
-    setTeamspaces((prev) =>
-      prev.map((ts) => (ts.id === teamspaceId ? { ...ts, archivedAt: null } : ts)),
-    );
-    const wsId = activeWorkspaceIdRef.current;
-    if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(teamspaceId)) {
-      void adapterRef.current.restoreTeamspace(wsId, teamspaceId).catch(() => {});
-    }
-  }, []);
+  const handleRestoreTeamspace = useCallback(
+    (teamspaceId: string) =>
+      saveTeamspace(teamspaceId, { archivedAt: null }, () =>
+        adapterRef.current.restoreTeamspace(activeWorkspaceIdRef.current, teamspaceId),
+      ),
+    [saveTeamspace],
+  );
 
   const handleUpdateTeamspaceSecurityPolicy = useCallback(
     (teamspaceId: string, patch: TeamspaceSecurityPolicy) => {
@@ -1103,6 +1262,7 @@ export function useWorkspaceStore({
     handleRenameWorkspace,
     handleCreateTeamspace,
     handleUpdateTeamspace,
+    loadTeamspaceMembers,
     handleArchiveTeamspace,
     handleRestoreTeamspace,
     handleUpdateTeamspaceSecurityPolicy,

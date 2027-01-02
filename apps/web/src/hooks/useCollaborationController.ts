@@ -1,36 +1,26 @@
 import { createUuidV7, isUuidV7 } from '@yesson/contracts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ShareInvitePayload } from '../components/ShareMenu';
-import {
-  type ClientGeneralAccessMode,
-  type ClientShareConfigMap,
-  type ClientShareSubjectType,
-  EMPTY_SHARE_CONFIG,
-  personEmail,
-  removeShareRuleFromConfig,
-  type ResolvedPageShareState,
-  resolvePageShareState,
-  upsertShareRuleInConfig,
+import { recordSuggestionEvent } from '../lib/collaboration-api';
+import type {
+  ClientGeneralAccessMode,
+  ClientShareSubjectType,
+  ClientWorkspaceGroup,
 } from '../lib/sharing';
 import type { WorkspaceDataAdapter } from '../lib/workspace-adapter';
 import {
   type ClientCommentAttachment,
   type ClientCommentThread,
-  type ClientPageActivityCategory,
-  type ClientPageActivityItem,
   type ClientPermissionLevel,
   type PendingCommentDraft,
   PERMISSION_LEVEL_LABELS,
 } from '../types/collaboration';
-import {
-  type LocalInboxNotification,
-  type LocalNotificationKind,
-  type LocalReminder,
-  type RecentVisitEntry,
-  type WorkspacePerson,
-} from '../types/inbox';
+import type { LocalNotificationKind, RecentVisitEntry, WorkspacePerson } from '../types/inbox';
 import type { WorkspacePageRecord } from '../types/page';
 import type { NotificationPreferences, ShellPrimaryView } from '../types/workspace';
+import { useInboxSync } from './useInboxSync';
+import { usePageSharing } from './usePageSharing';
+import { usePageUpdates } from './usePageUpdates';
 
 export interface UseCollaborationControllerOptions {
   adapterRef: React.RefObject<WorkspaceDataAdapter>;
@@ -45,6 +35,11 @@ export interface UseCollaborationControllerOptions {
   currentUser: WorkspacePerson;
   setCurrentUser: React.Dispatch<React.SetStateAction<WorkspacePerson>>;
   notificationPrefs?: NotificationPreferences | undefined;
+  people: readonly WorkspacePerson[];
+  groups: readonly ClientWorkspaceGroup[];
+  /** True when signed in to a server that stores sharing, the Inbox and page updates. */
+  serverSync: boolean;
+  pushToast: (input: { message: string }) => void;
 }
 
 export function useCollaborationController({
@@ -60,6 +55,10 @@ export function useCollaborationController({
   currentUser,
   setCurrentUser,
   notificationPrefs,
+  people,
+  groups,
+  serverSync,
+  pushToast,
 }: UseCollaborationControllerOptions) {
   const [permissionLevel, setPermissionLevel] = useState<ClientPermissionLevel>('full_access');
   const [suggestingMode, setSuggestingMode] = useState(false);
@@ -75,17 +74,62 @@ export function useCollaborationController({
   const resolvedThreadIdsRef = useRef<Map<string, string>>(new Map());
   const resolvedMessageIdsRef = useRef<Map<string, string>>(new Map());
 
-  const [activitiesByPage, setActivitiesByPage] = useState<
-    Record<string, ClientPageActivityItem[]>
-  >({});
-  const [followedPageIds, setFollowedPageIds] = useState<Record<string, boolean>>({});
-  const [shareConfigs, setShareConfigs] = useState<ClientShareConfigMap>({});
+  const {
+    activitiesByPage,
+    followedPageIds,
+    recordPageActivity,
+    refreshPageUpdates,
+    handleToggleFollow,
+  } = usePageUpdates({
+    serverSync,
+    workspaceId: activeWorkspaceId,
+    activePageId: activePage.id,
+    people,
+    currentUser,
+    pushToast,
+  });
+
+  const {
+    setNotifications,
+    handleScheduleReminder,
+    workspaceReminders,
+    workspaceNotifications,
+    inboxUnreadCount,
+    ...inbox
+  } = useInboxSync({
+    serverSync,
+    workspaceId: activeWorkspaceId,
+    pages,
+    people,
+    currentUser,
+    notificationPrefs,
+    pushToast,
+  });
+
+  const {
+    activePageShareState,
+    handleShareInviteForPage,
+    handleShareUpdateEntryLevelForPage,
+    handleShareRemoveEntryForPage,
+    handleShareUpdateGeneralAccessForPage,
+    handleShareToggleRestrictAccessForPage,
+    ...sharing
+  } = usePageSharing({
+    serverSync,
+    workspaceId: activeWorkspaceId,
+    activePageId: activePage.id,
+    peekPageId: peekPage?.id ?? null,
+    activePages,
+    people,
+    groups,
+    currentUser,
+    recordPageActivity,
+    pushToast,
+  });
 
   const [recentVisits, setRecentVisits] = useState<RecentVisitEntry[]>([
     { pageId: activePageId || 'page-1', visitedAt: new Date().toISOString() },
   ]);
-  const [reminders, setReminders] = useState<LocalReminder[]>([]);
-  const [notifications, setNotifications] = useState<LocalInboxNotification[]>([]);
 
   const activeCommentsPageId = pendingCommentTarget?.pageId ?? peekPage?.id ?? activePage.id;
 
@@ -119,124 +163,9 @@ export function useCollaborationController({
     ]);
   }, [activeView, activePageId]);
 
-  // Next-due reminder timer — delivers due reminders into Inbox with ZERO idle polling
-  useEffect(() => {
-    const deliverDue = () => {
-      const nowMs = Date.now();
-      const nowIso = new Date(nowMs).toISOString();
-      setReminders((prev) => {
-        const due = prev.filter(
-          (r) => r.status === 'scheduled' && new Date(r.remindAt).getTime() <= nowMs,
-        );
-        if (due.length === 0) return prev;
-
-        setNotifications((prevNotifs) => {
-          const existingReminderIds = new Set(prevNotifs.map((n) => n.reminderId).filter(Boolean));
-          const fresh: LocalInboxNotification[] = [];
-          for (const rem of due) {
-            if (existingReminderIds.has(rem.id)) continue;
-            fresh.push({
-              id: createUuidV7(),
-              workspaceId: rem.workspaceId,
-              userId: rem.userId,
-              kind: 'reminder',
-              title: `Reminder: ${rem.title}`,
-              body: `Due on “${rem.pageTitle}”`,
-              pageId: rem.pageId,
-              pageTitle: rem.pageTitle,
-              blockUuid: rem.blockUuid,
-              reminderId: rem.id,
-              isRead: false,
-              isArchived: false,
-              createdAt: nowIso,
-            });
-          }
-          return fresh.length > 0 ? [...fresh, ...prevNotifs] : prevNotifs;
-        });
-
-        return prev.map((r) =>
-          r.status === 'scheduled' && new Date(r.remindAt).getTime() <= nowMs
-            ? { ...r, status: 'delivered', deliveredAt: nowIso }
-            : r,
-        );
-      });
-    };
-
-    const scheduledTimes = reminders
-      .filter((r) => r.status === 'scheduled')
-      .map((r) => new Date(r.remindAt).getTime())
-      .filter((t) => Number.isFinite(t));
-
-    if (scheduledTimes.length === 0) return;
-
-    const nextDueMs = Math.min(...scheduledTimes);
-    const delayMs = nextDueMs - Date.now();
-    if (delayMs <= 0) {
-      deliverDue();
-      return;
-    }
-
-    const clampedDelay = Math.min(delayMs, 2_147_483_647);
-    const timer = window.setTimeout(deliverDue, clampedDelay);
-    return () => window.clearTimeout(timer);
-  }, [reminders]);
-
-  const handleScheduleReminder = useCallback(
-    (input: {
-      pageId: string;
-      title: string;
-      remindAtIso: string;
-      blockUuid: string | null;
-    }): { id: string } => {
-      const id = createUuidV7();
-      const pageTitle = pages.find((p) => p.id === input.pageId)?.title || 'Untitled';
-      const nowIso = new Date().toISOString();
-      const isAlreadyDue = new Date(input.remindAtIso).getTime() <= Date.now();
-
-      const newReminder: LocalReminder = {
-        id,
-        workspaceId: activeWorkspaceId,
-        userId: currentUser.id,
-        pageId: input.pageId,
-        pageTitle,
-        blockUuid: input.blockUuid,
-        title: input.title,
-        remindAt: input.remindAtIso,
-        status: isAlreadyDue ? 'delivered' : 'scheduled',
-        deliveredAt: isAlreadyDue ? nowIso : null,
-        createdAt: nowIso,
-      };
-
-      setReminders((prev) => [newReminder, ...prev]);
-
-      if (isAlreadyDue) {
-        setNotifications((prev) => [
-          {
-            id: createUuidV7(),
-            workspaceId: activeWorkspaceId,
-            userId: currentUser.id,
-            kind: 'reminder',
-            title: `Reminder: ${input.title}`,
-            body: `Due on “${pageTitle}”`,
-            pageId: input.pageId,
-            pageTitle,
-            blockUuid: input.blockUuid,
-            reminderId: id,
-            isRead: false,
-            isArchived: false,
-            createdAt: nowIso,
-          },
-          ...prev,
-        ]);
-      }
-
-      return { id };
-    },
-    [activeWorkspaceId, currentUser.id, pages],
-  );
-
   const handleMentionPerson = useCallback(
     (person: WorkspacePerson, pageId: string, blockUuid: string | null) => {
+      if (serverSync) return; // An Inbox on a server only holds what the server delivers.
       const pageTitle = pages.find((p) => p.id === pageId)?.title || 'Untitled';
       setNotifications((prev) => [
         {
@@ -258,7 +187,7 @@ export function useCollaborationController({
         ...prev,
       ]);
     },
-    [activeWorkspaceId, currentUser.id, pages],
+    [activeWorkspaceId, currentUser.id, pages, serverSync, setNotifications],
   );
 
   const pushCollaborationNotification = useCallback(
@@ -269,6 +198,7 @@ export function useCollaborationController({
       pageId: string,
       blockUuid: string | null = null,
     ) => {
+      if (serverSync) return; // The server notifies the people concerned.
       const targetPage = pages.find((p) => p.id === pageId);
       setNotifications((prev) => [
         {
@@ -290,40 +220,7 @@ export function useCollaborationController({
         ...prev,
       ]);
     },
-    [activeWorkspaceId, currentUser.id, currentUser.name, pages],
-  );
-
-  const recordPageActivity = useCallback(
-    (
-      pageId: string,
-      category: ClientPageActivityCategory,
-      eventType: string,
-      summary: string,
-      extras?: Partial<
-        Pick<
-          ClientPageActivityItem,
-          'pageTitle' | 'pageIcon' | 'breadcrumbPath' | 'titleDiff' | 'propertyDiff' | 'snapshotId'
-        >
-      >,
-    ) => {
-      const item: ClientPageActivityItem = {
-        id: createUuidV7(),
-        pageId,
-        category,
-        eventType,
-        actorId: currentUser.id,
-        actorName: currentUser.name,
-        actorAvatar: currentUser.avatar,
-        summary,
-        createdAt: new Date().toISOString(),
-        ...extras,
-      };
-      setActivitiesByPage((prev) => ({
-        ...prev,
-        [pageId]: [item, ...(prev[pageId] ?? [])],
-      }));
-    },
-    [currentUser],
+    [activeWorkspaceId, currentUser.id, currentUser.name, pages, serverSync, setNotifications],
   );
 
   const handleCreateCommentThread = useCallback(
@@ -397,6 +294,7 @@ export function useCollaborationController({
             propertyId: draft.propertyId ?? null,
             quotedText: draft.quotedText ?? '',
             body,
+            mentions,
             authorName: currentUser.name,
           })
           .then((saved) => {
@@ -505,6 +403,7 @@ export function useCollaborationController({
             .addCommentReply(targetThreadId, {
               workspaceId: activeWorkspaceId,
               body,
+              mentions,
               authorName: currentUser.name,
             })
             .then((savedMsg) => {
@@ -715,163 +614,32 @@ export function useCollaborationController({
     ],
   );
 
-  // Share Menu state & handlers
-  const activePageShareState = useMemo(
-    () => resolvePageShareState(activePage.id, activePages, shareConfigs),
-    [activePage.id, activePages, shareConfigs],
-  );
-
-  const peekPageShareState = useMemo(
-    () => (peekPage ? resolvePageShareState(peekPage.id, activePages, shareConfigs) : null),
-    [peekPage, activePages, shareConfigs],
-  );
-
-  const restrictedPageIds = useMemo(() => {
-    const set = new Set<string>();
-    for (const [pid, cfg] of Object.entries(shareConfigs)) {
-      if (cfg.restrictAccess) set.add(pid);
-    }
-    return set;
-  }, [shareConfigs]);
-
-  const handleShareInviteForPage = useCallback(
-    (targetPageId: string, payload: ShareInvitePayload) => {
-      setShareConfigs((prev) => ({
-        ...prev,
-        [targetPageId]: upsertShareRuleInConfig(prev[targetPageId], {
-          id: createUuidV7(),
-          subjectType: payload.subjectType,
-          subjectId: payload.subjectId,
-          displayName: payload.displayName,
-          email: payload.email,
-          avatar: payload.avatar,
-          level: payload.level,
-          ...(payload.pending ? { pending: true } : {}),
-        }),
-      }));
-      recordPageActivity(
-        targetPageId,
-        'permission',
-        'permission_rule.upserted',
-        `Shared with ${payload.displayName} (${PERMISSION_LEVEL_LABELS[payload.level]})`,
-      );
-    },
-    [recordPageActivity],
-  );
-
-  const handleShareUpdateEntryLevelForPage = useCallback(
+  const handleSuggestionEvent = useCallback(
     (
-      targetPageId: string,
-      resolvedEntries: ResolvedPageShareState['entries'],
-      subjectType: ClientShareSubjectType,
-      subjectId: string,
-      level: ClientPermissionLevel,
+      pageId: string,
+      action: 'created' | 'accepted' | 'rejected',
+      suggestion: {
+        id: string;
+        authorId?: string | undefined;
+        blockId: string | null;
+        insertedText: string;
+        deletedText: string;
+      },
     ) => {
-      const existingEntry = resolvedEntries.find(
-        (e) => e.subjectType === subjectType && e.subjectId === subjectId,
-      );
-      const displayName = existingEntry?.displayName ?? subjectId;
-      setShareConfigs((prev) => ({
-        ...prev,
-        [targetPageId]: upsertShareRuleInConfig(prev[targetPageId], {
-          id: existingEntry?.id ?? createUuidV7(),
-          subjectType,
-          subjectId,
-          displayName,
-          email: existingEntry?.email ?? null,
-          avatar: existingEntry?.avatar ?? '👤',
-          level,
-          ...(existingEntry?.pending ? { pending: true } : {}),
-        }),
-      }));
-      recordPageActivity(
-        targetPageId,
-        'permission',
-        'permission_rule.upserted',
-        `Updated ${displayName} access to ${PERMISSION_LEVEL_LABELS[level]}`,
-      );
-    },
-    [recordPageActivity],
-  );
-
-  const handleShareRemoveEntryForPage = useCallback(
-    (
-      targetPageId: string,
-      resolvedEntries: ResolvedPageShareState['entries'],
-      subjectType: ClientShareSubjectType,
-      subjectId: string,
-    ) => {
-      const existingEntry = resolvedEntries.find(
-        (e) => e.subjectType === subjectType && e.subjectId === subjectId,
-      );
-      setShareConfigs((prev) => ({
-        ...prev,
-        [targetPageId]: removeShareRuleFromConfig(prev[targetPageId], subjectType, subjectId),
-      }));
-      recordPageActivity(
-        targetPageId,
-        'permission',
-        'permission_rule.deleted',
-        `Removed access for ${existingEntry?.displayName ?? subjectId}`,
-      );
-    },
-    [recordPageActivity],
-  );
-
-  const handleShareUpdateGeneralAccessForPage = useCallback(
-    (targetPageId: string, mode: ClientGeneralAccessMode, level: ClientPermissionLevel | null) => {
-      setShareConfigs((prev) => {
-        const base = prev[targetPageId] ?? EMPTY_SHARE_CONFIG;
-        return {
-          ...prev,
-          [targetPageId]: {
-            ...base,
-            generalAccess: { mode, level: mode === 'private' ? null : (level ?? 'can_view') },
-          },
-        };
+      if (!serverSync || !isUuidV7(activeWorkspaceId) || !isUuidV7(pageId)) return;
+      void recordSuggestionEvent(pageId, {
+        workspace_id: activeWorkspaceId,
+        suggestion_id: suggestion.id,
+        action,
+        ...(suggestion.authorId ? { author_id: suggestion.authorId } : {}),
+        inserted_text: suggestion.insertedText.slice(0, 2000),
+        deleted_text: suggestion.deletedText.slice(0, 2000),
+        block_uuid: suggestion.blockId && isUuidV7(suggestion.blockId) ? suggestion.blockId : null,
+      }).catch(() => {
+        // The suggestion itself is saved with the page; only its feed entry is missing.
       });
-      const label =
-        mode === 'private'
-          ? 'Private'
-          : mode === 'workspace'
-            ? `Anyone in workspace (${PERMISSION_LEVEL_LABELS[level ?? 'can_view']})`
-            : `Anyone with link (${PERMISSION_LEVEL_LABELS[level ?? 'can_view']})`;
-      recordPageActivity(
-        targetPageId,
-        'permission',
-        'share.general_access_updated',
-        `Changed General Access to ${label}`,
-      );
     },
-    [recordPageActivity],
-  );
-
-  const handleShareToggleRestrictAccessForPage = useCallback(
-    (targetPageId: string, restrict: boolean) => {
-      setShareConfigs((prev) => {
-        const base = prev[targetPageId] ?? EMPTY_SHARE_CONFIG;
-        let next = { ...base, restrictAccess: restrict };
-        if (restrict) {
-          next = upsertShareRuleInConfig(next, {
-            id: createUuidV7(),
-            subjectType: 'user',
-            subjectId: currentUser.id,
-            displayName: currentUser.name,
-            email: personEmail(currentUser),
-            avatar: currentUser.avatar,
-            level: 'full_access',
-          });
-        }
-        return { ...prev, [targetPageId]: next };
-      });
-      recordPageActivity(
-        targetPageId,
-        'permission',
-        'block.restrict_access_updated',
-        restrict ? 'Enabled Restrict access (broke inheritance)' : 'Disabled Restrict access',
-      );
-    },
-    [currentUser, recordPageActivity],
+    [activeWorkspaceId, serverSync],
   );
 
   const handleShareInvite = useCallback(
@@ -913,30 +681,6 @@ export function useCollaborationController({
     [activePage.id, handleShareToggleRestrictAccessForPage],
   );
 
-  const workspaceReminders = useMemo(
-    () => reminders.filter((r) => r.workspaceId === activeWorkspaceId),
-    [reminders, activeWorkspaceId],
-  );
-
-  const workspaceNotifications = useMemo(
-    () =>
-      notifications.filter((n) => {
-        if (n.workspaceId !== activeWorkspaceId) return false;
-        if (notificationPrefs) {
-          if (n.kind === 'mention' && !notificationPrefs.mentions) return false;
-          if (n.kind === 'comment_reply' && !notificationPrefs.replies) return false;
-          if (n.kind === 'reminder' && !notificationPrefs.reminders) return false;
-        }
-        return true;
-      }),
-    [notifications, activeWorkspaceId, notificationPrefs],
-  );
-
-  const inboxUnreadCount = useMemo(
-    () => workspaceNotifications.filter((n) => !n.isArchived && !n.isRead).length,
-    [workspaceNotifications],
-  );
-
   const activePageComments = commentsByPage[activeCommentsPageId] ?? [];
   const activePageOpenCommentsCount = (commentsByPage[activePage.id] ?? []).filter(
     (t) => t.status === 'open',
@@ -961,17 +705,14 @@ export function useCollaborationController({
     activitiesByPage,
     activePageActivities,
     followedPageIds,
-    setFollowedPageIds,
+    handleToggleFollow,
+    refreshPageUpdates,
     isFollowingActivePage,
-    shareConfigs,
+    ...sharing,
     activePageShareState,
-    peekPageShareState,
-    restrictedPageIds,
     recentVisits,
-    reminders,
-    setReminders,
+    ...inbox,
     workspaceReminders,
-    notifications,
     setNotifications,
     workspaceNotifications,
     inboxUnreadCount,
@@ -979,6 +720,7 @@ export function useCollaborationController({
     handleMentionPerson,
     pushCollaborationNotification,
     recordPageActivity,
+    handleSuggestionEvent,
     handleCreateCommentThread,
     handleAddCommentReply,
     handleToggleCommentReaction,

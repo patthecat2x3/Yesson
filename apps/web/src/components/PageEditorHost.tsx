@@ -296,6 +296,7 @@ export function PageEditorHost({
               ? t('editor.acceptedSuggestedEditValue', { value: snippet ? `: ${snippet}` : '' })
               : t('editor.rejectedSuggestedEditValue', { value: snippet ? `: ${snippet}` : '' });
         collab.recordPageActivity(page.id, 'suggestion', `suggestion.${action}`, summary);
+        collab.handleSuggestionEvent(page.id, action, s);
         collab.pushCollaborationNotification(
           'suggestion',
           action === 'created'

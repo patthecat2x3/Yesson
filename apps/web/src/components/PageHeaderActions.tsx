@@ -64,6 +64,7 @@ export interface PageHeaderActionsProps {
   onToggleUpdates?: (() => void) | undefined;
   shareState?: ResolvedPageShareState | undefined;
   groups?: readonly ClientWorkspaceGroup[] | undefined;
+  onShareOpen?: (() => void) | undefined;
   onShareInvite?: ((payload: ShareInvitePayload) => void) | undefined;
   onShareUpdateEntryLevel?:
     | ((
@@ -153,6 +154,7 @@ export function PageHeaderActions({
   onToggleUpdates,
   shareState,
   groups = DEFAULT_WORKSPACE_GROUPS,
+  onShareOpen,
   onShareInvite,
   onShareUpdateEntryLevel,
   onShareRemoveEntry,
@@ -229,7 +231,8 @@ export function PageHeaderActions({
               embedded
               pageTitle={activePageTitle}
               shareState={shareState}
-              canShare={permissionLevel === 'full_access'}
+              canShare={permissionLevel === 'full_access' && shareState.canShare !== false}
+              onOpen={onShareOpen}
               people={people}
               groups={groups}
               onInvite={(payload) => onShareInvite?.(payload)}

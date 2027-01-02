@@ -115,6 +115,7 @@ export function TopBar({
   onToggleUpdates,
   shareState,
   groups = DEFAULT_WORKSPACE_GROUPS,
+  onShareOpen,
   onShareInvite,
   onShareUpdateEntryLevel,
   onShareRemoveEntry,
@@ -623,6 +624,7 @@ export function TopBar({
                 onToggleUpdates={onToggleUpdates}
                 shareState={shareState}
                 groups={groups}
+                onShareOpen={onShareOpen}
                 onShareInvite={onShareInvite}
                 onShareUpdateEntryLevel={onShareUpdateEntryLevel}
                 onShareRemoveEntry={onShareRemoveEntry}

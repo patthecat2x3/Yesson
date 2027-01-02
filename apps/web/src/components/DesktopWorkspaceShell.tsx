@@ -75,6 +75,15 @@ export function DesktopWorkspaceShell({
     }
   }, [overlay.historyOpen, activePage.id, loadSnapshotsForPage]);
 
+  // Load what other people did when the Updates drawer opens and while it stays open
+  const refreshPageUpdates = collab.refreshPageUpdates;
+  useEffect(() => {
+    if (!overlay.updatesOpen) return;
+    void refreshPageUpdates(activePage.id);
+    const timer = window.setInterval(() => void refreshPageUpdates(activePage.id), 10_000);
+    return () => window.clearInterval(timer);
+  }, [overlay.updatesOpen, activePage.id, refreshPageUpdates]);
+
   const rightPanelOpen =
     !overlay.historyOpen && (overlay.updatesOpen || overlay.commentsOpen || overlay.localGraphOpen);
 
@@ -165,6 +174,7 @@ export function DesktopWorkspaceShell({
     },
     shareState: collab.activePageShareState,
     groups: workspace.workspaceGroups,
+    onShareOpen: () => void collab.refreshShare(activePage.id).catch(() => {}),
     onShareInvite: collab.handleShareInvite,
     onShareUpdateEntryLevel: collab.handleShareUpdateEntryLevel,
     onShareRemoveEntry: collab.handleShareRemoveEntry,
@@ -415,12 +425,7 @@ export function DesktopWorkspaceShell({
                   onTabChange={overlay.setUpdatesTab}
                   isFollowing={collab.isFollowingActivePage}
                   layoutMode={overlay.rightPanelAutoOverlay ? 'overlay' : 'docked'}
-                  onToggleFollow={() =>
-                    collab.setFollowedPageIds((prev) => ({
-                      ...prev,
-                      [activePage.id]: !prev[activePage.id],
-                    }))
-                  }
+                  onToggleFollow={() => collab.handleToggleFollow(activePage.id)}
                   activities={collab.activePageActivities}
                   onSwitchToHistory={(snapshotId) => overlay.openVersionHistoryAt(snapshotId)}
                   onClose={closeActiveRightPanel}

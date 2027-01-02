@@ -180,8 +180,6 @@ describe('P-M21-02 Desktop Tabs — Per-Tab History, Race Fix & NewTabView', () 
         activeView: navCurrent.view,
         activePage,
         activePages: [page1, page2],
-        activeWorkspaceId: 'local-workspace',
-        currentUserId: 'local-user',
         navCurrent,
         onNavigate: (patch) => {
           setNavCurrent((prev) => ({ ...prev, ...patch }));
@@ -193,7 +191,6 @@ describe('P-M21-02 Desktop Tabs — Per-Tab History, Race Fix & NewTabView', () 
         setSearchOpen: () => {},
         setSearchInitialQuery: () => {},
         workspaceNotifications: [],
-        setNotifications: () => {},
         loadStatus: async () => {},
         reloadWorkspaceAdapter: async () => {},
         refreshAuthSession: async () => {},

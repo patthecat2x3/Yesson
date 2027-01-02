@@ -43,6 +43,7 @@ export function getDefaultPreferences(): UserPreferences {
       mentions: true,
       replies: true,
       reminders: true,
+      pageUpdates: true,
     },
     sidebarWidth: SIDEBAR_WIDTH_DEFAULT,
     sidebarCollapsed: false,
@@ -99,6 +100,10 @@ function loadStoredPreferences(): UserPreferences {
           typeof parsed.notifications?.reminders === 'boolean'
             ? parsed.notifications.reminders
             : (defaults.notifications?.reminders ?? true),
+        pageUpdates:
+          typeof parsed.notifications?.pageUpdates === 'boolean'
+            ? parsed.notifications.pageUpdates
+            : (defaults.notifications?.pageUpdates ?? true),
       },
       sidebarWidth:
         typeof parsed.sidebarWidth === 'number'

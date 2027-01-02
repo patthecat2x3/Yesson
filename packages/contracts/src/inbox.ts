@@ -30,6 +30,8 @@ export type Reminder = z.infer<typeof ReminderSchema>;
 
 export const CreateReminderRequestSchema = z
   .object({
+    /** Lets a page embed the reminder before the server has answered. */
+    id: uuidV7Schema.optional(),
     workspace_id: uuidV7Schema,
     user_id: z.string().min(1).max(120),
     page_id: uuidV7Schema,
@@ -68,6 +70,7 @@ export const NotificationKindSchema = z
     'suggestion',
     'page_update',
     'verification_expired',
+    'automation',
   ])
   .openapi('NotificationKind');
 
