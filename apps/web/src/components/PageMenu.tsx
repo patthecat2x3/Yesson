@@ -23,6 +23,7 @@ import {
   FileText,
   FolderInput,
   History,
+  Languages,
   Link2,
   Lock,
   MoreHorizontal,
@@ -81,6 +82,7 @@ export interface PageMenuProps {
   onOpenConnectionsSettings?: (() => void) | undefined;
   securityPolicy?: EffectiveSecurityPolicy | undefined;
   onDuplicateToWorkspace?: (() => void) | undefined;
+  onTranslate?: (() => void) | undefined;
   isVerified?: boolean | undefined;
   onOpenVerify?: (() => void) | undefined;
   onOpenAnalytics?: (() => void) | undefined;
@@ -148,6 +150,7 @@ export function PageMenu({
   onOpenConnectionsSettings,
   securityPolicy,
   onDuplicateToWorkspace,
+  onTranslate,
   isVerified = false,
   onOpenVerify,
   onOpenAnalytics,
@@ -322,6 +325,18 @@ export function PageMenu({
                   {t('pageMenu.duplicateToAnotherWorkspace')}
                 </DropdownMenuItem>
               )}
+            {onTranslate && matches(t('translation.translatePage'), 'language') && (
+              <DropdownMenuItem
+                data-testid="page-action-translate"
+                icon={<Languages size={14} />}
+                onClick={() => {
+                  onTranslate();
+                  closeMenu();
+                }}
+              >
+                {t('translation.translatePage')}
+              </DropdownMenuItem>
+            )}
             {matches(t('common.moveTo'), 'parent folder teamspace') && (
               <DropdownMenuItem
                 data-testid="page-action-move"

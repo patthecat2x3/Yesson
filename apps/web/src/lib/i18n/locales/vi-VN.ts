@@ -4810,4 +4810,98 @@ export const viVN: MessageCatalog = {
     'Chưa có tài khoản nào trên máy chủ này dùng email đó. Hãy yêu cầu họ đăng ký trước, hoặc mời họ làm khách.',
   'people.error.forbidden': 'Vai trò của bạn hoặc một cài đặt bảo mật không cho phép việc này.',
   'people.error.generic': 'Đã xảy ra lỗi. Hãy thử lại.',
+  'settings.translation': 'Dịch thuật',
+  'translation.translateSelection': 'Dịch phần đã chọn',
+  'translation.translateBlock': 'Dịch khối',
+  'translation.translatePage': 'Dịch trang',
+  'translation.translateTo': 'Dịch sang',
+  'translation.sentTo': 'Văn bản đã được gửi đến {host} để dịch.',
+  'translation.close': 'Đóng bản dịch',
+  'translation.previewRegion': 'Văn bản gốc và bản dịch',
+  'translation.original': 'Bản gốc',
+  'translation.translated': 'Bản dịch',
+  'translation.translating': 'Đang dịch…',
+  'translation.progress': 'Đang dịch… {done}/{total}',
+  'translation.formattingNote':
+    'Định dạng chỉ áp dụng cho một phần đoạn văn, như một từ in đậm hay một liên kết, sẽ không được giữ lại.',
+  'translation.tryAgain': 'Thử lại',
+  'translation.insertBelow': 'Chèn bên dưới',
+  'translation.replaceSelection': 'Thay phần đã chọn',
+  'translation.replaceBlock': 'Thay khối',
+  'translation.createCopy': 'Tạo bản sao đã dịch',
+  'translation.nothingToTranslate': 'Không có văn bản nào để dịch ở đây',
+  'translation.provider.libretranslate': 'LibreTranslate tự lưu trữ',
+  'translation.provider.libretranslateHint': 'Máy chủ dịch mã nguồn mở do bạn tự vận hành.',
+  'translation.provider.openaiCompatible': 'Điểm cuối tương thích OpenAI của riêng bạn',
+  'translation.provider.openaiCompatibleHint':
+    'Bất kỳ dịch vụ nào có API trò chuyện tương thích OpenAI, kể cả mô hình bạn tự lưu trữ.',
+  'translation.provider.externalMcp': 'Trình kết nối MCP bên ngoài',
+  'translation.provider.externalMcpHint': 'Máy chủ MCP có công cụ dịch văn bản.',
+  'translation.settings.title': 'Dịch thuật (tùy chọn bật)',
+  'translation.settings.description':
+    'Dịch văn bản đã chọn, khối hoặc cả trang bằng dịch vụ do bạn chọn. Yesson không có dịch vụ dịch riêng.',
+  'translation.settings.enable': 'Bật dịch thuật',
+  'translation.settings.enableHint':
+    'Hiện các thao tác dịch cho thành viên của không gian làm việc này. Khách không dùng được.',
+  'translation.settings.service': 'Dịch vụ dịch',
+  'translation.settings.provider': 'Nhà cung cấp',
+  'translation.settings.endpoint': 'URL điểm cuối',
+  'translation.settings.endpointHint':
+    'Phải bắt đầu bằng https://. Nếu máy chủ ở chế độ chỉ cục bộ, hãy dùng địa chỉ trên chính máy tính đó.',
+  'translation.settings.model': 'Tên mô hình',
+  'translation.settings.modelHint': 'Tên mà dịch vụ của bạn dùng cho mô hình.',
+  'translation.settings.tool': 'Tên công cụ (không bắt buộc)',
+  'translation.settings.toolHint': 'Để trống để dùng công cụ có tên translate.',
+  'translation.settings.apiKey': 'Khóa API (không bắt buộc)',
+  'translation.settings.apiKeyHint': 'Được lưu ở dạng mã hóa. Không thể xem lại sau khi lưu.',
+  'translation.settings.apiKeySaved': 'Đã lưu một khóa. Nhập khóa mới để thay thế.',
+  'translation.settings.apiKeyElsewhere':
+    'Khóa đã lưu thuộc về địa chỉ trước đó và sẽ bị xóa. Hãy nhập khóa cho địa chỉ mới nếu cần.',
+  'translation.settings.apiKeyRemoved': 'Khóa đã lưu sẽ bị xóa khi bạn lưu.',
+  'translation.settings.removeKey': 'Xóa khóa',
+  'translation.settings.language': 'Ngôn ngữ đích mặc định',
+  'translation.settings.languageHint': 'Mọi người có thể chọn ngôn ngữ khác mỗi lần dịch.',
+  'translation.settings.saving': 'Đang lưu…',
+  'translation.settings.savedOn': 'Đã lưu. Dịch thuật đang bật cho không gian làm việc này.',
+  'translation.settings.savedOff': 'Đã lưu. Dịch thuật đang tắt cho không gian làm việc này.',
+  'translation.settings.test': 'Kiểm tra kết nối',
+  'translation.settings.testing': 'Đang kiểm tra…',
+  'translation.settings.testOk': 'Đã kết nối trong {ms} ms',
+  'translation.settings.testSample': 'Bản dịch mẫu: {sample}',
+  'translation.settings.privacy':
+    'Khi dịch thuật tắt, không có gì được gửi đi. Khi bật, máy chủ của bạn chỉ gửi văn bản đến dịch vụ ở trên khi có người yêu cầu dịch. Khi đó, điều khoản quyền riêng tư của dịch vụ đó sẽ áp dụng. Nhật ký kiểm tra ghi lại ai đã yêu cầu và lượng văn bản đã gửi, nhưng không ghi nội dung.',
+  'translation.settings.readOnly':
+    'Chỉ chủ sở hữu và quản trị viên thành viên của không gian làm việc mới thay đổi được các cài đặt này.',
+  'translation.settings.needsServerTitle': 'Dịch thuật cần có máy chủ',
+  'translation.settings.needsServer':
+    'Kết nối với máy chủ Yesson và đăng nhập để chọn dịch vụ dịch.',
+  'translation.error.unreachable':
+    'Không kết nối được với dịch vụ dịch. Hãy kiểm tra địa chỉ và xem dịch vụ có đang chạy không.',
+  'translation.error.timeout': 'Dịch vụ dịch phản hồi quá lâu.',
+  'translation.error.unauthorized': 'Dịch vụ dịch từ chối khóa API.',
+  'translation.error.rateLimited':
+    'Dịch vụ dịch đang nhận quá nhiều yêu cầu. Hãy đợi một lát rồi thử lại.',
+  'translation.error.redirect':
+    'Dịch vụ dịch chuyển hướng sang địa chỉ khác. Hãy nhập địa chỉ cuối cùng của dịch vụ.',
+  'translation.error.refused':
+    'Dịch vụ dịch từ chối yêu cầu. Có thể dịch vụ không hỗ trợ ngôn ngữ hoặc mô hình này.',
+  'translation.error.invalidResponse': 'Dịch vụ dịch gửi về câu trả lời không dùng được.',
+  'translation.error.toolMissing': 'Trình kết nối không có công cụ dịch nào mang tên này.',
+  'translation.error.localOnly':
+    'Máy chủ này đang ở chế độ chỉ cục bộ, nên dịch vụ phải chạy trên cùng máy tính.',
+  'translation.error.httpsRequired': 'Địa chỉ phải bắt đầu bằng https://.',
+  'translation.error.invalidUrl': 'Hãy nhập một địa chỉ hợp lệ.',
+  'translation.error.addressBlocked':
+    'Địa chỉ này không được phép. Địa chỉ mạng riêng và mạng nội bộ bị chặn.',
+  'translation.error.domainBlocked':
+    'Quy tắc kết nối ra ngoài của máy chủ này không cho phép tên miền này.',
+  'translation.error.reenterKey':
+    'Không dùng được khóa API đã lưu. Quản trị viên cần nhập lại khóa trong cài đặt dịch thuật.',
+  'translation.error.disabled': 'Dịch thuật đã bị tắt cho không gian làm việc này.',
+  'translation.error.forbidden': 'Vai trò của bạn không cho phép việc này.',
+  'translation.error.tooManyRequests': 'Quá nhiều yêu cầu. Hãy đợi một lát rồi thử lại.',
+  'translation.error.generic': 'Không dịch được. Hãy thử lại.',
+  'translation.error.textChanged':
+    'Văn bản này đã thay đổi trong khi bản dịch đang mở, nên trang không bị sửa. Hãy sao chép bản dịch, hoặc đóng lại và dịch lần nữa.',
+  'translation.error.copyFailed': 'Không sao chép được bản dịch.',
 };

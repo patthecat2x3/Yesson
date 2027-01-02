@@ -46,6 +46,14 @@ import {
   UpdateRagProviderConfigRequestSchema,
 } from './rag.js';
 import {
+  TestTranslationConnectionRequestSchema,
+  TestTranslationConnectionResponseSchema,
+  TranslateContentRequestSchema,
+  TranslateContentResponseSchema,
+  UpdateWorkspaceTranslationConfigRequestSchema,
+  WorkspaceTranslationConfigSchema,
+} from './translation.js';
+import {
   PageAnalyticsResponseSchema,
   RecordPageViewRequestSchema,
   RecordPageViewResponseSchema,
@@ -5192,6 +5200,129 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
       },
       403: {
         description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+
+  // MS-23E: opt-in content translation through an administrator-chosen provider
+  registry.registerPath({
+    method: 'get',
+    path: '/api/workspaces/{workspaceId}/translation/config',
+    summary: 'Get workspace translation settings (API key masked; off by default)',
+    tags: ['Translation'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+    },
+    responses: {
+      200: {
+        description: 'Workspace translation settings',
+        content: { 'application/json': { schema: WorkspaceTranslationConfigSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace membership required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'put',
+    path: '/api/workspaces/{workspaceId}/translation/config',
+    summary: 'Update workspace translation settings',
+    tags: ['Translation'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+      body: {
+        content: { 'application/json': { schema: UpdateWorkspaceTranslationConfigRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Updated workspace translation settings',
+        content: { 'application/json': { schema: WorkspaceTranslationConfigSchema } },
+      },
+      400: {
+        description: 'Validation error or endpoint blocked by network policy',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/translation/test',
+    summary: 'Test a translation provider with a fixed sample sentence',
+    tags: ['Translation'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+      body: {
+        content: { 'application/json': { schema: TestTranslationConnectionRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Result of the connection test',
+        content: { 'application/json': { schema: TestTranslationConnectionResponseSchema } },
+      },
+      400: {
+        description: 'Validation error or endpoint blocked by network policy',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Workspace admin permission required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: '/api/workspaces/{workspaceId}/translation/translate',
+    summary: 'Translate text taken from a page the caller can read',
+    tags: ['Translation'],
+    request: {
+      params: z.object({ workspaceId: uuidV7Schema }),
+      body: {
+        content: { 'application/json': { schema: TranslateContentRequestSchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Translations in request order',
+        content: { 'application/json': { schema: TranslateContentResponseSchema } },
+      },
+      400: {
+        description: 'Validation error or endpoint blocked by network policy',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      403: {
+        description: 'Translation is off or workspace membership required',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      404: {
+        description: 'Page not found',
+        content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+      },
+      502: {
+        description: 'The translation service could not be used',
         content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
       },
     },

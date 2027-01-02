@@ -4776,4 +4776,99 @@ export const enUS = {
     'No account on this server uses this email. Ask them to sign up first, or invite them as a guest.',
   'people.error.forbidden': 'Your role or a security setting does not allow this.',
   'people.error.generic': 'Something went wrong. Try again.',
+  'settings.translation': 'Translation',
+  'translation.translateSelection': 'Translate selection',
+  'translation.translateBlock': 'Translate block',
+  'translation.translatePage': 'Translate page',
+  'translation.translateTo': 'Translate to',
+  'translation.sentTo': 'The text was sent to {host} for translation.',
+  'translation.close': 'Close translation',
+  'translation.previewRegion': 'Original and translated text',
+  'translation.original': 'Original',
+  'translation.translated': 'Translation',
+  'translation.translating': 'Translating…',
+  'translation.progress': 'Translating… {done} of {total}',
+  'translation.formattingNote':
+    'Formatting that covers only part of a paragraph, such as one bold word or a link, is not kept.',
+  'translation.tryAgain': 'Try again',
+  'translation.insertBelow': 'Insert below',
+  'translation.replaceSelection': 'Replace selection',
+  'translation.replaceBlock': 'Replace block',
+  'translation.createCopy': 'Create translated copy',
+  'translation.nothingToTranslate': 'There is no text to translate here',
+  'translation.provider.libretranslate': 'Self-hosted LibreTranslate',
+  'translation.provider.libretranslateHint':
+    'An open-source translation server that you run yourself.',
+  'translation.provider.openaiCompatible': 'Your own OpenAI-compatible endpoint',
+  'translation.provider.openaiCompatibleHint':
+    'Any service with an OpenAI-compatible chat API, including models you host yourself.',
+  'translation.provider.externalMcp': 'External MCP connector',
+  'translation.provider.externalMcpHint': 'An MCP server with a tool that translates text.',
+  'translation.settings.title': 'Translation (opt-in)',
+  'translation.settings.description':
+    'Translate selected text, blocks or whole pages with a service you choose. Yesson has no translation service of its own.',
+  'translation.settings.enable': 'Turn on translation',
+  'translation.settings.enableHint':
+    'Shows the translate actions to members of this workspace. Guests cannot use them.',
+  'translation.settings.service': 'Translation service',
+  'translation.settings.provider': 'Provider',
+  'translation.settings.endpoint': 'Endpoint URL',
+  'translation.settings.endpointHint':
+    'Must start with https://. On a server in local-only mode, use an address on the same computer instead.',
+  'translation.settings.model': 'Model name',
+  'translation.settings.modelHint': 'The name your service uses for the model.',
+  'translation.settings.tool': 'Tool name (optional)',
+  'translation.settings.toolHint': 'Leave empty to use the tool called translate.',
+  'translation.settings.apiKey': 'API key (optional)',
+  'translation.settings.apiKeyHint': 'Stored encrypted. It cannot be viewed after you save it.',
+  'translation.settings.apiKeySaved': 'A key is saved. Enter a new one to replace it.',
+  'translation.settings.apiKeyElsewhere':
+    'The saved key belongs to the previous address and will be removed. Enter a key for the new address if it needs one.',
+  'translation.settings.apiKeyRemoved': 'The saved key will be removed when you save.',
+  'translation.settings.removeKey': 'Remove key',
+  'translation.settings.language': 'Default target language',
+  'translation.settings.languageHint': 'People can pick another language each time they translate.',
+  'translation.settings.saving': 'Saving…',
+  'translation.settings.savedOn': 'Saved. Translation is on for this workspace.',
+  'translation.settings.savedOff': 'Saved. Translation is off for this workspace.',
+  'translation.settings.test': 'Test connection',
+  'translation.settings.testing': 'Testing…',
+  'translation.settings.testOk': 'Connected in {ms} ms',
+  'translation.settings.testSample': 'Sample translation: {sample}',
+  'translation.settings.privacy':
+    "Nothing is sent while translation is off. When it is on, your server sends text to the service above only when someone asks for a translation. That service's own privacy terms then apply. The audit log records who asked and how much text was sent, but not the text.",
+  'translation.settings.readOnly':
+    'Only workspace owners and membership admins can change these settings.',
+  'translation.settings.needsServerTitle': 'Translation needs a server',
+  'translation.settings.needsServer':
+    'Connect to your Yesson server and sign in to choose a translation service.',
+  'translation.error.unreachable':
+    'Could not reach the translation service. Check the address and that the service is running.',
+  'translation.error.timeout': 'The translation service took too long to answer.',
+  'translation.error.unauthorized': 'The translation service refused the API key.',
+  'translation.error.rateLimited':
+    'The translation service is receiving too many requests. Wait a moment and try again.',
+  'translation.error.redirect':
+    'The translation service sent a redirect to another address. Enter its final address.',
+  'translation.error.refused':
+    'The translation service refused the request. It may not support this language or model.',
+  'translation.error.invalidResponse':
+    'The translation service sent an answer that could not be used.',
+  'translation.error.toolMissing': 'The connector has no translation tool with this name.',
+  'translation.error.localOnly':
+    'This server is in local-only mode, so the service must run on the same computer.',
+  'translation.error.httpsRequired': 'The address must start with https://.',
+  'translation.error.invalidUrl': 'Enter a valid address.',
+  'translation.error.addressBlocked':
+    'This address is not allowed. Private and internal network addresses are blocked.',
+  'translation.error.domainBlocked': "This server's outbound rules do not allow this domain.",
+  'translation.error.reenterKey':
+    'The saved API key cannot be used. An administrator has to enter it again in the translation settings.',
+  'translation.error.disabled': 'Translation has been turned off for this workspace.',
+  'translation.error.forbidden': 'Your role does not allow this.',
+  'translation.error.tooManyRequests': 'Too many requests. Wait a moment and try again.',
+  'translation.error.generic': 'Could not translate. Try again.',
+  'translation.error.textChanged':
+    'This text changed while the translation was open, so nothing was changed on the page. Copy the translation, or close it and translate again.',
+  'translation.error.copyFailed': 'Could not copy the translation.',
 } as const;

@@ -42,6 +42,7 @@ import { Tooltip, useToast } from '@yesson/ui';
 import { Database, GripVertical, LayoutTemplate, Plus, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MAX_PAGE_TITLE_LENGTH } from '../hooks/usePagesController';
+import { usePageTranslation } from '../hooks/usePageTranslation';
 import { apiFetch } from '../lib/api-fetch';
 import { useI18n } from '../lib/i18n/I18nProvider';
 import { uploadWorkspaceMedia } from '../lib/local-blob-store';
@@ -121,6 +122,7 @@ export interface PageEditorProps {
   onSaveSnapshot?: (markdown: string, label?: string | null) => void;
   onRestoreSnapshot?: (snapshot: PageSnapshotEntry) => void;
   onDuplicatePage?: () => void;
+  onCreateTranslatedCopy?: ((title: string, content: JSONContent[]) => void) | undefined;
   onOpenMoveModal?: () => void;
   onDeleteToTrash?: () => void;
   ancestors?: readonly BreadcrumbSegment[];
@@ -437,6 +439,7 @@ export function PageEditor({
   commentsPanelOpen = false,
   onCommentProperty,
   onSuggestionAction,
+  onCreateTranslatedCopy,
   onOpenTemplates,
   onOpenImport,
   onUserTyping,
@@ -2674,6 +2677,16 @@ export function PageEditor({
     showToast(t('editor.copiedLinkToBlock'));
   };
 
+  const translation = usePageTranslation({
+    editor,
+    pageId,
+    title: titleDraft,
+    canApply: !effectiveReadOnly && !suggestingMode,
+    onCreateTranslatedCopy: canEdit ? onCreateTranslatedCopy : undefined,
+    showToast,
+  });
+  const { translatePage } = translation;
+
   useEffect(() => {
     if (!editorHandleRef) return;
     editorHandleRef.current = {
@@ -2683,6 +2696,7 @@ export function PageEditor({
       exportHtml: handleExportHtml,
       copyLink: handleCopyPageLink,
       copyPageContents: handleCopyPageContents,
+      translatePage,
       captureViewState: () => {
         const scrollTop = scrollContainerRef?.current?.scrollTop ?? 0;
         const selectionFrom = editor?.state.selection.from ?? 1;
@@ -2924,6 +2938,7 @@ export function PageEditor({
     showToast,
     slashState.active,
     t,
+    translatePage,
   ]);
 
   useEffect(() => {
@@ -3575,6 +3590,15 @@ export function PageEditor({
           readOnlyCanComment={!canEdit && canComment}
           suggestingMode={suggestingMode}
           onToggleSuggestingMode={onToggleSuggestingMode}
+          onTranslate={
+            translation.enabled
+              ? () => {
+                  translation.translateRange(readOnlySelection ?? editor.state.selection);
+                  setReadOnlySelection(null);
+                  setSelectionPos(null);
+                }
+              : undefined
+          }
           onStartInlineComment={
             canComment && onRequestInlineComment
               ? () => {
@@ -3688,8 +3712,11 @@ export function PageEditor({
               : undefined
           }
           onToggleSuggestingMode={onToggleSuggestingMode}
+          onTranslateBlocks={translation.enabled ? translation.translateBlocks : undefined}
         />
       )}
+
+      {translation.modal}
 
       {/* Click-to-edit `@date` / `@remind` Mention Popover */}
       {editor && editingMention && (

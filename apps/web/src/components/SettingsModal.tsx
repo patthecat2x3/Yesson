@@ -43,6 +43,7 @@ import {
   FileClock,
   Globe,
   Info,
+  Languages,
   Layers,
   Link2,
   Maximize2,
@@ -81,6 +82,7 @@ import { WorkspaceAnalyticsPanel } from './WorkspaceAnalyticsPanel';
 import { RetentionSettingsPanel } from './RetentionSettingsPanel';
 import { PublicPagesSettingsPanel } from './PublicPagesSettingsPanel';
 import { SearchRagAdminPanel } from './SearchRagAdminPanel';
+import { TranslationSettingsPanel } from './TranslationSettingsPanel';
 import { WorkspaceEmojiSettingsPanel } from './WorkspaceEmojiSettingsPanel';
 import { AccountSecuritySection } from './auth/AccountSecuritySection';
 import { PersonAvatar } from './people/PersonAvatar';
@@ -110,6 +112,7 @@ export type SettingsTab =
   | 'people'
   | 'sidebar'
   | 'import'
+  | 'translation'
   | 'connections'
   | 'mcp'
   | 'public_pages'
@@ -446,6 +449,14 @@ export function SettingsModal({
         keywords: 'import notion zip obsidian markdown html export migration',
         testId: 'settings-tab-import',
       },
+      {
+        id: 'translation',
+        label: t('settings.translation'),
+        group: 'Workspace',
+        icon: <Languages size={14} />,
+        keywords: 'translation translate language libretranslate openai compatible mcp connector',
+        testId: 'settings-tab-translation',
+      },
       // Features
       {
         id: 'connections',
@@ -559,6 +570,7 @@ export function SettingsModal({
 
     const SERVER_ONLY_TABS = new Set<Exclude<SettingsTab, 'status' | 'mcp'>>([
       'people',
+      'translation',
       'connections',
       'public_pages',
       'security',
@@ -2119,6 +2131,23 @@ export function SettingsModal({
                   localVerifiedCount={localVerifiedCount}
                 />
               </section>
+            )}
+
+            {/* WORKSPACE -> TRANSLATION */}
+            {tab === 'translation' && (
+              <TranslationSettingsPanel
+                workspaceId={activeWorkspace.id}
+                currentUserId={currentUser?.id}
+                isConnectedToServer={effectiveConnectedToServer}
+                onConnectServer={
+                  onConnectServer
+                    ? () => {
+                        onClose();
+                        onConnectServer();
+                      }
+                    : undefined
+                }
+              />
             )}
 
             {/* ADMIN -> DATA RETENTION */}

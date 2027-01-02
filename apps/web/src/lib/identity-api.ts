@@ -27,10 +27,16 @@ export class IdentityApiError extends Error {
 /**
  * Signed-in JSON request. `path` is relative to the API base, or a full URL for routes outside it.
  */
-export async function requestJson<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function requestJson<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const url = /^\/(?!internal\/)/.test(path) ? `${getApiBaseUrl()}${path}` : path;
   const res = await apiFetch(url, {
     method,
+    ...(signal ? { signal } : {}),
     ...(body !== undefined
       ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
       : {}),

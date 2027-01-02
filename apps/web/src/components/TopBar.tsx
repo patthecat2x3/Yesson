@@ -125,6 +125,7 @@ export function TopBar({
   onPointerActivity,
   securityPolicy,
   onDuplicatePageToWorkspace,
+  onTranslatePage,
   isPageVerified = false,
   onOpenVerifyPage,
   publishState = null,
@@ -597,6 +598,7 @@ export function TopBar({
                 onCopyPageContents={onCopyPageContents}
                 onDuplicatePage={onDuplicatePage}
                 onDuplicatePageToWorkspace={onDuplicatePageToWorkspace}
+                onTranslatePage={onTranslatePage}
                 onOpenMoveModal={onOpenMoveModal}
                 onOpenHistory={onOpenHistory}
                 onOpenAnalytics={onOpenAnalytics}

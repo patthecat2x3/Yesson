@@ -11,6 +11,7 @@ export * from './retrieval.js';
 export * from './inbox.js';
 export * from './notifications.js';
 export * from './emojis.js';
+export * from './translation.js';
 export * from './graph.js';
 export * from './teamspaces.js';
 export * from './database-properties.js';

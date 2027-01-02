@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Code,
   FileText,
+  Languages,
   Link2,
   MessageSquare,
   MoreHorizontal,
@@ -69,6 +70,7 @@ interface SelectionToolbarProps {
   suggestingMode?: boolean | undefined;
   onStartInlineComment?: (() => void) | undefined;
   onToggleSuggestingMode?: (() => void) | undefined;
+  onTranslate?: (() => void) | undefined;
   onQuickReaction?: ((emoji: string) => void) | undefined;
 }
 
@@ -174,6 +176,7 @@ export function SelectionToolbar({
   suggestingMode = false,
   onStartInlineComment,
   onToggleSuggestingMode,
+  onTranslate,
   onQuickReaction,
 }: SelectionToolbarProps) {
   const { t, tSource } = useI18n();
@@ -286,7 +289,7 @@ export function SelectionToolbar({
 
   if (typeof document === 'undefined') return null;
 
-  const floatingWidth = readOnlyCanComment ? 250 : 340;
+  const floatingWidth = (readOnlyCanComment ? 250 : 340) + (onTranslate ? 30 : 0);
   const floatingHeight = readOnlyCanComment ? 38 : 74;
   const pos = computeAnchoredPosition({
     anchor: {
@@ -556,6 +559,21 @@ export function SelectionToolbar({
                 onClick={() => onToggleSuggestingMode()}
               >
                 <PenLine size={13} />
+              </button>
+            </Tooltip>
+          )}
+
+          {/* Translate: only when the workspace turned on a translation service */}
+          {onTranslate && (
+            <Tooltip content={t('translation.translateSelection')} side="top">
+              <button
+                type="button"
+                data-testid="selection-translate-btn"
+                aria-label={t('translation.translateSelection')}
+                className={`${baseBtnClass} w-7 px-0`}
+                onClick={onTranslate}
+              >
+                <Languages size={13} />
               </button>
             </Tooltip>
           )}

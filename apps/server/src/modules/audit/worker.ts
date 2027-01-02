@@ -183,6 +183,25 @@ export function classifyOutboxEvent(
     };
   }
 
+  // Opt-in content translation: settings changes and text sent to the chosen service
+  if (eventType.startsWith('translation.')) {
+    const pageId = asString(payload['page_id']);
+    const host = asString(payload['provider_host']) ?? 'unknown host';
+    const summaryMap: Record<string, string> = {
+      'translation.config_updated': `Updated translation settings (${payload['enabled'] === true ? 'on' : 'off'}, ${host})`,
+      'translation.connection_tested': `Tested translation service (${host})`,
+      'translation.content_sent': `Sent ${String(payload['character_count'] ?? 0)} character(s) to translation service (${host})`,
+    };
+    return {
+      category: 'security',
+      targetType: pageId ? 'page' : 'workspace',
+      targetId: pageId ?? asString(payload['workspace_id']),
+      summary: summaryMap[eventType] ?? eventType,
+      ipAddress,
+      userAgent,
+    };
+  }
+
   // Public publishing (public_link rules or public_page.* events)
   if (
     eventType.startsWith('public_page.') ||

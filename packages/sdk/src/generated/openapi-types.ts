@@ -6403,6 +6403,271 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspaceId}/translation/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get workspace translation settings (API key masked; off by default) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Workspace translation settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceTranslationConfig"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace membership required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        /** Update workspace translation settings */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateWorkspaceTranslationConfigRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated workspace translation settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkspaceTranslationConfig"];
+                    };
+                };
+                /** @description Validation error or endpoint blocked by network policy */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace admin permission required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/translation/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test a translation provider with a fixed sample sentence */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TestTranslationConnectionRequest"];
+                };
+            };
+            responses: {
+                /** @description Result of the connection test */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TestTranslationConnectionResponse"];
+                    };
+                };
+                /** @description Validation error or endpoint blocked by network policy */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace admin permission required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/translation/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Translate text taken from a page the caller can read */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["TranslateContentRequest"];
+                };
+            };
+            responses: {
+                /** @description Translations in request order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TranslateContentResponse"];
+                    };
+                };
+                /** @description Validation error or endpoint blocked by network policy */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Translation is off or workspace membership required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Page not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description The translation service could not be used */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspaceId}/wiki/process-expirations": {
         parameters: {
             query?: never;
@@ -15295,6 +15560,20 @@ export interface components {
             /** Format: uri */
             rclone_s3_endpoint?: string;
         };
+        TestTranslationConnectionRequest: {
+            api_key?: string | null;
+            /** Format: uri */
+            endpoint_url: string;
+            model_name?: string | null;
+            provider_type: components["schemas"]["TranslationProviderType"];
+            target_locale?: components["schemas"]["TranslationTargetLocale"];
+        };
+        TestTranslationConnectionResponse: {
+            latency_ms: number;
+            ok: boolean;
+            reason: components["schemas"]["TranslationFailureReason"];
+            sample: string | null;
+        };
         ToggleCommentReactionRequest: {
             emoji: string;
             user_id?: string;
@@ -15333,6 +15612,21 @@ export interface components {
             /** @enum {boolean} */
             verified: true;
         };
+        TranslateContentRequest: {
+            page_id: string;
+            target_locale?: components["schemas"]["TranslationTargetLocale"];
+            texts: string[];
+        };
+        TranslateContentResponse: {
+            target_locale: components["schemas"]["TranslationTargetLocale"];
+            translations: string[];
+        };
+        /** @enum {string|null} */
+        TranslationFailureReason: "provider_unreachable" | "provider_timeout" | "provider_unauthorized" | "provider_rate_limited" | "provider_redirect_blocked" | "provider_http_error" | "provider_invalid_response" | "provider_tool_missing" | null;
+        /** @enum {string} */
+        TranslationProviderType: "libretranslate" | "openai_compatible" | "external_mcp";
+        /** @enum {string} */
+        TranslationTargetLocale: "en-US" | "vi-VN" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "fr-FR" | "de-DE" | "es-ES" | "pt-BR" | "it-IT" | "nl-NL" | "pl-PL" | "ru-RU" | "uk-UA" | "tr-TR" | "ar-SA" | "hi-IN" | "id-ID" | "th-TH";
         UnfurlRequest: {
             /** Format: uri */
             url: string;
@@ -15633,6 +15927,15 @@ export interface components {
             owner_break_glass_enabled?: boolean;
             reset_overrides?: boolean;
             security_preset?: components["schemas"]["SecurityPreset"] & (string | null);
+        };
+        UpdateWorkspaceTranslationConfigRequest: {
+            api_key?: string | null;
+            default_target_locale: components["schemas"]["TranslationTargetLocale"];
+            enabled: boolean;
+            /** Format: uri */
+            endpoint_url: string;
+            model_name?: string | null;
+            provider_type: components["schemas"]["TranslationProviderType"];
         };
         UpsertGDriveConfigRequest: {
             /** Format: uri */
@@ -15949,6 +16252,17 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             updated_by: string | null;
+            workspace_id: string;
+        };
+        WorkspaceTranslationConfig: {
+            default_target_locale: components["schemas"]["TranslationTargetLocale"];
+            enabled: boolean;
+            endpoint_url: string;
+            has_api_key: boolean;
+            model_name: string | null;
+            provider_type: components["schemas"]["TranslationProviderType"];
+            /** Format: date-time */
+            updated_at: string | null;
             workspace_id: string;
         };
     };

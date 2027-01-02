@@ -960,6 +960,30 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     'workspace_acl',
     'Update own notification preferences',
   ),
+  secured(
+    'GET',
+    '/api/workspaces/:workspaceId/translation/config',
+    'workspace_acl',
+    'Read workspace translation settings (API key masked; default-OFF)',
+  ),
+  secured(
+    'PUT',
+    '/api/workspaces/:workspaceId/translation/config',
+    'workspace_admin',
+    'Update workspace translation settings and encrypted provider API key',
+  ),
+  secured(
+    'POST',
+    '/api/workspaces/:workspaceId/translation/test',
+    'workspace_admin',
+    'Test a translation provider with a fixed sample sentence',
+  ),
+  secured(
+    'POST',
+    '/api/workspaces/:workspaceId/translation/translate',
+    'workspace_acl',
+    'Translate text from a readable page through the configured provider',
+  ),
   secured('GET', '/api/workspaces/:workspaceId/emojis', 'workspace_acl', 'List custom emoji'),
   secured('POST', '/api/workspaces/:workspaceId/emojis', 'workspace_acl', 'Add a custom emoji'),
   secured(

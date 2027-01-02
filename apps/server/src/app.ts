@@ -31,6 +31,11 @@ import { InboxService, ReminderScheduler } from './modules/inbox/service.js';
 import { registerNotificationRoutes } from './modules/notifications/routes.js';
 import { registerCustomEmojiRoutes } from './modules/emojis/routes.js';
 import { CustomEmojiService } from './modules/emojis/service.js';
+import { registerTranslationRoutes } from './modules/translation/routes.js';
+import {
+  TranslationService,
+  type TranslationServiceOptions,
+} from './modules/translation/service.js';
 import { NotificationPreferencesService } from './modules/notifications/preferences.js';
 import { type EmailDigestTransport, SmtpEmailTransport } from './modules/notifications/smtp.js';
 import { NotificationWorker, NotificationWorkerScheduler } from './modules/notifications/worker.js';
@@ -182,6 +187,9 @@ export interface BuildServerOptions {
   ragAutoRunBackfillInProcess?: boolean;
   ragIndexingOptions?: Omit<RagIndexingServiceOptions, 'keyring'>;
   ragBackfillOptions?: RagBackfillServiceOptions;
+  translationOptions?: Pick<TranslationServiceOptions, 'fetchImpl'> & {
+    resolveDns?: TranslationServiceOptions['egress']['resolveDns'];
+  };
   pdfRenderer?: PdfRenderer;
   runtimeCapabilities?: PdfCapabilityProbeOptions;
   instanceSecurityConfig?: InstanceSecurityConfigServiceOptions;
@@ -763,6 +771,19 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
       securityPolicyService,
     );
     registerCustomEmojiRoutes(app, new CustomEmojiService(db, identityService));
+    registerTranslationRoutes(
+      app,
+      new TranslationService(db, permissionsService, securityPolicyService, {
+        keyring,
+        fetchImpl: options.translationOptions?.fetchImpl,
+        egress: {
+          isLocalOnlyActive: () => instanceConfigService.isLocalOnlyActive(),
+          egressPolicy,
+          resolveDns: options.translationOptions?.resolveDns,
+        },
+      }),
+      securityPolicyService,
+    );
 
     const graphService = new GraphService(db, undefined, permissionsService);
     registerGraphRoutes(app, graphService);

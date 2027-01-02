@@ -19,6 +19,7 @@ import {
   Copy,
   FilePlus,
   FileText,
+  Languages,
   Link2,
   MessageSquare,
   Palette,
@@ -56,6 +57,7 @@ interface BlockActionMenuProps {
   onCopyLink: (blockId: string) => void;
   onCommentBlock?: ((blockId: string) => void) | undefined;
   onToggleSuggestingMode?: (() => void) | undefined;
+  onTranslateBlocks?: ((blockIds: readonly string[]) => void) | undefined;
 }
 
 type SubmenuKind = 'none' | 'turnInto' | 'moveTo' | 'color';
@@ -224,6 +226,7 @@ export function BlockActionMenu({
   onCopyLink,
   onCommentBlock,
   onToggleSuggestingMode,
+  onTranslateBlocks,
 }: BlockActionMenuProps) {
   const { t, tSource } = useI18n();
   const [submenu, setSubmenu] = useState<SubmenuKind>('none');
@@ -504,6 +507,24 @@ export function BlockActionMenu({
                   </span>
                 </button>
               )}
+
+            {onTranslateBlocks && matchesAction(t('translation.translateBlock'), 'language') && (
+              <button
+                type="button"
+                data-testid="block-action-translate"
+                className={itemCls}
+                onMouseEnter={closeFlyout}
+                onClick={() => {
+                  onTranslateBlocks(blockIds);
+                  onClose();
+                }}
+              >
+                <span className="flex items-center gap-2">
+                  <Languages size={14} className="opacity-70" />
+                  <span>{t('translation.translateBlock')}</span>
+                </span>
+              </button>
+            )}
 
             {matchesAction(t('editor.copyLinkToBlock'), 'url anchor') && (
               <button

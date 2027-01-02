@@ -6,6 +6,7 @@ export type KeyringPurpose =
   | 'automation-secret'
   | 'mfa-totp-secret'
   | 'rag-provider-key'
+  | 'translation-provider-key'
   | 'blob-signing'
   | 'host-storage-secret'
   | 'host-dr-secret'

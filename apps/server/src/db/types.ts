@@ -1,5 +1,9 @@
 import type { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely';
-import type { DigestCadence } from '@yesson/contracts';
+import type {
+  DigestCadence,
+  TranslationProviderType,
+  TranslationTargetLocale,
+} from '@yesson/contracts';
 
 export interface WorkspaceTable {
   id: string;
@@ -621,6 +625,24 @@ export interface WorkspaceCustomEmojisTable {
   created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
+export interface WorkspaceTranslationConfigsTable {
+  id: string;
+  workspace_id: string;
+  enabled: ColumnType<boolean, boolean | undefined, boolean>;
+  provider_type: TranslationProviderType;
+  endpoint_url: string;
+  model_name: string | null;
+  encrypted_api_key: string | null;
+  default_target_locale: ColumnType<
+    TranslationTargetLocale,
+    TranslationTargetLocale | undefined,
+    TranslationTargetLocale
+  >;
+  updated_by: string | null;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 export interface PageViewHistoryTable {
   workspace_id: string;
   block_id: string;
@@ -689,6 +711,7 @@ export interface Database {
   page_view_history: PageViewHistoryTable;
   user_notification_preferences: UserNotificationPreferencesTable;
   workspace_custom_emojis: WorkspaceCustomEmojisTable;
+  workspace_translation_configs: WorkspaceTranslationConfigsTable;
   workspace_retention_policy: WorkspaceRetentionPolicyTable;
   published_page: PublishedPageTable;
   export_job: ExportJobTable;

@@ -34,7 +34,7 @@ const HARDCODED_PALETTE_REGEX =
 const CRUSHED_GRID_REGEX = /\b(?:sm:|md:|lg:|xl:)?grid-cols-[456]\b/;
 
 const NARROW_PANE_PATH_REGEX =
-  /apps\/web\/src\/components\/(?:hosting\/|SettingsModal\.tsx|SecuritySettingsPanel\.tsx|SearchRagAdminPanel\.tsx|WorkspaceAnalyticsPanel\.tsx|NotionImportPanel\.tsx|RetentionSettingsPanel\.tsx|AuditLogSettingsPanel\.tsx|ConnectionsSettingsPanel\.tsx|PublicPagesSettingsPanel\.tsx|auth\/AccountSecuritySection\.tsx)/;
+  /apps\/web\/src\/components\/(?:hosting\/|SettingsModal\.tsx|SecuritySettingsPanel\.tsx|SearchRagAdminPanel\.tsx|WorkspaceAnalyticsPanel\.tsx|NotionImportPanel\.tsx|RetentionSettingsPanel\.tsx|TranslationSettingsPanel\.tsx|AuditLogSettingsPanel\.tsx|ConnectionsSettingsPanel\.tsx|PublicPagesSettingsPanel\.tsx|auth\/AccountSecuritySection\.tsx)/;
 
 function walkFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;

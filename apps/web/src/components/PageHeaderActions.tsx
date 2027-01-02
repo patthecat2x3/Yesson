@@ -37,6 +37,7 @@ export interface PageHeaderActionsProps {
   onCopyPageContents?: (() => void) | undefined;
   onDuplicatePage: () => void;
   onDuplicatePageToWorkspace?: (() => void) | undefined;
+  onTranslatePage?: (() => void) | undefined;
   onOpenMoveModal: () => void;
   onOpenHistory: () => void;
   onOpenAnalytics?: (() => void) | undefined;
@@ -127,6 +128,7 @@ export function PageHeaderActions({
   onCopyPageContents,
   onDuplicatePage,
   onDuplicatePageToWorkspace,
+  onTranslatePage,
   onOpenMoveModal,
   onOpenHistory,
   onOpenAnalytics,
@@ -334,6 +336,7 @@ export function PageHeaderActions({
         onCopyContents={onCopyPageContents}
         onDuplicate={onDuplicatePage}
         onDuplicateToWorkspace={onDuplicatePageToWorkspace}
+        onTranslate={onTranslatePage}
         onMoveTo={onOpenMoveModal}
         onOpenHistory={onOpenHistory}
         onOpenUpdates={onToggleUpdates}

@@ -10,6 +10,7 @@ import { useAuthSession } from './hooks/useAuthSession';
 import { useCollaborationController } from './hooks/useCollaborationController';
 import { useNotificationPreferencesSync } from './hooks/useNotificationPreferencesSync';
 import { useCustomEmojiSync } from './lib/custom-emoji';
+import { useTranslationConfigSync } from './lib/translation';
 import { useDesktopIntegration } from './hooks/useDesktopIntegration';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { useGuestInviteAcceptance } from './hooks/useGuestInviteAcceptance';
@@ -143,6 +144,7 @@ export function App() {
     pushToast: overlay.pushToast,
   });
   useCustomEmojiSync(workspace.activeWorkspaceId, serverSync);
+  useTranslationConfigSync(workspace.activeWorkspaceId, serverSync);
 
   const collab = useCollaborationController({
     adapterRef: workspace.adapterRef,

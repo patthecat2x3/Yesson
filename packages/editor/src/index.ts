@@ -47,6 +47,16 @@ export {
 export type { BlockLocation, TurnIntoTarget } from './extensions/block-actions.js';
 
 export {
+  applyTranslations,
+  detachCopiedBlocks,
+  extractTranslatableRuns,
+  insertTranslationBelow,
+  readTranslationTarget,
+  replaceWithTranslation,
+} from './text-translation.js';
+export type { TranslatableRun, TranslationTarget } from './text-translation.js';
+
+export {
   getMultiBlockSelectionState,
   MultiBlockSelectionExtension,
   multiBlockSelectionPluginKey,

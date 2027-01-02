@@ -99,6 +99,7 @@ export interface PageEditorHandle {
   exportHtml: () => void;
   copyLink: () => void;
   copyPageContents: () => void;
+  translatePage: () => void;
   captureViewState: () => EditorViewSnapshot;
   restoreViewState: (state: EditorViewSnapshot) => void;
   turnActiveBlockInto: (target: TurnIntoTarget | 'turn_into_page') => boolean;

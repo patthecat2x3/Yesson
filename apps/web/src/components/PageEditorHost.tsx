@@ -179,6 +179,9 @@ export function PageEditorHost({
       onSaveSnapshot={(md, label) => pagesCtrl.handleSaveSnapshot(page.id, md, label)}
       onRestoreSnapshot={(snap) => void pagesCtrl.handleRestoreSnapshot(page.id, snap)}
       onDuplicatePage={() => pagesCtrl.handleDuplicatePage(page.id)}
+      onCreateTranslatedCopy={(title, content) =>
+        pagesCtrl.handleCreateTranslatedCopy(page.id, title, content)
+      }
       onOpenMoveModal={() => overlay.setMoveModalPageId(page.id)}
       onDeleteToTrash={() => pagesCtrl.handleTrashPage(page.id)}
       ancestors={pageAncestors}

@@ -8,6 +8,7 @@ import type { PagesController } from '../hooks/usePagesController';
 import type { WorkspaceStore } from '../hooks/useWorkspaceStore';
 import { useI18n } from '../lib/i18n/I18nProvider';
 import { getConfiguredServerOrigin } from '../lib/server-config';
+import { useTranslationConfig } from '../lib/translation';
 import { canCommentWithLevel } from '../types/collaboration';
 import { iconToShortString } from '../types/page';
 import type { ShellPrimaryView, TeamspaceRecord, UserPreferences } from '../types/workspace';
@@ -96,6 +97,7 @@ export function DesktopWorkspaceShell({
 
   const activePageSnapshots = pagesCtrl.snapshotsByPage[activePage.id] ?? [];
 
+  const translationConfig = useTranslationConfig();
   const sharedHeaderActionsProps: Omit<PageHeaderActionsProps, 'inRightPanel'> = {
     isMobile: overlay.viewport.isMobile,
     activePageTitle: activePage.title,
@@ -125,6 +127,10 @@ export function DesktopWorkspaceShell({
     onDuplicatePageToWorkspace:
       workspace.workspaces.length > 1
         ? () => pagesCtrl.handleDuplicatePageToOtherWorkspace(activePage.id)
+        : undefined,
+    onTranslatePage:
+      translationConfig?.enabled && !activePage.databaseCollectionId
+        ? () => pagesCtrl.primaryEditorHandleRef.current?.translatePage()
         : undefined,
     onOpenMoveModal: () => overlay.setMoveModalPageId(activePage.id),
     onOpenHistory: () => overlay.openVersionHistoryAt(null),

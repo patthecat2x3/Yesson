@@ -17,6 +17,7 @@ export interface KeyRotationResult {
   sso_providers: TableRotationStats;
   webhook_subscriptions: TableRotationStats;
   mfa_totp_factors: TableRotationStats;
+  translation_configs: TableRotationStats;
   total_scanned: number;
   total_rotated: number;
   total_skipped: number;
@@ -36,7 +37,8 @@ function createEmptyStats(): TableRotationStats {
 
 /**
  * Zero-downtime online re-encryption of stored SSO OIDC client secrets, outbound
- * webhook signing secrets, and MFA TOTP secrets under `keyring.activeKid`.
+ * webhook signing secrets, MFA TOTP secrets and translation service API keys under
+ * `keyring.activeKid`.
  *
  * Uses bounded transactional batches with `FOR UPDATE` row locks so live traffic
  * reading or writing secrets experiences zero downtime while both old and new
@@ -54,11 +56,18 @@ export async function rotateStoredSecrets(
   const ssoStats = createEmptyStats();
   const webhookStats = createEmptyStats();
   const mfaStats = createEmptyStats();
+  const translationStats = createEmptyStats();
   const errors: Array<{ table: string; id: string; message: string }> = [];
-  const rotatedByWorkspace = new Map<string, { sso: number; webhooks: number; mfa: number }>();
+  type RotatedCounts = { sso: number; webhooks: number; mfa: number; translation: number };
+  const rotatedByWorkspace = new Map<string, RotatedCounts>();
 
-  const bumpWorkspace = (wsId: string, field: 'sso' | 'webhooks' | 'mfa') => {
-    const entry = rotatedByWorkspace.get(wsId) ?? { sso: 0, webhooks: 0, mfa: 0 };
+  const bumpWorkspace = (wsId: string, field: keyof RotatedCounts) => {
+    const entry = rotatedByWorkspace.get(wsId) ?? {
+      sso: 0,
+      webhooks: 0,
+      mfa: 0,
+      translation: 0,
+    };
     entry[field] += 1;
     rotatedByWorkspace.set(wsId, entry);
   };
@@ -255,6 +264,58 @@ export async function rotateStoredSecrets(
     mfaCursorId = batch[batch.length - 1]!.id;
   }
 
+  // ---------------------------------------------------------------------------
+  // 4. Translation service API keys (`workspace_translation_configs.encrypted_api_key`)
+  // ---------------------------------------------------------------------------
+  let translationCursorId: string | null = null;
+
+  while (true) {
+    const batch = await db.transaction().execute(async (trx) => {
+      let query = trx
+        .selectFrom('workspace_translation_configs')
+        .select(['id', 'workspace_id', 'encrypted_api_key'])
+        .where('encrypted_api_key', 'is not', null);
+      if (workspaceId) query = query.where('workspace_id', '=', workspaceId);
+      if (translationCursorId) query = query.where('id', '>', translationCursorId);
+      const rows = await query.orderBy('id', 'asc').limit(batchSize).forUpdate().execute();
+
+      for (const row of rows) {
+        translationStats.scanned += 1;
+        try {
+          const { ciphertext, rotated } = keyring.rotateCiphertext(
+            row.encrypted_api_key!,
+            'translation-provider-key',
+          );
+          if (!rotated) {
+            translationStats.skipped += 1;
+            continue;
+          }
+          if (!dryRun) {
+            await trx
+              .updateTable('workspace_translation_configs')
+              .set({ encrypted_api_key: ciphertext })
+              .where('id', '=', row.id)
+              .execute();
+          }
+          translationStats.rotated += 1;
+          bumpWorkspace(row.workspace_id, 'translation');
+        } catch (err) {
+          translationStats.failed += 1;
+          errors.push({
+            table: 'workspace_translation_configs',
+            id: row.id,
+            message: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+
+      return rows;
+    });
+
+    if (batch.length < batchSize) break;
+    translationCursorId = batch[batch.length - 1]!.id;
+  }
+
   // Map rotated MFA users to their workspaces for non-sensitive audit recording
   if (!dryRun && rotatedMfaUserIds.length > 0) {
     if (workspaceId) {
@@ -289,6 +350,7 @@ export async function rotateStoredSecrets(
             sso_rotated: counts.sso,
             webhooks_rotated: counts.webhooks,
             mfa_rotated: counts.mfa,
+            translation_rotated: counts.translation,
           }),
           created_at: now,
         })
@@ -304,10 +366,14 @@ export async function rotateStoredSecrets(
     sso_providers: ssoStats,
     webhook_subscriptions: webhookStats,
     mfa_totp_factors: mfaStats,
-    total_scanned: ssoStats.scanned + webhookStats.scanned + mfaStats.scanned,
-    total_rotated: ssoStats.rotated + webhookStats.rotated + mfaStats.rotated,
-    total_skipped: ssoStats.skipped + webhookStats.skipped + mfaStats.skipped,
-    total_failed: ssoStats.failed + webhookStats.failed + mfaStats.failed,
+    translation_configs: translationStats,
+    total_scanned:
+      ssoStats.scanned + webhookStats.scanned + mfaStats.scanned + translationStats.scanned,
+    total_rotated:
+      ssoStats.rotated + webhookStats.rotated + mfaStats.rotated + translationStats.rotated,
+    total_skipped:
+      ssoStats.skipped + webhookStats.skipped + mfaStats.skipped + translationStats.skipped,
+    total_failed: ssoStats.failed + webhookStats.failed + mfaStats.failed + translationStats.failed,
     errors,
   };
 }

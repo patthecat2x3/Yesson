@@ -1067,18 +1067,11 @@ export function usePagesController({
     [activeWorkspaceId, currentUser.id, currentUser.name, dbStore, onNavigate, setPages],
   );
 
-  const handleDuplicatePage = useCallback(
-    (pageId: string) => {
-      const source = pages.find((p) => p.id === pageId && p.deletedAt === null);
-      if (!source) return;
+  /** Adds a page below `source` with the same look, filled by `fillDoc`, and opens it. */
+  const createPageCopy = useCallback(
+    (source: WorkspacePageRecord, title: string, fillDoc: (copy: Y.Doc) => void) => {
       const newId = createUuidV7();
-
-      const srcDoc = getYDocForPage(pageId);
-      const dstDoc = getYDocForPage(newId);
-      const stateUpdate = Y.encodeStateAsUpdate(srcDoc);
-      if (stateUpdate.byteLength > 0) {
-        Y.applyUpdate(dstDoc, stateUpdate);
-      }
+      fillDoc(getYDocForPage(newId));
 
       setPages((prev) => {
         const siblings = prev
@@ -1094,7 +1087,7 @@ export function usePagesController({
           {
             ...source,
             id: newId,
-            title: `${source.title || 'Untitled'} (Copy)`,
+            title,
             sortOrder,
             isLocked: false,
             settings: { ...source.settings, isFavorite: false },
@@ -1104,7 +1097,7 @@ export function usePagesController({
 
       const wsId = activeWorkspaceIdRef.current;
       const prevActivePageId = activePageId;
-      if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(pageId)) {
+      if (adapterRef.current.mode === 'server-api' && isUuidV7(wsId) && isUuidV7(source.id)) {
         markPageCreationPending(newId);
         const promise: Promise<boolean> = adapterRef.current
           .createPage({
@@ -1112,7 +1105,7 @@ export function usePagesController({
             workspaceId: wsId,
             parentId: source.parentId,
             teamspaceId: source.teamspaceId ?? null,
-            title: `${source.title || 'Untitled'} (Copy)`.slice(0, MAX_PAGE_TITLE_LENGTH),
+            title: title.slice(0, MAX_PAGE_TITLE_LENGTH),
             icon: source.icon,
             cover: source.cover,
             settings: { ...source.settings, isFavorite: false },
@@ -1151,10 +1144,39 @@ export function usePagesController({
       getYDocForPage,
       markPageCreationPending,
       onNavigate,
-      pages,
       pushToast,
       setPages,
     ],
+  );
+
+  const handleDuplicatePage = useCallback(
+    (pageId: string) => {
+      const source = pages.find((p) => p.id === pageId && p.deletedAt === null);
+      if (!source) return;
+      createPageCopy(source, `${source.title || 'Untitled'} (Copy)`, (copy) => {
+        const stateUpdate = Y.encodeStateAsUpdate(getYDocForPage(pageId));
+        if (stateUpdate.byteLength > 0) {
+          Y.applyUpdate(copy, stateUpdate);
+        }
+      });
+    },
+    [createPageCopy, getYDocForPage, pages],
+  );
+
+  const handleCreateTranslatedCopy = useCallback(
+    (pageId: string, title: string, content: JSONContent[]) => {
+      const source = pages.find((p) => p.id === pageId && p.deletedAt === null);
+      if (!source) return;
+      createPageCopy(
+        // A database row has one page. Its translation is a page of its own.
+        { ...source, databaseRowMeta: null },
+        title.replace(/\s+/g, ' ').slice(0, MAX_PAGE_TITLE_LENGTH),
+        (copy) => {
+          populateYDocFromJson(copy, createYessonSchema(), { type: 'doc', content });
+        },
+      );
+    },
+    [createPageCopy, pages],
   );
 
   const handleDuplicatePageToOtherWorkspace = useCallback(
@@ -2716,6 +2738,7 @@ export function usePagesController({
     handleCreateChildPageFromEditor,
     handleInstallSystemTemplate,
     handleDuplicatePage,
+    handleCreateTranslatedCopy,
     handleDuplicatePageToOtherWorkspace,
     handleMovePage,
     handleTrashPage,
