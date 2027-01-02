@@ -66,7 +66,6 @@ import { areTestHooksEnabled } from '../lib/test-hooks';
 import { DEFAULT_PAGE_SETTINGS, iconToShortString, type WorkspacePageRecord } from '../types/page';
 import type {
   NavLocation,
-  ShellPrimaryView,
   TeamspaceMemberSummary,
   TeamspaceRecord,
   TeamspaceVisibility,
@@ -163,12 +162,33 @@ function statusOf(err: unknown): number | null {
   return status > 0 ? status : null;
 }
 
+/**
+ * Where to be once the workspace has loaded. A view or page the user is already on is kept;
+ * `initialPageId` opens only when the current page is not in the loaded workspace.
+ */
+export function resolveLoadedLocation(
+  current: NavLocation,
+  pages: readonly WorkspacePageRecord[],
+  initialPageId: string,
+): NavLocation {
+  const isOpenable = (id: string | null) =>
+    id !== null && pages.some((p) => p.id === id && p.deletedAt === null);
+  const hasPage = isOpenable(current.pageId);
+  const keepsPeek = (hasPage || current.view !== 'page') && isOpenable(current.peekPageId);
+  return {
+    view: current.view,
+    pageId: hasPage ? current.pageId : initialPageId,
+    peekPageId: keepsPeek ? current.peekPageId : null,
+    peekMode: keepsPeek ? current.peekMode : 'full',
+  };
+}
+
 export interface UseWorkspaceStoreOptions {
   initialBootstrap: InitialWorkspaceBootstrap;
   isOnline: boolean;
   authReady?: boolean;
-  activeView: ShellPrimaryView;
-  activePageId: string;
+  /** Where the user is now. */
+  location: NavLocation;
   currentUserId: string;
   currentUserName: string;
   onNavigate: (next: Partial<NavLocation>, options?: { replace?: boolean }) => void;
@@ -180,14 +200,16 @@ export function useWorkspaceStore({
   initialBootstrap,
   isOnline,
   authReady = true,
-  activeView,
-  activePageId,
+  location,
   currentUserId,
   currentUserName,
   onNavigate,
   pushToast,
   onAuthUnauthorized,
 }: UseWorkspaceStoreOptions) {
+  const { view: activeView, pageId: activePageId } = location;
+  const locationRef = useRef(location);
+  locationRef.current = location;
   const dbStore = useDatabaseStore();
   const [adapter, setAdapter] = useState<WorkspaceDataAdapter>(
     () => new WorkspaceDataAdapter('local-offline', null),
@@ -450,7 +472,7 @@ export function useWorkspaceStore({
               cachedNav.pages.find((p) => p.deletedAt === null) ?? cachedNav.pages[0]!;
             if (!options?.preserveActivePage && firstCachedPage) {
               onNavigateRef.current(
-                { view: 'page', pageId: firstCachedPage.id, peekPageId: null, peekMode: 'full' },
+                resolveLoadedLocation(locationRef.current, cachedNav.pages, firstCachedPage.id),
                 { replace: true },
               );
             }
@@ -489,7 +511,7 @@ export function useWorkspaceStore({
 
         if (!options?.preserveActivePage) {
           onNavigateRef.current(
-            { view: 'page', pageId: boot.initialPageId, peekPageId: null, peekMode: 'full' },
+            resolveLoadedLocation(locationRef.current, boot.pages, boot.initialPageId),
             { replace: true },
           );
         }

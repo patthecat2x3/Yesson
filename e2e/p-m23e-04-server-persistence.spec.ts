@@ -391,14 +391,18 @@ test('sharing, teamspaces, emoji, notification choices, Inbox and updates surviv
     await minh.getByTestId('inbox-mark-all-read').click();
     await expect(minh.getByTestId('sidebar-inbox-badge')).toHaveCount(0);
     await memberSaved();
+    // The Inbox stays open when the page is reloaded on it
+    await expect(minh).toHaveURL(/[?&]v=inbox/);
     await minh.reload();
     await expect(minh.locator('[data-adapter-mode="server-api"]')).toBeVisible({ timeout: 15_000 });
-    // The app opens the first page once the server has answered, whatever was clicked before that
-    await expect(async () => {
-      await minh.getByTestId('sidebar-nav-inbox').click({ timeout: 1_000 });
-      await minh.getByTestId('inbox-filter-all').click({ timeout: 1_000 });
-      await expect(item).toContainText('Please review', { timeout: 1_000 });
-    }).toPass({ timeout: 15_000 });
+    await minh.getByTestId('inbox-filter-all').click();
+    await expect(item).toContainText('Please review');
+    // So does one that is opened before the server has answered
+    await minh.goto(appUrl);
+    await minh.getByTestId('sidebar-nav-inbox').click();
+    await expect(minh.locator('[data-adapter-mode="server-api"]')).toBeVisible({ timeout: 15_000 });
+    await minh.getByTestId('inbox-filter-all').click();
+    await expect(item).toContainText('Please review');
     await expect(minh.getByTestId('sidebar-inbox-badge')).toHaveCount(0);
 
     // The other member sees the same emoji
