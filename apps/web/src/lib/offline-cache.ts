@@ -41,7 +41,19 @@ export interface CachedNavTreeSnapshot {
   deletedPageIds?: string[];
 }
 
+/** IDs of the records a tab edited since it last shared its tree with sibling tabs. */
+export interface NavTreeChangedIds {
+  workspaces: ReadonlySet<string>;
+  teamspaces: ReadonlySet<string>;
+  pages: ReadonlySet<string>;
+}
+
 export interface SaveNavTreeOptions {
+  /**
+   * Records the caller actually edited. Every other record it passes is only its last known copy,
+   * so a different stored version wins. Omit to treat all passed records as edited.
+   */
+  changedIds?: NavTreeChangedIds;
   /** Authoritative replacement (e.g. fresh server sync); still increments monotonic revision. */
   replace?: boolean;
   /** Page IDs explicitly permanently deleted by the caller so merge does not resurrect them. */
@@ -76,7 +88,7 @@ function getNavTreeBroadcastChannel(): BroadcastChannel | null {
   return navTreeBroadcastChannel;
 }
 
-function compareIsoTimestamps(a?: string, b?: string): number {
+export function compareIsoTimestamps(a?: string, b?: string): number {
   if (!a && !b) return 0;
   if (!a) return -1;
   if (!b) return 1;
@@ -87,18 +99,20 @@ function compareIsoTimestamps(a?: string, b?: string): number {
  * Pure monotonic merge for cross-tab `nav_tree` snapshots (BUG-038):
  * - Preserves pages created in sibling tabs instead of clobbering them with a stale tab snapshot.
  * - Resolves per-page updates using `updatedAt` (preferring incoming on equal/missing timestamps).
+ * - With `changedIds`, only edited incoming records may replace a stored one.
  * - Respects explicit permanent-delete tombstones (`deletedPageIds` / `removedPageIds`).
  * - Always increments a monotonic `revision` counter.
  */
 export function mergeNavTreeSnapshots(
   existing: CachedNavTreeSnapshot | null,
   incoming: CachedNavTreeSnapshot,
-  options?: { replace?: boolean; removedPageIds?: readonly string[] },
+  options?: Pick<SaveNavTreeOptions, 'replace' | 'removedPageIds' | 'changedIds'>,
 ): CachedNavTreeSnapshot {
   const existingRev = existing?.revision ?? 0;
   const incomingRev = incoming.revision ?? 0;
   const nextRevision = Math.max(existingRev, incomingRev) + 1;
 
+  const changedIds = options?.changedIds;
   const tombstones = new Set<string>([
     ...(existing?.deletedPageIds ?? []),
     ...(incoming.deletedPageIds ?? []),
@@ -122,12 +136,16 @@ export function mergeNavTreeSnapshots(
   // Merge workspaces by id (incoming overrides existing on matching id; preserve sibling additions)
   const wsMap = new Map<string, WorkspaceRecord>();
   for (const w of existing.workspaces) wsMap.set(w.id, w);
-  for (const w of incoming.workspaces) wsMap.set(w.id, w);
+  for (const w of incoming.workspaces) {
+    if (!wsMap.has(w.id) || !changedIds || changedIds.workspaces.has(w.id)) wsMap.set(w.id, w);
+  }
 
   // Merge teamspaces by id
   const tsMap = new Map<string, TeamspaceRecord>();
   for (const t of existing.teamspaces) tsMap.set(t.id, t);
-  for (const t of incoming.teamspaces) tsMap.set(t.id, t);
+  for (const t of incoming.teamspaces) {
+    if (!tsMap.has(t.id) || !changedIds || changedIds.teamspaces.has(t.id)) tsMap.set(t.id, t);
+  }
 
   // Merge pages by id: preserve pages present only in existing unless tombstoned
   const pageMap = new Map<string, WorkspacePageRecord>();
@@ -143,6 +161,7 @@ export function mergeNavTreeSnapshots(
       pageMap.set(p.id, p);
       continue;
     }
+    if (changedIds && !changedIds.pages.has(p.id)) continue;
     const cmp = compareIsoTimestamps(p.updatedAt, prev.updatedAt);
     if (cmp >= 0) {
       pageMap.set(p.id, p);

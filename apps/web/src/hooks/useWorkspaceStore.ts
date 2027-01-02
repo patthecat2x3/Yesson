@@ -20,11 +20,11 @@ import {
   getOfflinePins,
   loadDatabaseSlicesForWorkspace,
   loadNavTreeCache,
-  mergeNavTreeSnapshots,
   type OfflinePagePin,
   saveNavTreeCache,
   subscribeNavTreeSync,
 } from '../lib/offline-cache';
+import { type NavTreeMerge, NavTreeSyncTracker } from '../lib/nav-tree-sync';
 import {
   type LocalPublishedPageRecord,
   loadLocalPublishedPages,
@@ -312,7 +312,20 @@ export function useWorkspaceStore({
   }, [adapterMode, liveGroups]);
 
   const hydrationEpochRef = useRef(0);
-  const suppressNextNavTreeWriteRef = useRef(false);
+  const [initialNavTreeSync] = useState(
+    () => new NavTreeSyncTracker(initialBootstrap.workspaceId, initialBootstrap),
+  );
+  const navTreeSyncRef = useRef(initialNavTreeSync);
+  /** Save that is scheduled but not started yet; run early when the workspace changes. */
+  const pendingNavTreeWriteRef = useRef<(() => void) | null>(null);
+  /** Placeholder records that the stored tree replaces while it is still loading. */
+  const navTreePlaceholdersRef = useRef<ReadonlySet<object>>(new Set());
+  const applyNavTreeMerge = useCallback((merge: NavTreeMerge | null) => {
+    if (!merge) return;
+    setWorkspaces(merge.workspaces);
+    setTeamspaces(merge.teamspaces);
+    setPages(merge.pages);
+  }, []);
   const workspacesRef = useRef(workspaces);
   workspacesRef.current = workspaces;
   const teamspacesRef = useRef(teamspaces);
@@ -482,6 +495,28 @@ export function useWorkspaceStore({
   useEffect(() => {
     let cancelled = false;
     setNavTreeHydrated(false);
+    // Save edits that are still due before reading, so the stored tree already contains them
+    pendingNavTreeWriteRef.current?.();
+    const startState = {
+      workspaces: workspacesRef.current,
+      teamspaces: teamspacesRef.current,
+      pages: pagesStateRef.current,
+    };
+    if (!navTreeSyncRef.current.isFor(activeWorkspaceId)) {
+      navTreeSyncRef.current = new NavTreeSyncTracker(activeWorkspaceId, startState);
+    }
+    // Only hydrate from IndexedDB cache when in local-offline mode or offline;
+    // in live server-api mode the server snapshot is authoritative and writes through to IndexedDB.
+    const usesStoredTree = () => adapterRef.current.mode !== 'server-api' || !isOnline;
+    navTreePlaceholdersRef.current = new Set<object>(
+      usesStoredTree()
+        ? [
+            ...startState.workspaces,
+            ...startState.teamspaces,
+            ...(initialBootstrap.isExplicitRemoteWs ? [] : startState.pages),
+          ]
+        : [],
+    );
     void (async () => {
       const [cachedNav, pins] = await Promise.all([
         loadNavTreeCache(activeWorkspaceId),
@@ -489,67 +524,56 @@ export function useWorkspaceStore({
       ]);
       if (cancelled) return;
       setOfflinePins((prev) => (prev.length === 0 && pins.length === 0 ? prev : pins));
-      // Only hydrate from IndexedDB cache when in local-offline mode or offline;
-      // in live server-api mode the server snapshot is authoritative and writes through to IndexedDB.
-      if (
-        (adapterRef.current.mode !== 'server-api' || !isOnline) &&
-        cachedNav &&
-        cachedNav.pages.length > 0
-      ) {
-        setWorkspaces((prev) => (cachedNav.workspaces.length > 0 ? cachedNav.workspaces : prev));
-        setTeamspaces((prev) => (cachedNav.teamspaces.length > 0 ? cachedNav.teamspaces : prev));
-        setPages((prev) => {
-          const byId = new Map(cachedNav.pages.map((p) => [p.id, p]));
-          for (const p of prev) {
-            if (initialBootstrap.isExplicitRemoteWs && !byId.has(p.id)) {
-              byId.set(p.id, p);
-            }
-          }
-          return Array.from(byId.values());
-        });
+      if (usesStoredTree() && cachedNav && cachedNav.pages.length > 0) {
+        applyNavTreeMerge(
+          navTreeSyncRef.current.hydrate(cachedNav, {
+            disposable: navTreePlaceholdersRef.current,
+          }),
+        );
       }
+      navTreePlaceholdersRef.current = new Set();
       setNavTreeHydrated(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspaceId, initialBootstrap.isExplicitRemoteWs, isOnline]);
+  }, [activeWorkspaceId, applyNavTreeMerge, initialBootstrap.isExplicitRemoteWs, isOnline]);
 
   // Cross-tab BroadcastChannel nav_tree synchronization (BUG-038)
   useEffect(() => {
     return subscribeNavTreeSync(activeWorkspaceId, (incoming) => {
-      const currentSnapshot = {
-        workspaceId: activeWorkspaceIdRef.current,
-        workspaces: workspacesRef.current,
-        teamspaces: teamspacesRef.current,
-        pages: pagesStateRef.current,
-        cachedAt: new Date().toISOString(),
-      };
-      const merged = mergeNavTreeSnapshots(currentSnapshot, incoming);
-      suppressNextNavTreeWriteRef.current = true;
-      if (merged.workspaces.length > 0) setWorkspaces(merged.workspaces);
-      if (merged.teamspaces.length > 0) setTeamspaces(merged.teamspaces);
-      setPages(merged.pages);
+      applyNavTreeMerge(
+        navTreeSyncRef.current.receive(incoming, { disposable: navTreePlaceholdersRef.current }),
+      );
     });
-  }, [activeWorkspaceId]);
+  }, [activeWorkspaceId, applyNavTreeMerge]);
 
   // Persist sidebar navigation tree metadata to IndexedDB on idle for instant offline browsing
   useEffect(() => {
     if (!navTreeHydrated) return;
-    if (suppressNextNavTreeWriteRef.current) {
-      suppressNextNavTreeWriteRef.current = false;
+    const sync = navTreeSyncRef.current;
+    if (!sync.isFor(activeWorkspaceId)) return;
+    const state = { workspaces, teamspaces, pages };
+    const changedIds = sync.getChangedIds(state);
+    if (!sync.needsSave(changedIds)) {
+      pendingNavTreeWriteRef.current = null;
       return;
     }
     let idleId: number | null = null;
+    const write = () => {
+      pendingNavTreeWriteRef.current = null;
+      void saveNavTreeCache({ workspaceId: activeWorkspaceId, ...state }, { changedIds }).then(
+        (saved) => {
+          applyNavTreeMerge(
+            sync.acknowledgeSave(state, changedIds, saved, {
+              adopt: navTreeSyncRef.current === sync && adapterRef.current.mode !== 'server-api',
+            }),
+          );
+        },
+      );
+    };
+    pendingNavTreeWriteRef.current = write;
     const timer = window.setTimeout(() => {
-      const write = () => {
-        void saveNavTreeCache({
-          workspaceId: activeWorkspaceId,
-          workspaces,
-          teamspaces,
-          pages,
-        });
-      };
       if (typeof window.requestIdleCallback === 'function') {
         idleId = window.requestIdleCallback(write, { timeout: 1200 });
       } else {
@@ -562,7 +586,7 @@ export function useWorkspaceStore({
         window.cancelIdleCallback(idleId);
       }
     };
-  }, [activeWorkspaceId, navTreeHydrated, pages, teamspaces, workspaces]);
+  }, [activeWorkspaceId, applyNavTreeMerge, navTreeHydrated, pages, teamspaces, workspaces]);
 
   // Notify cleanly when returning online and refresh server snapshot in server-api mode
   const prevOnlineStateRef = useRef(isOnline);
