@@ -40,7 +40,7 @@ import {
   verifyPgDumpWithPgRestore,
 } from './dr-executors.js';
 
-const DR_CONFIG_FILENAME = 'host-dr-config.json';
+export const DR_CONFIG_FILENAME = 'host-dr-config.json';
 const DR_DRILLS_FILENAME = 'host-dr-drills.json';
 const MAX_STORED_DRILLS = 50;
 

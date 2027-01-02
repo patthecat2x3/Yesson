@@ -23,7 +23,7 @@ import type { ServerConfig } from '../../config.js';
 import { HttpError } from '../blocks/errors.js';
 import type { CryptoKeyring } from '../security/crypto-keyring.js';
 
-const ACTIVE_STORAGE_CONFIG_FILENAME = 'host-storage-config.json';
+export const ACTIVE_STORAGE_CONFIG_FILENAME = 'host-storage-config.json';
 const MAX_STORED_JOBS = 40;
 const MAX_RECENT_EVENTS = 50;
 

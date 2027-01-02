@@ -20,7 +20,7 @@ import type { ServerConfig } from '../../config.js';
 import type { CryptoKeyring } from '../security/crypto-keyring.js';
 import type { HostDrManager } from './dr-manager.js';
 
-const GDRIVE_CONFIG_FILENAME = 'host-gdrive-config.json';
+export const GDRIVE_CONFIG_FILENAME = 'host-gdrive-config.json';
 
 export const ZERO_CASA_ATTESTATION =
   'Option A Zero-CASA GA: uses strictly your own Google Cloud OAuth credentials (encrypted via AES-256-GCM keyring) or local `rclone serve s3 gdrive:`. Yesson ships zero centralized Google OAuth client IDs and incurs $0 Google CASA audit fees (ADR-0010).';

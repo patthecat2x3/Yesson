@@ -1,5 +1,7 @@
 import { type Kysely, sql } from 'kysely';
 import type { Database } from '../../db/types.js';
+import { parseJsonArray } from '../automation/engine.js';
+import { rotateHostSecretFiles } from '../hosting/secret-rotation.js';
 import { rotateRagProviderApiKey } from '../rag/crypto.js';
 import type { CryptoKeyring } from './crypto-keyring.js';
 
@@ -21,6 +23,11 @@ export interface KeyRotationResult {
   translation_configs: TableRotationStats;
   /** Counts stored keys, not rows: one config row holds up to three. */
   rag_provider_keys: TableRotationStats;
+  /** Counts stored secrets and headers, not rules. */
+  automation_secrets: TableRotationStats;
+  host_secrets: TableRotationStats;
+  /** Folder whose hosting secrets were checked, or `null` if they were left out. */
+  host_data_dir: string | null;
   total_scanned: number;
   total_rotated: number;
   total_skipped: number;
@@ -32,7 +39,13 @@ export interface RotateStoredSecretsOptions {
   workspaceId?: string | undefined;
   dryRun?: boolean | undefined;
   batchSize?: number | undefined;
+  /** Folder with the hosting settings files. Ignored when `workspaceId` is set. */
+  hostDataDir?: string | undefined;
 }
+
+type StoredWebhookSecrets = Record<string, unknown> & {
+  headers_encrypted?: Record<string, unknown>;
+};
 
 function createEmptyStats(): TableRotationStats {
   return { scanned: 0, rotated: 0, skipped: 0, failed: 0 };
@@ -40,8 +53,9 @@ function createEmptyStats(): TableRotationStats {
 
 /**
  * Zero-downtime online re-encryption of stored SSO OIDC client secrets, outbound
- * webhook signing secrets, MFA TOTP secrets, translation service API keys and
- * Search & RAG provider API keys under `keyring.activeKid`.
+ * webhook signing secrets, MFA TOTP secrets, translation service API keys,
+ * Search & RAG provider API keys, automation webhook secrets and hosting secrets
+ * under `keyring.activeKid`.
  *
  * Uses bounded transactional batches with `FOR UPDATE` row locks so live traffic
  * reading or writing secrets experiences zero downtime while both old and new
@@ -61,6 +75,7 @@ export async function rotateStoredSecrets(
   const mfaStats = createEmptyStats();
   const translationStats = createEmptyStats();
   const ragStats = createEmptyStats();
+  const automationStats = createEmptyStats();
   const errors: Array<{ table: string; id: string; message: string }> = [];
   type RotatedCounts = {
     sso: number;
@@ -68,18 +83,20 @@ export async function rotateStoredSecrets(
     mfa: number;
     translation: number;
     rag: number;
+    automation: number;
   };
   const rotatedByWorkspace = new Map<string, RotatedCounts>();
 
-  const bumpWorkspace = (wsId: string, field: keyof RotatedCounts) => {
+  const bumpWorkspace = (wsId: string, field: keyof RotatedCounts, count = 1) => {
     const entry = rotatedByWorkspace.get(wsId) ?? {
       sso: 0,
       webhooks: 0,
       mfa: 0,
       translation: 0,
       rag: 0,
+      automation: 0,
     };
-    entry[field] += 1;
+    entry[field] += count;
     rotatedByWorkspace.set(wsId, entry);
   };
 
@@ -398,6 +415,90 @@ export async function rotateStoredSecrets(
     ragCursorId = batch[batch.length - 1]!.id;
   }
 
+  // ---------------------------------------------------------------------------
+  // 6. Automation webhook secrets and headers (inside `automation_rule.actions`)
+  // ---------------------------------------------------------------------------
+  let automationCursorId: string | null = null;
+
+  while (true) {
+    const batch = await db.transaction().execute(async (trx) => {
+      let query = trx
+        .selectFrom('automation_rule')
+        .select(['id', 'workspace_id', 'actions'])
+        .where(sql<boolean>`actions::text LIKE '%_encrypted%'`);
+      if (workspaceId) query = query.where('workspace_id', '=', workspaceId);
+      if (automationCursorId) query = query.where('id', '>', automationCursorId);
+      const rows = await query.orderBy('id', 'asc').limit(batchSize).forUpdate().execute();
+
+      for (const row of rows) {
+        const actions = parseJsonArray<StoredWebhookSecrets>(row.actions);
+        let changed = 0;
+
+        const rotateIn = (holder: Record<string, unknown>, key: string, label: string) => {
+          const stored = holder[key];
+          if (typeof stored !== 'string' || stored.length === 0) return;
+          automationStats.scanned += 1;
+          try {
+            const { ciphertext, rotated } = keyring.rotateCiphertext(stored, 'automation-secret');
+            if (!rotated) {
+              automationStats.skipped += 1;
+              return;
+            }
+            holder[key] = ciphertext;
+            changed += 1;
+          } catch (err) {
+            automationStats.failed += 1;
+            errors.push({
+              table: 'automation_rule',
+              id: row.id,
+              message: `${label}: ${err instanceof Error ? err.message : String(err)}`,
+            });
+          }
+        };
+
+        actions.forEach((action, index) => {
+          rotateIn(action, 'secret_encrypted', `action ${index + 1} secret`);
+          const headers = action.headers_encrypted ?? {};
+          for (const name of Object.keys(headers)) {
+            rotateIn(headers, name, `action ${index + 1} header ${name}`);
+          }
+        });
+
+        if (changed === 0) continue;
+        if (!dryRun) {
+          await trx
+            .updateTable('automation_rule')
+            .set({ actions: JSON.stringify(actions), updated_at: new Date() })
+            .where('id', '=', row.id)
+            .where('workspace_id', '=', row.workspace_id)
+            .execute();
+        }
+        automationStats.rotated += changed;
+        bumpWorkspace(row.workspace_id, 'automation', changed);
+      }
+
+      return rows;
+    });
+
+    if (batch.length < batchSize) break;
+    automationCursorId = batch[batch.length - 1]!.id;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. Hosting secrets kept in files on the server (not tied to a workspace)
+  // ---------------------------------------------------------------------------
+  const hostDataDir = workspaceId ? null : (options.hostDataDir ?? null);
+  const hostStats = createEmptyStats();
+  if (hostDataDir) {
+    const { errors: hostErrors, ...stats } = await rotateHostSecretFiles(
+      hostDataDir,
+      keyring,
+      dryRun,
+    );
+    Object.assign(hostStats, stats);
+    errors.push(...hostErrors);
+  }
+
   // Map rotated MFA users to their workspaces for non-sensitive audit recording
   if (!dryRun && rotatedMfaUserIds.length > 0) {
     if (workspaceId) {
@@ -434,6 +535,7 @@ export async function rotateStoredSecrets(
             mfa_rotated: counts.mfa,
             translation_rotated: counts.translation,
             rag_rotated: counts.rag,
+            automation_rotated: counts.automation,
           }),
           created_at: now,
         })
@@ -451,30 +553,41 @@ export async function rotateStoredSecrets(
     mfa_totp_factors: mfaStats,
     translation_configs: translationStats,
     rag_provider_keys: ragStats,
+    automation_secrets: automationStats,
+    host_secrets: hostStats,
+    host_data_dir: hostDataDir,
     total_scanned:
       ssoStats.scanned +
       webhookStats.scanned +
       mfaStats.scanned +
       translationStats.scanned +
-      ragStats.scanned,
+      ragStats.scanned +
+      automationStats.scanned +
+      hostStats.scanned,
     total_rotated:
       ssoStats.rotated +
       webhookStats.rotated +
       mfaStats.rotated +
       translationStats.rotated +
-      ragStats.rotated,
+      ragStats.rotated +
+      automationStats.rotated +
+      hostStats.rotated,
     total_skipped:
       ssoStats.skipped +
       webhookStats.skipped +
       mfaStats.skipped +
       translationStats.skipped +
-      ragStats.skipped,
+      ragStats.skipped +
+      automationStats.skipped +
+      hostStats.skipped,
     total_failed:
       ssoStats.failed +
       webhookStats.failed +
       mfaStats.failed +
       translationStats.failed +
-      ragStats.failed,
+      ragStats.failed +
+      automationStats.failed +
+      hostStats.failed,
     errors,
   };
 }

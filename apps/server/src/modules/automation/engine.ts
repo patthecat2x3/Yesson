@@ -269,7 +269,7 @@ function parseJsonRecord(raw: unknown): Record<string, unknown> {
   return {};
 }
 
-function parseJsonArray<T>(raw: unknown): T[] {
+export function parseJsonArray<T>(raw: unknown): T[] {
   if (Array.isArray(raw)) {
     return raw as T[];
   }

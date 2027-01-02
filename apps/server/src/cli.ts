@@ -336,7 +336,8 @@ export async function runCli(
     const db = createDatabase(databaseUrl);
     try {
       const summary = await rotateStoredSecrets(db, keyring, {
-        ...(workspaceId ? { workspaceId } : {}),
+        // Hosting secrets belong to the server, not to a workspace.
+        ...(workspaceId ? { workspaceId } : { hostDataDir: config.localDataDir }),
         dryRun,
         batchSize,
       });
