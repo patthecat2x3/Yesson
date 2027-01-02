@@ -10,6 +10,7 @@ import {
   GoogleOidcSignInRequestSchema,
   GuestInviteListResponseSchema,
   GuestInviteSchema,
+  InviteWorkspaceMemberRequestSchema,
   ListSessionsResponseSchema,
   MfaStatusResponseSchema,
   PERMISSION_ACTION_MIN_RANK,
@@ -34,6 +35,7 @@ import {
   TotpDisableResponseSchema,
   TotpEnrollResponseSchema,
   TotpVerifyResponseSchema,
+  UpdateCurrentUserProfileRequestSchema,
   UpdateTeamspaceMemberRoleRequestSchema,
   UpdateWorkspaceGroupRequestSchema,
   UpdateWorkspaceMemberRequestSchema,
@@ -635,6 +637,21 @@ export function registerIdentityRoutes(
     return reply.status(200).send(UserSchema.parse(user));
   });
 
+  for (const path of ['/api/users/me', '/internal/users/me'] as const) {
+    app.patch(path, async (request, reply) => {
+      const actorId = resolveRequestActorId(request);
+      if (!actorId) {
+        throw new HttpError(401, 'unauthorized', 'Authentication required');
+      }
+      const body = parseOrThrow(UpdateCurrentUserProfileRequestSchema, request.body);
+      const updated = await identityService.updateUser(actorId, {
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.avatar_url !== undefined ? { avatar_url: body.avatar_url } : {}),
+      });
+      return reply.status(200).send(UserSchema.parse(updated));
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Workspace Members (Unlimited members & guests per R1; Admin/Member ACLs — BUG-030)
   // ---------------------------------------------------------------------------
@@ -665,8 +682,19 @@ export function registerIdentityRoutes(
         uuidV7Schema,
         (request.params as Record<string, unknown>)['workspaceId'],
       );
+      const rawBody = (request.body as Record<string, unknown> | null) ?? {};
+      if (rawBody['user_id'] === undefined && rawBody['email'] !== undefined) {
+        const invite = parseOrThrow(InviteWorkspaceMemberRequestSchema, {
+          ...rawBody,
+          workspace_id: workspaceId,
+        });
+        const inviterId = resolveRequestActorId(request, rawBody['actor_id']);
+        await identityService.assertWorkspaceAdminAccess(workspaceId, inviterId);
+        const invited = await identityService.addMemberByEmail(invite, inviterId);
+        return reply.status(201).send(WorkspaceMemberSchema.parse(invited));
+      }
       const body = parseOrThrow(AddWorkspaceMemberRequestSchema, {
-        ...((request.body as Record<string, unknown>) ?? {}),
+        ...rawBody,
         workspace_id: workspaceId,
       });
       const actorId = resolveRequestActorId(request, body.actor_id);

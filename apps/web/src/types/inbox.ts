@@ -2,7 +2,9 @@ export interface WorkspacePerson {
   id: string;
   name: string;
   handle: string;
+  /** Initials or an emoji. A picture belongs in `avatarUrl`. */
   avatar: string;
+  avatarUrl?: string | null;
 }
 
 export interface LocalReminder {

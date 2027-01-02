@@ -269,6 +269,9 @@ export function AppShellModals({
           }
           onDownloadUpdateApk={desktop.isNativeApp ? desktop.handleDownloadUpdateApk : undefined}
           authenticatedUser={auth.authenticatedUser}
+          onProfileUpdated={auth.handleProfileUpdated}
+          onPeopleChanged={workspace.reloadWorkspacePeople}
+          invitablePages={workspace.activePages}
           serverOnline={auth.serverOnline}
           isConnectedToServer={workspace.adapterMode === 'server-api'}
           isLocalOnlyMode={

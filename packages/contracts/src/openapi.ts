@@ -402,6 +402,8 @@ import {
   AddTeamspaceMemberRequestSchema,
   AddWorkspaceGroupMemberRequestSchema,
   AddWorkspaceMemberRequestSchema,
+  InviteWorkspaceMemberRequestSchema,
+  UpdateCurrentUserProfileRequestSchema,
   AuthSessionInfoSchema,
   AuthSessionResponseSchema,
   CreateGuestInviteRequestSchema,
@@ -1411,7 +1413,35 @@ export function buildOpenApiDocument(options: OpenApiOptions = {}): OpenApiDocum
   registry.register('AuthSessionResponse', AuthSessionResponseSchema);
   registry.register('WorkspaceMember', WorkspaceMemberSchema);
   registry.register('AddWorkspaceMemberRequest', AddWorkspaceMemberRequestSchema);
+  registry.register('InviteWorkspaceMemberRequest', InviteWorkspaceMemberRequestSchema);
   registry.register('UpdateWorkspaceMemberRequest', UpdateWorkspaceMemberRequestSchema);
+  for (const prefix of ['/api', '/internal'] as const) {
+    registry.registerPath({
+      method: 'patch',
+      path: `${prefix}/users/me`,
+      summary: "Update the signed-in user's display name and avatar",
+      tags: ['Identity'],
+      request: {
+        body: {
+          content: { 'application/json': { schema: UpdateCurrentUserProfileRequestSchema } },
+        },
+      },
+      responses: {
+        200: {
+          description: 'Updated user record',
+          content: { 'application/json': { schema: UserSchema } },
+        },
+        400: {
+          description: 'Invalid display name or avatar URL',
+          content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+        },
+        401: {
+          description: 'Authentication required',
+          content: { 'application/json': { schema: ApiErrorEnvelopeSchema } },
+        },
+      },
+    });
+  }
   registry.register('WorkspaceMemberListResponse', WorkspaceMemberListResponseSchema);
   registry.register('WorkspaceGroup', WorkspaceGroupSchema);
   registry.register('CreateWorkspaceGroupRequest', CreateWorkspaceGroupRequestSchema);

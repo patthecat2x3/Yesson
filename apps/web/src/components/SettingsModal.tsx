@@ -73,6 +73,9 @@ import { PublicPagesSettingsPanel } from './PublicPagesSettingsPanel';
 import { SearchRagAdminPanel } from './SearchRagAdminPanel';
 import { WorkspaceEmojiSettingsPanel } from './WorkspaceEmojiSettingsPanel';
 import { AccountSecuritySection } from './auth/AccountSecuritySection';
+import { PersonAvatar } from './people/PersonAvatar';
+import { SignedInProfileRows } from './people/SignedInProfileRows';
+import { type PeoplePageOption, WorkspacePeoplePanel } from './people/WorkspacePeoplePanel';
 import type { LocalPublishedPageRecord } from '../lib/publish';
 import {
   type AppPlatformInfo,
@@ -165,6 +168,10 @@ export interface SettingsModalProps {
   onInstallDesktopUpdate?: (() => Promise<void> | void) | undefined;
   onDownloadUpdateApk?: ((url: string) => void) | undefined;
   authenticatedUser?: AuthUser | null;
+  onProfileUpdated?: ((user: AuthUser) => void) | undefined;
+  onPeopleChanged?: (() => void) | undefined;
+  /** Pages a guest can be invited to. */
+  invitablePages?: readonly PeoplePageOption[];
   serverOnline?: boolean;
   isConnectedToServer?: boolean;
   isLocalOnlyMode?: boolean;
@@ -256,6 +263,9 @@ export function SettingsModal({
   onInstallDesktopUpdate,
   onDownloadUpdateApk,
   authenticatedUser = null,
+  onProfileUpdated,
+  onPeopleChanged,
+  invitablePages = [],
   serverOnline = false,
   isConnectedToServer,
   isLocalOnlyMode = false,
@@ -382,7 +392,7 @@ export function SettingsModal({
         label: t('settings.people'),
         group: 'Workspace',
         icon: <Users size={14} />,
-        keywords: 'people members guests roles invite',
+        keywords: 'people members guests roles invite permission groups',
         testId: 'settings-tab-people',
       },
       {
@@ -934,17 +944,12 @@ export function SettingsModal({
                   })}
                 >
                   <div className="flex items-center gap-3.5 py-3">
-                    <div
-                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border text-lg font-medium"
-                      style={{
-                        borderColor: 'var(--yesson-border)',
-                        backgroundColor: 'var(--yesson-bg-subtle)',
-                      }}
-                    >
-                      {authenticatedUser
-                        ? (authenticatedUser.name?.slice(0, 1).toUpperCase() ?? 'U')
-                        : localAvatarDraft || currentUser?.avatar || 'L'}
-                    </div>
+                    <PersonAvatar
+                      size="lg"
+                      name={authenticatedUser?.name ?? currentUser?.name ?? 'L'}
+                      url={authenticatedUser?.avatar_url}
+                      glyph={authenticatedUser ? null : localAvatarDraft || currentUser?.avatar}
+                    />
                     <div className="min-w-0 space-y-0.5">
                       <div className="truncate text-sm font-semibold">
                         {authenticatedUser?.name ?? currentUser?.name ?? t('settings.localUser')}
@@ -959,7 +964,16 @@ export function SettingsModal({
                     </div>
                   </div>
 
-                  {!authenticatedUser && (
+                  {authenticatedUser ? (
+                    <SignedInProfileRows
+                      user={authenticatedUser}
+                      workspaceId={activeWorkspace.id}
+                      onProfileUpdated={(user) => {
+                        onProfileUpdated?.(user);
+                        onPeopleChanged?.();
+                      }}
+                    />
+                  ) : (
                     <SettingRow
                       title={t('settings.displayName')}
                       description={t('settings.shownOnPagesCommentsAndTeamspaces')}
@@ -1463,30 +1477,24 @@ export function SettingsModal({
 
             {/* WORKSPACE -> PEOPLE */}
             {tab === 'people' && (
-              <SettingSection
-                title={t('settings.members')}
-                description={t('settings.membersAndGuestsInName', { name: activeWorkspace.name })}
-              >
-                {people.map((person) => (
-                  <div key={person.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-medium"
-                        style={{ backgroundColor: 'var(--yesson-bg-subtle)' }}
-                      >
-                        {person.avatar}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-medium truncate">{person.name}</div>
-                        <div className="text-[11px]" style={{ color: 'var(--yesson-text-muted)' }}>
-                          @{person.handle}
-                        </div>
-                      </div>
-                    </div>
-                    <Badge variant="neutral">{t('common.member')}</Badge>
-                  </div>
-                ))}
-              </SettingSection>
+              <WorkspacePeoplePanel
+                workspaceId={activeWorkspace.id}
+                workspaceName={activeWorkspace.name}
+                currentUserId={authenticatedUser?.id ?? currentUser?.id ?? null}
+                isConnectedToServer={effectiveConnectedToServer}
+                localPeople={people}
+                pages={invitablePages}
+                guestInvitesDisabled={Boolean(workspaceSecurityPolicy?.disable_guest_invites)}
+                onPeopleChanged={() => onPeopleChanged?.()}
+                onConnectServer={
+                  onConnectServer
+                    ? () => {
+                        onClose();
+                        onConnectServer();
+                      }
+                    : undefined
+                }
+              />
             )}
 
             {/* WORKSPACE -> SIDEBAR */}

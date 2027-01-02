@@ -939,6 +939,29 @@ export class BlobAssetService {
   }
 
   /**
+   * True when `asset` is its uploader's current profile picture and `viewerId` shares an active
+   * workspace with them. Requiring the uploader to be the profile owner means pointing a profile
+   * at someone else's private blob grants nobody access to it.
+   */
+  async isAvatarVisibleTo(asset: BlobAsset, viewerId: string): Promise<boolean> {
+    if (!asset.created_by) return false;
+    const path = `/internal/blobs/${asset.id}`;
+    const row = await this.db
+      .selectFrom('user as owner')
+      .innerJoin('workspace_member as owner_m', 'owner_m.user_id', 'owner.id')
+      .innerJoin('workspace_member as viewer_m', 'viewer_m.workspace_id', 'owner_m.workspace_id')
+      .select('owner.id')
+      .where('owner.id', '=', asset.created_by)
+      .where(sql<string>`split_part(owner.avatar_url, '?', 1)`, '=', path)
+      .where('owner_m.status', '=', 'active')
+      .where('viewer_m.user_id', '=', viewerId)
+      .where('viewer_m.status', '=', 'active')
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /**
    * Finds all active (non-deleted) block IDs in `workspaceId` that own or
    * reference `blobId` (used to enforce page-level ACLs when `block_id` is omitted).
    */

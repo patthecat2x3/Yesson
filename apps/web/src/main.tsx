@@ -7,9 +7,11 @@ import { DatabaseStoreProvider } from './features/databases/store';
 import { installCsrfFetchInterceptor } from './lib/csrf';
 import { isNativeTauriApp } from './lib/desktop-bridge';
 import { I18nProvider } from './lib/i18n/I18nProvider';
+import { captureGuestInviteFromUrl } from './lib/identity-api';
 import './index.css';
 
 installCsrfFetchInterceptor();
+captureGuestInviteFromUrl();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {

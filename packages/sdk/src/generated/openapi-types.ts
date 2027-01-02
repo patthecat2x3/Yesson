@@ -3614,7 +3614,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["PublishedPage"] & Record<string, never>;
+                        "application/json": components["schemas"]["PublishedPage"];
                     };
                 };
             };
@@ -3636,7 +3636,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["PublishedPage"] & Record<string, never>;
+                        "application/json": components["schemas"]["PublishedPage"];
                     };
                 };
             };
@@ -3810,7 +3810,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["PageVerification"] & Record<string, never>;
+                        "application/json": components["schemas"]["PageVerification"];
                     };
                 };
             };
@@ -4752,6 +4752,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update the signed-in user's display name and avatar */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateCurrentUserProfileRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated user record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                /** @description Invalid display name or avatar URL */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/webhooks/process": {
         parameters: {
             query?: never;
@@ -5173,6 +5231,191 @@ export interface paths {
                     };
                 };
                 /** @description Backfill job not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/rag/chunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List and filter indexed workspace RAG chunks for admin inspection */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    offset?: number | null;
+                    page_id?: string;
+                    q?: string;
+                };
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated workspace RAG chunks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RagChunkListResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace admin permission required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/rag/chunks/{chunkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an indexed RAG chunk from PostgreSQL and any configured external vector store */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    chunkId: string;
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted RAG chunk confirmation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            deleted: true;
+                            id: string;
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace admin permission required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Chunk not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Manually edit an indexed RAG chunk, recalculate SHA-256 content hash, and optionally re-embed */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    chunkId: string;
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RagChunkUpdateRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated RAG chunk item */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RagChunkItem"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace admin permission required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Chunk not found */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6683,7 +6926,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["GDriveTestResult"] & Record<string, never>;
+                        "application/json": components["schemas"]["GDriveTestResult"];
                     };
                 };
                 /** @description Missing or invalid host-admin credentials */
@@ -7120,6 +7363,60 @@ export interface paths {
                 };
                 /** @description Storage migration job not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host-admin/updates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check GitHub Releases for latest stable Yesson tag (zero outbound calls in Local-only mode) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Latest stable release comparison or Local-only zero-egress notice */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HostUpdatesCheckResponse"];
+                    };
+                };
+                /** @description Missing or invalid host-admin credentials */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Workspace session cookie forbidden or loopback constraint violated */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8121,6 +8418,64 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/internal/users/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update the signed-in user's display name and avatar */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["UpdateCurrentUserProfileRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated user record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                /** @description Invalid display name or avatar URL */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorEnvelope"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/oauth/authorize": {
@@ -9767,7 +10122,7 @@ export interface components {
         };
         AddTeamspaceMemberRequest: {
             actor_id?: string | null;
-            role?: components["schemas"]["TeamspaceMemberRole"] & unknown;
+            role?: components["schemas"]["TeamspaceMemberRole"];
             user_id: string;
             workspace_id: string;
         };
@@ -9778,7 +10133,7 @@ export interface components {
         };
         AddWorkspaceMemberRequest: {
             actor_id?: string | null;
-            role?: components["schemas"]["WorkspaceRole"] & unknown;
+            role?: components["schemas"]["WorkspaceRole"];
             user_id: string;
             workspace_id: string;
         };
@@ -9890,6 +10245,7 @@ export interface components {
         };
         AuthSessionResponse: {
             session: components["schemas"]["AuthSessionInfo"];
+            token?: string;
             user: components["schemas"]["User"];
         };
         AutomationAction: components["schemas"]["EditPropertyAction"] | components["schemas"]["AddPageAction"] | components["schemas"]["EditPagesAction"] | components["schemas"]["SendNotificationAction"] | components["schemas"]["SendWebhookAction"];
@@ -10163,15 +10519,15 @@ export interface components {
         };
         ChartAggregateRequest: {
             actor_id?: string | null;
-            aggregation?: components["schemas"]["ChartAggregationFn"] & unknown;
-            date_bucket?: components["schemas"]["ChartDateBucket"] & unknown;
+            aggregation?: components["schemas"]["ChartAggregationFn"];
+            date_bucket?: components["schemas"]["ChartDateBucket"];
             filter?: components["schemas"]["DatabaseFilter"] & (Record<string, never> | null);
             group_by_property_id?: string | null;
             /** Format: date-time */
             now?: string;
             /** @default false */
             omit_zero_values: boolean;
-            sort_by?: components["schemas"]["ChartSortBy"] & unknown;
+            sort_by?: components["schemas"]["ChartSortBy"];
             /** @default UTC */
             timezone: string;
             view_id?: string;
@@ -10389,12 +10745,12 @@ export interface components {
         };
         CreateBulkExportRequest: {
             actor_id?: string;
-            format?: components["schemas"]["BulkExportFormat"] & unknown;
+            format?: components["schemas"]["BulkExportFormat"];
             /** @default true */
             include_subpages: boolean;
-            pdf_page_format?: components["schemas"]["PdfPageFormat"] & unknown;
+            pdf_page_format?: components["schemas"]["PdfPageFormat"];
             root_block_id?: string | null;
-            scope?: components["schemas"]["BulkExportScope"] & unknown;
+            scope?: components["schemas"]["BulkExportScope"];
             /** @default false */
             wait: boolean;
             workspace_id: string;
@@ -10404,10 +10760,10 @@ export interface components {
             block_id?: string;
             /** @default Table */
             default_view_name: string;
-            default_view_type?: components["schemas"]["CollectionViewType"] & unknown;
+            default_view_type?: components["schemas"]["CollectionViewType"];
             /** @default  */
             description: string;
-            icon_cover?: components["schemas"]["IconCover"] & unknown;
+            icon_cover?: components["schemas"]["IconCover"];
             id?: string;
             /** @default false */
             is_inline: boolean;
@@ -10445,7 +10801,7 @@ export interface components {
             sub_group_by: {
                 [key: string]: unknown;
             } | null;
-            type?: components["schemas"]["CollectionViewType"] & unknown;
+            type?: components["schemas"]["CollectionViewType"];
             /** @default {} */
             view_settings: {
                 [key: string]: unknown;
@@ -10462,7 +10818,7 @@ export interface components {
             workspace_id: string;
         };
         CreateCommentThreadRequest: {
-            anchor_type?: components["schemas"]["CommentAnchorType"] & unknown;
+            anchor_type?: components["schemas"]["CommentAnchorType"];
             /** @default [] */
             attachments: components["schemas"]["CommentAttachment"][];
             author_id?: string;
@@ -10480,9 +10836,9 @@ export interface components {
             actor_id?: string | null;
             after_row_id?: string | null;
             before_row_id?: string | null;
-            icon_cover?: components["schemas"]["IconCover"] & unknown;
+            icon_cover?: components["schemas"]["IconCover"];
             id?: string;
-            page_settings?: components["schemas"]["PageSettings"] & unknown;
+            page_settings?: components["schemas"]["PageSettings"];
             /** @default {} */
             properties: {
                 [key: string]: unknown;
@@ -10501,13 +10857,13 @@ export interface components {
             email: string;
             /** @default 30 */
             expires_in_days: number;
-            permission_level?: components["schemas"]["PermissionLevel"] & unknown;
+            permission_level?: components["schemas"]["PermissionLevel"];
             workspace_id: string;
         };
         CreateHostBackupRequest: {
             /** @default true */
             include_blobs: boolean;
-            kind?: components["schemas"]["HostBackupKind"] & unknown;
+            kind?: components["schemas"]["HostBackupKind"];
             label?: string;
         };
         CreateHostBackupResponse: {
@@ -10533,7 +10889,7 @@ export interface components {
             description: string;
             /** Format: uri */
             icon_url?: string | null;
-            kind?: components["schemas"]["IntegrationKind"] & unknown;
+            kind?: components["schemas"]["IntegrationKind"];
             name: string;
             /** @default [] */
             redirect_uris: string[];
@@ -10548,14 +10904,14 @@ export interface components {
             actor_id?: string | null;
             after_block_id?: string | null;
             before_block_id?: string | null;
-            icon_cover?: components["schemas"]["IconCover"] & unknown;
+            icon_cover?: components["schemas"]["IconCover"];
             id?: string;
-            page_settings?: components["schemas"]["PageSettings"] & unknown;
+            page_settings?: components["schemas"]["PageSettings"];
             parent_id?: string | null;
             teamspace_id?: string | null;
             /** @default  */
             title: string;
-            type?: components["schemas"]["BlockType"] & unknown;
+            type?: components["schemas"]["BlockType"];
             workspace_id: string;
         };
         CreateReminderRequest: {
@@ -10578,12 +10934,14 @@ export interface components {
         };
         CreateSnapshotRequest: {
             actor_id?: string | null;
+            label?: string | null;
             title?: string;
             workspace_id: string;
+            yjs_state_base64?: string;
         };
         CreateSsoProviderRequest: {
             actor_id?: string | null;
-            default_role?: components["schemas"]["SsoDefaultRole"] & unknown;
+            default_role?: components["schemas"]["SsoDefaultRole"];
             /** @default true */
             enabled: boolean;
             /** @default true */
@@ -10603,7 +10961,7 @@ export interface components {
             oidc_token_endpoint?: string | null;
             /** Format: uri */
             oidc_userinfo_endpoint?: string | null;
-            preset?: components["schemas"]["SsoPreset"] & unknown;
+            preset?: components["schemas"]["SsoPreset"];
             protocol: components["schemas"]["SsoProtocol"];
             /** @default 120 */
             saml_clock_skew_seconds: number;
@@ -10628,7 +10986,7 @@ export interface components {
             is_default: boolean;
             name: string;
             security_policy?: components["schemas"]["TeamspaceSecurityPolicy"];
-            visibility?: components["schemas"]["TeamspaceVisibility"] & unknown;
+            visibility?: components["schemas"]["TeamspaceVisibility"];
             workspace_id: string;
         };
         CreateWebhookSubscriptionRequest: {
@@ -10744,12 +11102,12 @@ export interface components {
         CustomViewConfig: {
             /** @default false */
             allowWrites: boolean;
-            editorMode?: components["schemas"]["CustomViewEditorMode"] & unknown;
+            editorMode?: components["schemas"]["CustomViewEditorMode"];
             /** @default 480 */
             height: number;
             /** @default  */
             html: string;
-            templateId?: components["schemas"]["CustomViewTemplateId"] & unknown;
+            templateId?: components["schemas"]["CustomViewTemplateId"];
             /** @default Status Matrix */
             templateLabel: string;
         };
@@ -10758,20 +11116,20 @@ export interface components {
         /** @enum {string} */
         CustomViewTemplateId: "blank" | "status_matrix" | "priority_scorecard" | "compact_asset_grid";
         DashboardChartWidgetConfig: {
-            aggregation?: components["schemas"]["ChartAggregationFn"] & unknown;
-            chart_type?: components["schemas"]["ChartType"] & unknown;
-            date_bucket?: components["schemas"]["ChartDateBucket"] & unknown;
+            aggregation?: components["schemas"]["ChartAggregationFn"];
+            chart_type?: components["schemas"]["ChartType"];
+            date_bucket?: components["schemas"]["ChartDateBucket"];
             filter?: components["schemas"]["DatabaseFilter"] & (Record<string, never> | null);
             /** @default null */
             group_by_property_id: string | null;
             /** @default false */
             omit_zero_values: boolean;
-            palette?: components["schemas"]["ChartColorPalette"] & unknown;
+            palette?: components["schemas"]["ChartColorPalette"];
             /** @default false */
             show_data_labels: boolean;
             /** @default true */
             show_legend: boolean;
-            sort_by?: components["schemas"]["ChartSortBy"] & unknown;
+            sort_by?: components["schemas"]["ChartSortBy"];
             /** @default null */
             x_property_id: string | null;
             /** @default null */
@@ -10782,8 +11140,8 @@ export interface components {
         /** @enum {string} */
         DashboardKpiAggregation: "count" | "sum" | "avg" | "min" | "max" | "percent_checked";
         DashboardKpiConfig: {
-            accent_color?: components["schemas"]["PropertyOptionColor"] & unknown;
-            aggregation?: components["schemas"]["DashboardKpiAggregation"] & unknown;
+            accent_color?: components["schemas"]["PropertyOptionColor"];
+            aggregation?: components["schemas"]["DashboardKpiAggregation"];
             filter?: components["schemas"]["DatabaseFilter"] & (Record<string, never> | null);
             /** @default  */
             prefix: string;
@@ -10798,7 +11156,7 @@ export interface components {
             limit: number;
             /** @default null */
             source_collection_id: string | null;
-            view_type?: components["schemas"]["DashboardEmbeddedViewType"] & unknown;
+            view_type?: components["schemas"]["DashboardEmbeddedViewType"];
         };
         DashboardViewConfig: {
             shared_filter?: components["schemas"]["DatabaseFilter"] & (Record<string, never> | null);
@@ -11098,7 +11456,7 @@ export interface components {
         ExecuteButtonBlockRequest: {
             actions: components["schemas"]["ButtonAction"][];
             actor_id?: string | null;
-            page_id?: string | null;
+            page_id: string;
             workspace_id: string;
         };
         ExecuteButtonPropertyRequest: {
@@ -11106,7 +11464,7 @@ export interface components {
             workspace_id: string;
         };
         ExportMirrorRequest: {
-            out_dir: string;
+            out_dir?: string;
             workspace_id: string;
         };
         ExportMirrorResult: {
@@ -11295,7 +11653,7 @@ export interface components {
             center_id?: string | null;
             /** @default 1 */
             depth: number;
-            direction?: components["schemas"]["GraphDirection"] & unknown;
+            direction?: components["schemas"]["GraphDirection"];
             edge_kinds?: components["schemas"]["LinkKind"][];
             /** @default true */
             include_orphans: boolean;
@@ -11598,6 +11956,23 @@ export interface components {
             /** @enum {boolean} */
             workspace_cookies_accepted: false;
         };
+        HostUpdatesCheckResponse: {
+            /** Format: date-time */
+            checked_at: string;
+            current_version: string;
+            error: string | null;
+            latest_tag: string | null;
+            latest_version: string | null;
+            outbound_disabled_reason: string | null;
+            /** Format: date-time */
+            published_at: string | null;
+            release_notes: string | null;
+            release_url: string | null;
+            status: components["schemas"]["HostUpdatesCheckStatus"];
+            update_available: boolean;
+        };
+        /** @enum {string} */
+        HostUpdatesCheckStatus: "up_to_date" | "update_available" | "disabled_local_only" | "unavailable";
         /** @enum {string} */
         HostUpgradePhase: "idle" | "backup_created" | "applying" | "verified" | "rolled_back" | "failed";
         HostUpgradeStatusResponse: {
@@ -11624,6 +11999,8 @@ export interface components {
                 type: "emoji" | "lucide" | "url";
                 value: string;
             } | null;
+        } & {
+            [key: string]: unknown;
         };
         /** @enum {string} */
         ImportEntityType: "page" | "database" | "collection" | "row" | "block" | "property" | "file" | "comment_thread" | "comment_message" | "synced_group" | "user";
@@ -11751,6 +12128,7 @@ export interface components {
         InstanceBootstrapResponse: {
             member: components["schemas"]["WorkspaceMember"];
             session: components["schemas"]["AuthSessionInfo"];
+            token?: string;
             user: components["schemas"]["User"];
             workspace: components["schemas"]["Workspace"];
         };
@@ -11858,6 +12236,12 @@ export interface components {
             token_prefix: string;
             /** @enum {string} */
             token_type: "internal_secret" | "oauth_access" | "oauth_refresh";
+        };
+        InviteWorkspaceMemberRequest: {
+            /** Format: email */
+            email: string;
+            role?: components["schemas"]["WorkspaceRole"];
+            workspace_id: string;
         };
         /** @enum {string} */
         LanTlsPath: "caddy_local_ca" | "custom_tls_cert" | "tailscale_wireguard";
@@ -11989,6 +12373,8 @@ export interface components {
             object: "block";
             parent: components["schemas"]["NotionParent"];
             type: string;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * @default default
@@ -12177,6 +12563,8 @@ export interface components {
             request_id?: string;
             results: unknown[];
             type: string;
+        } & {
+            [key: string]: unknown;
         };
         NotionMention: {
             /** @enum {string} */
@@ -12319,7 +12707,19 @@ export interface components {
             type: "text" | "mention" | "equation";
         };
         NotionRichTextInput: {
-            annotations?: components["schemas"]["NotionAnnotations"];
+            annotations?: {
+                /** @default false */
+                bold: boolean;
+                /** @default false */
+                code: boolean;
+                color?: components["schemas"]["NotionColor"];
+                /** @default false */
+                italic: boolean;
+                /** @default false */
+                strikethrough: boolean;
+                /** @default false */
+                underline: boolean;
+            };
             equation?: {
                 expression: string;
             };
@@ -12592,16 +12992,35 @@ export interface components {
             summary: string;
             workspace_id: string;
         };
+        PageAnalyticsEditor: {
+            /** Format: date-time */
+            at: string;
+            avatar_url?: string | null;
+            name: string;
+            user_id: string | null;
+        } | null;
         PageAnalyticsResponse: {
             block_id: string;
+            created_by?: components["schemas"]["PageAnalyticsEditor"];
             daily: components["schemas"]["PageViewDailyPoint"][];
             days: number;
             /** Format: date-time */
             last_edited_at: string | null;
+            last_edited_by?: components["schemas"]["PageAnalyticsEditor"];
             total_edits: number;
             total_views: number;
             unique_viewers: number;
+            viewer_history_allowed?: boolean;
+            viewers?: components["schemas"]["PageAnalyticsViewer"][];
             workspace_id: string;
+        };
+        PageAnalyticsViewer: {
+            avatar_url?: string | null;
+            /** Format: date-time */
+            last_viewed_at: string;
+            name: string;
+            user_id: string;
+            view_count: number;
         };
         PageConnection: {
             bot_user_id: string;
@@ -12665,6 +13084,8 @@ export interface components {
             show_backlinks?: boolean;
             show_toc?: boolean;
             small_text?: boolean;
+        } & {
+            [key: string]: unknown;
         };
         PageSnapshotDetail: components["schemas"]["PageSnapshotSummary"] & {
             yjs_state_base64: string;
@@ -12681,6 +13102,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             id: string;
+            label?: string | null;
             state_vector_version: number;
             title: string;
             workspace_id: string;
@@ -12800,6 +13222,7 @@ export interface components {
             credential_id: string;
             /** Format: date-time */
             mfa_verified_at: string;
+            token?: string;
             /** @enum {boolean} */
             verified: true;
         };
@@ -13088,7 +13511,7 @@ export interface components {
             workspace_id: string;
         } | null;
         PublishedPageListResponse: {
-            items: (components["schemas"]["PublishedPage"] & Record<string, never>)[];
+            items: components["schemas"]["PublishedPage"][];
         };
         PublishPageRequest: {
             actor_id?: string;
@@ -13098,7 +13521,14 @@ export interface components {
             allow_search_indexing?: boolean;
             /** Format: date-time */
             expires_at?: string | null;
-            header_config?: components["schemas"]["PublicPageHeaderConfig"];
+            header_config?: {
+                /** @default true */
+                show_breadcrumbs: boolean;
+                /** @default true */
+                show_icon: boolean;
+                /** @default true */
+                show_search: boolean;
+            };
             include_subpages?: boolean;
             is_published?: boolean;
             slug?: components["schemas"]["PublishSlug"];
@@ -13203,6 +13633,49 @@ export interface components {
             updated_at: string;
             workspace_id: string;
         };
+        RagChunkItem: {
+            chunk_index: number;
+            content: string;
+            content_hash: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @default null
+             */
+            embedded_at: string | null;
+            /** @default null */
+            embedding_dimensions: number | null;
+            /** @default null */
+            embedding_model: string | null;
+            end_block_uuid: string;
+            has_embedding: boolean;
+            /** @default [] */
+            heading_path: string[];
+            id: string;
+            page_id: string;
+            page_title: string;
+            start_block_uuid: string;
+            token_estimate: number;
+            /** Format: date-time */
+            updated_at: string;
+            workspace_id: string;
+        };
+        RagChunkListResponse: {
+            has_more: boolean;
+            limit: number;
+            /** @enum {string} */
+            object: "list";
+            offset: number;
+            results: components["schemas"]["RagChunkItem"][];
+            total: number;
+        };
+        RagChunkUpdateRequest: {
+            content: string;
+            heading_path?: string[];
+            /** @default true */
+            reembed: boolean;
+        };
         RagEgressPolicy: {
             /** @default false */
             admin_consent_acknowledged: boolean;
@@ -13222,7 +13695,7 @@ export interface components {
         RagProviderConfig: {
             /** Format: date-time */
             created_at: string;
-            egress_policy?: components["schemas"]["RagEgressPolicy"] & unknown;
+            egress_policy?: components["schemas"]["RagEgressPolicy"];
             /** @default null */
             embedding_api_key_prefix: string | null;
             /**
@@ -13234,7 +13707,7 @@ export interface components {
             embedding_dimensions: number | null;
             /** @default false */
             embedding_has_api_key: boolean;
-            embedding_mode?: components["schemas"]["RagEmbeddingProviderMode"] & unknown;
+            embedding_mode?: components["schemas"]["RagEmbeddingProviderMode"];
             /** @default null */
             embedding_model: string | null;
             /** @default false */
@@ -13251,7 +13724,7 @@ export interface components {
             rerank_base_url: string | null;
             /** @default false */
             rerank_has_api_key: boolean;
-            rerank_mode?: components["schemas"]["RagRerankProviderMode"] & unknown;
+            rerank_mode?: components["schemas"]["RagRerankProviderMode"];
             /** @default null */
             rerank_model: string | null;
             /** Format: date-time */
@@ -13264,7 +13737,7 @@ export interface components {
             vector_store_collection: string | null;
             /** @default false */
             vector_store_has_api_key: boolean;
-            vector_store_kind?: components["schemas"]["RagVectorStoreKind"] & unknown;
+            vector_store_kind?: components["schemas"]["RagVectorStoreKind"];
             /**
              * Format: uri
              * @default null
@@ -13298,7 +13771,7 @@ export interface components {
             filters?: components["schemas"]["RagRetrievalFilter"];
             /** @default 4000 */
             max_tokens: number;
-            mode?: components["schemas"]["RagRetrievalMode"] & unknown;
+            mode?: components["schemas"]["RagRetrievalMode"];
             query: string;
             /** @default 60 */
             rrf_k: number;
@@ -13321,6 +13794,7 @@ export interface components {
             reranked: boolean;
             results: components["schemas"]["RagScoredChunk"][];
             total_tokens_estimate: number;
+            truncated?: boolean;
             vector_store: components["schemas"]["RagVectorStoreKind"] | "none";
         };
         RagScoredChunk: {
@@ -13416,6 +13890,7 @@ export interface components {
             /** Format: date-time */
             mfa_verified_at: string;
             recovery_codes_remaining: number;
+            token?: string;
             /** @enum {boolean} */
             verified: true;
         };
@@ -13532,6 +14007,8 @@ export interface components {
             target_block_id: string;
             total_tokens_estimate: number;
             truncated: boolean;
+            /** Format: date-time */
+            updated_at?: string;
         };
         RetrievalCitedChunk: components["schemas"]["RagChunkCitation"] & {
             url: string;
@@ -13634,7 +14111,7 @@ export interface components {
             filters?: components["schemas"]["RagRetrievalFilter"];
             /** @default 4000 */
             max_tokens: number;
-            mode?: components["schemas"]["RagRetrievalMode"] & unknown;
+            mode?: components["schemas"]["RagRetrievalMode"];
             query: string;
             /** @default 60 */
             rrf_k: number;
@@ -13671,7 +14148,7 @@ export interface components {
             url: string;
         };
         /** @enum {string} */
-        RetrievalWindowBlockRelation: "before" | "target" | "after" | "child";
+        RetrievalWindowBlockRelation: "parent" | "before" | "target" | "after" | "child";
         RevokeAllSessionsRequest: {
             /** @default true */
             except_current: boolean;
@@ -13853,7 +14330,7 @@ export interface components {
             /** @default  */
             query: string;
             search_cursor?: string | null;
-            sort?: components["schemas"]["SearchSort"] & unknown;
+            sort?: components["schemas"]["SearchSort"];
             tags?: string[];
             teamspace_id?: string | null;
             /** @default false */
@@ -13981,7 +14458,7 @@ export interface components {
             strict_upload_magic_bytes: boolean;
         };
         SelectOption: {
-            color?: components["schemas"]["PropertyOptionColor"] & unknown;
+            color?: components["schemas"]["PropertyOptionColor"];
             id: string;
             name: string;
         };
@@ -14015,6 +14492,7 @@ export interface components {
             custom_payload: {
                 [key: string]: unknown;
             };
+            has_secret?: boolean;
             /** @default {} */
             headers: {
                 [key: string]: string;
@@ -14026,7 +14504,9 @@ export interface components {
              * @enum {string}
              */
             method: "POST";
+            redacted_header_keys?: string[];
             secret?: string | null;
+            secret_prefix?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -14150,7 +14630,7 @@ export interface components {
             actor_id?: string;
             /** @default true */
             include_cover: boolean;
-            pdf_page_format?: components["schemas"]["PdfPageFormat"] & unknown;
+            pdf_page_format?: components["schemas"]["PdfPageFormat"];
             workspace_id: string;
         };
         /**
@@ -14281,7 +14761,7 @@ export interface components {
             force_reembed: boolean;
             /** @default 60 */
             rate_limit_rpm: number;
-            trigger?: components["schemas"]["RagBackfillTrigger"] & unknown;
+            trigger?: components["schemas"]["RagBackfillTrigger"];
         };
         StartStorageMigrationRequest: {
             /** @default false */
@@ -14298,7 +14778,7 @@ export interface components {
             verify: boolean;
         };
         StatusGroup: {
-            color?: components["schemas"]["PropertyOptionColor"] & unknown;
+            color?: components["schemas"]["PropertyOptionColor"];
             key: components["schemas"]["StatusGroupKey"];
             /** @enum {string} */
             name: "To-do" | "In progress" | "Complete";
@@ -14576,6 +15056,7 @@ export interface components {
             /** Format: date-time */
             mfa_verified_at: string;
             recovery_codes?: string[];
+            token?: string;
             /** @enum {boolean} */
             verified: true;
         };
@@ -14652,6 +15133,10 @@ export interface components {
             mentions?: string[];
             workspace_id: string;
         };
+        UpdateCurrentUserProfileRequest: {
+            avatar_url?: string | null;
+            name?: string;
+        };
         UpdateDatabaseRowRequest: {
             actor_id?: string | null;
             icon_cover?: components["schemas"]["IconCover"];
@@ -14712,7 +15197,7 @@ export interface components {
         };
         UpdatePageLayoutRequest: {
             actor_id?: string | null;
-            page_layout: components["schemas"]["PageLayoutConfig"] & Record<string, never>;
+            page_layout: components["schemas"]["PageLayoutConfig"];
             workspace_id: string;
         };
         UpdatePageRequest: {
@@ -14926,7 +15411,6 @@ export interface components {
             username?: string;
         };
         User: {
-            /** Format: uri */
             avatar_url: string | null;
             /** Format: date-time */
             created_at: string;
@@ -14952,7 +15436,7 @@ export interface components {
             /** Format: date-time */
             expires_at?: string | null;
             owner_id: string;
-            preset?: components["schemas"]["VerificationPreset"] & unknown;
+            preset?: components["schemas"]["VerificationPreset"];
             workspace_id: string;
         };
         WebhookDelivery: {

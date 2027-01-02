@@ -16,6 +16,7 @@ import { useI18n } from '../lib/i18n/I18nProvider';
 import type { MessageKey } from '../lib/i18n/types';
 import { readLocalPageAnalytics, setLocalViewerHistoryPreference } from '../lib/local-analytics';
 import type { WorkspacePerson } from '../types/inbox';
+import { PersonAvatar } from './people/PersonAvatar';
 
 type AnalyticsRangeKey = '7' | '28' | '90' | '365';
 
@@ -28,26 +29,7 @@ const RANGE_OPTIONS: ReadonlyArray<{ value: AnalyticsRangeKey; label: MessageKey
   ];
 
 function UserCircleAvatar({ name, avatar }: { name: string; avatar?: string | null | undefined }) {
-  const trimmed = avatar?.trim() ?? '';
-  const isUrl =
-    trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:');
-  if (isUrl) {
-    return <img src={trimmed} alt={name} className="h-5 w-5 shrink-0 rounded-full object-cover" />;
-  }
-  const initial =
-    trimmed && trimmed.length <= 2 ? trimmed : (name.trim().charAt(0) || 'Y').toUpperCase();
-  return (
-    <span
-      aria-hidden="true"
-      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10.5px] font-semibold"
-      style={{
-        backgroundColor: 'var(--yesson-bg-active)',
-        color: 'var(--yesson-text)',
-      }}
-    >
-      {initial}
-    </span>
-  );
+  return <PersonAvatar name={name} url={avatar} glyph={avatar} size="xs" />;
 }
 
 interface AnalyticsTooltipEntry {

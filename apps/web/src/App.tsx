@@ -10,6 +10,7 @@ import { useAuthSession } from './hooks/useAuthSession';
 import { useCollaborationController } from './hooks/useCollaborationController';
 import { useDesktopIntegration } from './hooks/useDesktopIntegration';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
+import { useGuestInviteAcceptance } from './hooks/useGuestInviteAcceptance';
 import { useGlobalShortcuts, useOverlayManager } from './hooks/useOverlayManager';
 import { usePagesController } from './hooks/usePagesController';
 import { useUserPreferences } from './hooks/useUserPreferences';
@@ -18,6 +19,7 @@ import { useI18n } from './lib/i18n/I18nProvider';
 import { recordLocalPageView } from './lib/local-analytics';
 import { readLocalUserProfile, subscribeLocalUserProfile } from './lib/local-profile';
 import { resolveClientEffectiveSecurityPolicy } from './lib/security';
+import { writeStoredActiveWorkspaceId } from './lib/workspace-adapter';
 import type { WorkspacePerson } from './types/inbox';
 
 export function App() {
@@ -69,6 +71,18 @@ export function App() {
     onAuthUnauthorized: auth.handleSessionInvalidated,
   });
   reloadWorkspaceRef.current = workspace.reloadWorkspaceAdapter;
+
+  useGuestInviteAcceptance({
+    gate: auth.gate,
+    onSignInRequired: auth.openSignInPrompt,
+    onAccepted: async (invite) => {
+      writeStoredActiveWorkspaceId(invite.workspace_id);
+      await workspace.reloadWorkspaceAdapter();
+      overlay.nav.navigate({ view: 'page', pageId: invite.block_id });
+      overlay.pushToast({ message: t('people.inviteAccepted') });
+    },
+    onFailed: (message) => overlay.pushToast({ message }),
+  });
 
   // Record daily local analytics views for Local-Only mode (opt-in viewer history respected)
   useEffect(() => {

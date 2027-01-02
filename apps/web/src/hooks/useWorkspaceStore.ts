@@ -212,6 +212,8 @@ export function useWorkspaceStore({
   const [statusLoading, setStatusLoading] = useState(false);
   const [livePeople, setLivePeople] = useState<WorkspacePerson[] | null>(null);
   const [liveGroups, setLiveGroups] = useState<ClientWorkspaceGroup[] | null>(null);
+  const [peopleRevision, setPeopleRevision] = useState(0);
+  const reloadWorkspacePeople = useCallback(() => setPeopleRevision((n) => n + 1), []);
 
   // Fetch live workspace members & groups in server-api mode so authenticated workspaces
   // never display hardcoded placeholder people/groups (BUG-042).
@@ -247,7 +249,8 @@ export function useWorkspaceStore({
                 id: m.user_id,
                 name: displayName,
                 handle,
-                avatar: m.user?.avatar_url || displayName.slice(0, 1).toUpperCase() || '👤',
+                avatar: displayName.slice(0, 1).toUpperCase() || '👤',
+                avatarUrl: m.user?.avatar_url ?? null,
               };
             });
             setLivePeople(mapped);
@@ -278,7 +281,7 @@ export function useWorkspaceStore({
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspaceId, adapterMode, authReady, isOnline]);
+  }, [activeWorkspaceId, adapterMode, authReady, isOnline, peopleRevision]);
 
   const [localProfile, setLocalProfile] = useState<WorkspacePerson>(() => readLocalUserProfile());
 
@@ -1093,6 +1096,7 @@ export function useWorkspaceStore({
     workspacePeople,
     workspaceGroups,
     loadStatus,
+    reloadWorkspacePeople,
     reloadWorkspaceAdapter,
     handleSelectWorkspace,
     handleCreateWorkspace,

@@ -376,11 +376,16 @@ export function registerMediaRoutes(app: FastifyInstance, options: MediaRoutesOp
               }
               authorized = true;
             } else {
-              // Truly unattached freshly uploaded blob (ownerBlockId === null): only uploader (if still active member) or workspace admin
+              // Truly unattached blob (ownerBlockId === null): only uploader (if still active member) or workspace admin,
+              // plus co-members while it is the uploader's profile picture
               const isAdmin =
                 actor.workspaceRole === 'workspace_owner' ||
                 actor.workspaceRole === 'membership_admin';
-              if (!actor.isWorkspaceMember || (!isAdmin && asset.created_by !== actorId)) {
+              const isOwnUpload = isAdmin || asset.created_by === actorId;
+              if (
+                !(actor.isWorkspaceMember && isOwnUpload) &&
+                !(await blobService.isAvatarVisibleTo(asset, actorId))
+              ) {
                 throw new HttpError(404, 'not_found', 'Blob asset not found');
               }
               authorized = true;

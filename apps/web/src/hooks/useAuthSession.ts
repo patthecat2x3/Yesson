@@ -116,6 +116,7 @@ export function authUserToWorkspacePerson(user: User): WorkspacePerson {
     name: user.name,
     handle,
     avatar: initials || '👤',
+    avatarUrl: user.avatar_url,
   };
 }
 
@@ -434,6 +435,12 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
     onSignedOutRef.current?.();
   }, [serverOnline]);
 
+  /** Applies a saved profile change everywhere the signed-in user is shown. */
+  const handleProfileUpdated = useCallback((user: User) => {
+    setSession((prev) => (prev && prev.user.id === user.id ? { ...prev, user } : prev));
+    onAuthenticatedUserRef.current?.(authUserToWorkspacePerson(user));
+  }, []);
+
   const openSignInPrompt = useCallback(() => {
     setExplicitAuthRequested(true);
     setGate(bootstrapStatus?.needs_bootstrap ? 'bootstrap_required' : 'auth_required');
@@ -492,6 +499,7 @@ export function useAuthSession(options: UseAuthSessionOptions = {}) {
     handleMfaVerified,
     handleSignOut,
     handleSessionInvalidated,
+    handleProfileUpdated,
     openSignInPrompt,
     openStartupModePicker,
     enterLocalOnlyMode,

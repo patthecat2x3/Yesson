@@ -1,6 +1,7 @@
 import type { CollaboratorPresence } from '@yesson/editor';
 import { Tooltip } from '@yesson/ui';
 import { useI18n } from '../lib/i18n/I18nProvider';
+import { PersonAvatar } from './people/PersonAvatar';
 
 export interface PresenceAvatarStackProps {
   collaborators: readonly CollaboratorPresence[];
@@ -61,11 +62,7 @@ export function PresenceAvatarStack({
               }}
             >
               {collab.avatarUrl ? (
-                <img
-                  src={collab.avatarUrl}
-                  alt={collab.name}
-                  className="h-full w-full rounded-full object-cover"
-                />
+                <PersonAvatar name={collab.name} url={collab.avatarUrl} size="sm" />
               ) : (
                 <span>{getInitials(collab.name)}</span>
               )}

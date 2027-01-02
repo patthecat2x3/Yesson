@@ -2323,8 +2323,9 @@ export function usePagesController({
       id,
       name,
       color: pickCollaboratorColor(id),
+      avatarUrl: currentUser.avatarUrl ?? null,
     };
-  }, [currentUser.id, currentUser.name]);
+  }, [currentUser.avatarUrl, currentUser.id, currentUser.name]);
 
   const activePageYDoc = getOrInitYDocForRender(activePage.id);
   useEffect(() => {

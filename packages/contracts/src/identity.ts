@@ -17,13 +17,57 @@ export const UserSchema = z
     email: z.string().email(),
     email_verified: z.boolean(),
     name: z.string().min(1).max(200),
-    avatar_url: z.string().url().nullable(),
+    avatar_url: z.string().nullable(),
     created_at: z.string().datetime(),
     updated_at: z.string().datetime(),
   })
   .openapi('User');
 
 export type User = z.infer<typeof UserSchema>;
+
+const INTERNAL_AVATAR_PATH_PATTERN =
+  /^\/(?:internal\/blobs|api\/media)\/[\w-][\w.-]*(?:\/[\w-][\w.-]*)*(?:\?[\w=&%.~+-]*)?$/;
+
+/**
+ * True for avatar locations that are safe to store and render for other users: absolute
+ * `http(s)` URLs without embedded credentials, or a media path on this server. Path segments
+ * cannot start with a dot, so `..` can never point an avatar at another endpoint.
+ */
+export function isSafeAvatarUrl(value: string): boolean {
+  if (INTERNAL_AVATAR_PATH_PATTERN.test(value)) return true;
+  if (!/^https?:\/\//i.test(value)) return false;
+  try {
+    const parsed = new URL(value);
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.hostname.length > 0 &&
+      parsed.username === '' &&
+      parsed.password === ''
+    );
+  } catch {
+    return false;
+  }
+}
+
+export const UpdateCurrentUserProfileRequestSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200).optional(),
+    avatar_url: z
+      .string()
+      .trim()
+      .max(2048)
+      .refine(isSafeAvatarUrl, {
+        message: 'avatar_url must be an http(s) URL or an uploaded media path',
+      })
+      .nullable()
+      .optional(),
+  })
+  .refine((body) => body.name !== undefined || body.avatar_url !== undefined, {
+    message: 'Provide name or avatar_url',
+  })
+  .openapi('UpdateCurrentUserProfileRequest');
+
+export type UpdateCurrentUserProfileRequest = z.infer<typeof UpdateCurrentUserProfileRequestSchema>;
 
 export const SignUpEmailRequestSchema = z
   .object({
@@ -132,6 +176,17 @@ export const AddWorkspaceMemberRequestSchema = z
   .openapi('AddWorkspaceMemberRequest');
 
 export type AddWorkspaceMemberRequest = z.infer<typeof AddWorkspaceMemberRequestSchema>;
+
+/** Adds an existing account to the workspace by email instead of by user ID. */
+export const InviteWorkspaceMemberRequestSchema = z
+  .object({
+    workspace_id: uuidV7Schema,
+    email: z.string().trim().email().max(320),
+    role: WorkspaceRoleSchema.optional().default('member'),
+  })
+  .openapi('InviteWorkspaceMemberRequest');
+
+export type InviteWorkspaceMemberRequest = z.infer<typeof InviteWorkspaceMemberRequestSchema>;
 
 export const UpdateWorkspaceMemberRequestSchema = z
   .object({

@@ -819,6 +819,8 @@ export const HTTP_ROUTE_MANIFEST: readonly HttpRouteManifestEntry[] = [
     'Run live Google Drive connectivity, folder writeability, and storage quota test',
   ),
   secured('GET', '/api/users/:userId', 'workspace_acl', 'Read user profile'),
+  secured('PATCH', '/api/users/me', 'workspace_acl', 'Update own display name and avatar'),
+  secured('PATCH', '/internal/users/me', 'workspace_acl', 'Update own display name and avatar'),
   secured('POST', '/api/guest-invites/accept', 'workspace_acl', 'Accept guest invite'),
   secured('POST', '/internal/guest-invites/accept', 'workspace_acl', 'Accept guest invite'),
 

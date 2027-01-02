@@ -7,28 +7,10 @@ import { computeInlineTokenDiff } from '../lib/inline-diff';
 import type { ClientPageActivityItem } from '../types/collaboration';
 import type { WorkspacePerson } from '../types/inbox';
 import { PageAnalyticsTab } from './PageAnalyticsTab';
+import { PersonAvatar } from './people/PersonAvatar';
 
 function ActivityAvatar({ name, avatar }: { name: string; avatar?: string | null | undefined }) {
-  const trimmed = avatar?.trim() ?? '';
-  const isUrl =
-    trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:');
-  if (isUrl) {
-    return <img src={trimmed} alt={name} className="h-6 w-6 shrink-0 rounded-full object-cover" />;
-  }
-  const initial =
-    trimmed && trimmed.length <= 2 ? trimmed : (name.trim().charAt(0) || 'Y').toUpperCase();
-  return (
-    <span
-      aria-hidden="true"
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
-      style={{
-        backgroundColor: 'var(--yesson-bg-active)',
-        color: 'var(--yesson-text)',
-      }}
-    >
-      {initial}
-    </span>
-  );
+  return <PersonAvatar name={name} url={avatar} glyph={avatar} size="sm" />;
 }
 
 function InlineTitleDiffBlock({ before, after }: { before: string; after: string }) {

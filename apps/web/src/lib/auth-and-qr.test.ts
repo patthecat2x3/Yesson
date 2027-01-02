@@ -197,6 +197,7 @@ describe('MS-13 Web Auth Utilities, QR Encoder & Auth Gate State Machine', () =>
       name: 'Alex Owner',
       handle: 'owner',
       avatar: 'AO',
+      avatarUrl: null,
     });
   });
 });

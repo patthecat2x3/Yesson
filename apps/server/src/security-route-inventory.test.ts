@@ -141,6 +141,7 @@ function isSelfScopedUserRoute(method: string, urlTemplate: string): boolean {
   if (urlTemplate.startsWith('/api/auth/')) return true;
   if (urlTemplate === '/api/workspaces' || urlTemplate === '/internal/workspaces') return true;
   if (urlTemplate === '/api/unfurl' || urlTemplate === '/internal/unfurl') return true;
+  if (urlTemplate === '/api/users/me' || urlTemplate === '/internal/users/me') return true;
   if (
     urlTemplate === '/api/databases/import/csv/preview' ||
     urlTemplate === '/internal/databases/import/csv/preview'

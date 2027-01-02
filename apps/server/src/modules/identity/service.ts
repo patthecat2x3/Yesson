@@ -7,6 +7,7 @@ import {
   type CreateGuestInviteRequest,
   type CreateWorkspaceGroupRequest,
   type GuestInvite,
+  type InviteWorkspaceMemberRequest,
   type TeamspaceMember,
   type TeamspaceMemberDetail,
   type TeamspaceMemberRole,
@@ -487,6 +488,38 @@ export class IdentityService {
     });
   }
 
+  /**
+   * Adds the account registered under `email`. Unlike `addMember`, an existing membership is a
+   * conflict, so inviting someone twice can never silently change their role.
+   */
+  async addMemberByEmail(
+    input: InviteWorkspaceMemberRequest,
+    actorId: string | null,
+  ): Promise<WorkspaceMember> {
+    const user = await this.db
+      .selectFrom('user')
+      .selectAll()
+      .where(sql`lower(email)`, '=', input.email.trim().toLowerCase())
+      .where('is_bot', '=', false)
+      .executeTakeFirst();
+    if (!user) {
+      throw new HttpError(404, 'not_found', 'No account on this server uses this email', {
+        reason: 'user_not_registered',
+      });
+    }
+    const existing = await this.getMember(input.workspace_id, user.id);
+    if (existing) {
+      throw new HttpError(409, 'conflict', 'This person is already in the workspace', {
+        reason: 'already_member',
+      });
+    }
+    const created = await this.addMember(
+      { workspace_id: input.workspace_id, user_id: user.id, role: input.role },
+      actorId,
+    );
+    return { ...created, user: serializeUser(user) };
+  }
+
   async updateMemberRole(
     userId: string,
     input: UpdateWorkspaceMemberRequest,
@@ -723,7 +756,13 @@ export class IdentityService {
       .where('workspace_id', '=', input.workspace_id)
       .where('id', '=', groupId)
       .returningAll()
-      .executeTakeFirst();
+      .executeTakeFirst()
+      .catch((err: unknown) => {
+        if ((err as { code?: string }).code === '23505') {
+          throw new HttpError(409, 'conflict', `Group "${input.name}" already exists in workspace`);
+        }
+        throw err;
+      });
 
     if (!updated) {
       throw new HttpError(404, 'not_found', `Group ${groupId} not found`);
